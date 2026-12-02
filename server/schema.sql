@@ -101,3 +101,62 @@ WHEN (SELECT unapproved FROM accounts WHERE company_id=NEW.company_id AND code=N
 BEGIN SELECT RAISE(ABORT,'حساب فروق أرصدة افتتاحية غير معتمدة: لا يُرحَّل إليه ولا منه حتى اعتماد الرصيد الصحيح'); END;
 CREATE TRIGGER IF NOT EXISTS acct_unapproved_frozen BEFORE UPDATE OF unapproved ON accounts WHEN OLD.unapproved=1 AND NEW.unapproved=0
 BEGIN SELECT RAISE(ABORT,'اعتماد الرصيد لا يتم بتعديل مباشر'); END;
+
+-- ===== المرحلة 4أ: دورة الشراء (أمر شراء ← استلام ← فاتورة ← دفع) =====
+-- سطور المستند: الكميات ×1000 والقيم بالوحدة الصغرى؛ src_line_id يربط السطر بسطر المستند السابق في السلسلة
+CREATE TABLE IF NOT EXISTS doc_lines(
+ id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL,doc_id INTEGER NOT NULL,line_no INTEGER NOT NULL,item_id INTEGER NOT NULL,warehouse_id INTEGER,
+ qty INTEGER NOT NULL CHECK(qty>0),unit_minor INTEGER NOT NULL CHECK(unit_minor>=0),value_minor INTEGER NOT NULL CHECK(value_minor>=0),net_minor INTEGER NOT NULL DEFAULT 0 CHECK(net_minor>=0),src_line_id INTEGER,
+ UNIQUE(company_id,id),UNIQUE(doc_id,line_no),
+ FOREIGN KEY(company_id,doc_id) REFERENCES documents(company_id,id),
+ FOREIGN KEY(company_id,item_id) REFERENCES items(company_id,id),
+ FOREIGN KEY(company_id,warehouse_id) REFERENCES warehouses(company_id,id),
+ FOREIGN KEY(company_id,src_line_id) REFERENCES doc_lines(company_id,id));
+CREATE INDEX IF NOT EXISTS ix_dl_src ON doc_lines(company_id,src_line_id);
+CREATE TABLE IF NOT EXISTS doc_amounts(
+ company_id INTEGER NOT NULL,doc_id INTEGER NOT NULL,party_id INTEGER NOT NULL,net INTEGER NOT NULL CHECK(net>=0),tax INTEGER NOT NULL CHECK(tax>=0),gross INTEGER NOT NULL CHECK(gross>0),
+ PRIMARY KEY(company_id,doc_id),
+ FOREIGN KEY(company_id,doc_id) REFERENCES documents(company_id,id),
+ FOREIGN KEY(company_id,party_id) REFERENCES parties(company_id,id));
+CREATE TABLE IF NOT EXISTS payment_allocations(
+ id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL,payment_doc_id INTEGER NOT NULL,invoice_doc_id INTEGER NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),
+ UNIQUE(payment_doc_id,invoice_doc_id),
+ FOREIGN KEY(company_id,payment_doc_id) REFERENCES documents(company_id,id),
+ FOREIGN KEY(company_id,invoice_doc_id) REFERENCES documents(company_id,id));
+-- حساب الذمم الخاص بطرف معيّن (مثل مورد خارجي 2110)؛ الأصل هو دور payable
+CREATE TABLE IF NOT EXISTS party_accounts(company_id INTEGER NOT NULL,party_id INTEGER NOT NULL,role TEXT NOT NULL CHECK(role IN('payable')),account_code TEXT NOT NULL,
+ PRIMARY KEY(company_id,party_id,role),FOREIGN KEY(company_id,party_id) REFERENCES parties(company_id,id),FOREIGN KEY(company_id,account_code) REFERENCES accounts(company_id,code));
+
+CREATE TRIGGER IF NOT EXISTS dl_no_update BEFORE UPDATE ON doc_lines BEGIN SELECT RAISE(ABORT,'سطور المستند غير قابلة للتعديل'); END;
+CREATE TRIGGER IF NOT EXISTS dl_no_delete BEFORE DELETE ON doc_lines BEGIN SELECT RAISE(ABORT,'سطور المستند غير قابلة للحذف') WHERE NOT EXISTS(SELECT 1 FROM reset_guard WHERE company_id=OLD.company_id); END;
+CREATE TRIGGER IF NOT EXISTS da_no_update BEFORE UPDATE ON doc_amounts BEGIN SELECT RAISE(ABORT,'مبالغ المستند غير قابلة للتعديل'); END;
+CREATE TRIGGER IF NOT EXISTS da_no_delete BEFORE DELETE ON doc_amounts BEGIN SELECT RAISE(ABORT,'مبالغ المستند غير قابلة للحذف') WHERE NOT EXISTS(SELECT 1 FROM reset_guard WHERE company_id=OLD.company_id); END;
+CREATE TRIGGER IF NOT EXISTS pa_no_update BEFORE UPDATE ON payment_allocations BEGIN SELECT RAISE(ABORT,'التخصيص غير قابل للتعديل'); END;
+CREATE TRIGGER IF NOT EXISTS pa_no_delete BEFORE DELETE ON payment_allocations BEGIN SELECT RAISE(ABORT,'التخصيص غير قابل للحذف') WHERE NOT EXISTS(SELECT 1 FROM reset_guard WHERE company_id=OLD.company_id); END;
+-- الكمية المحوّلة من سطر سابق لا تتجاوز كميته، ونفس الصنف، ونوع المصدر صحيح (النشطة فقط: المستند غير الملغى)
+CREATE TRIGGER IF NOT EXISTS dl_chain_check BEFORE INSERT ON doc_lines WHEN NEW.src_line_id IS NOT NULL
+BEGIN
+ SELECT RAISE(ABORT,'سطر المصدر غير موجود') WHERE NOT EXISTS(SELECT 1 FROM doc_lines WHERE company_id=NEW.company_id AND id=NEW.src_line_id);
+ SELECT RAISE(ABORT,'الصنف لا يطابق سطر المصدر') WHERE (SELECT item_id FROM doc_lines WHERE company_id=NEW.company_id AND id=NEW.src_line_id)<>NEW.item_id;
+ SELECT RAISE(ABORT,'مستند المصدر ملغى') WHERE (SELECT d.status FROM doc_lines l JOIN documents d ON d.company_id=l.company_id AND d.id=l.doc_id WHERE l.company_id=NEW.company_id AND l.id=NEW.src_line_id)<>'submitted';
+ SELECT RAISE(ABORT,'الكمية تتجاوز المتبقي من سطر المصدر') WHERE NEW.qty + COALESCE((SELECT SUM(l.qty) FROM doc_lines l JOIN documents d ON d.company_id=l.company_id AND d.id=l.doc_id WHERE l.company_id=NEW.company_id AND l.src_line_id=NEW.src_line_id AND d.status='submitted'),0) > (SELECT qty FROM doc_lines WHERE company_id=NEW.company_id AND id=NEW.src_line_id);
+END;
+-- التخصيص: دفعة موردين على فاتورة شراء لنفس الطرف، دون تجاوز رصيد الفاتورة المتبقي أو مبلغ الدفعة
+CREATE TRIGGER IF NOT EXISTS pa_check BEFORE INSERT ON payment_allocations
+BEGIN
+ SELECT RAISE(ABORT,'المستند الأول ليس دفعة مورد') WHERE (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.payment_doc_id)<>'payment-out';
+ SELECT RAISE(ABORT,'المستند المخصص له ليس فاتورة شراء') WHERE (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)<>'purchase-invoice';
+ SELECT RAISE(ABORT,'الفاتورة ملغاة') WHERE (SELECT status FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)<>'submitted';
+ SELECT RAISE(ABORT,'طرف الدفعة لا يطابق طرف الفاتورة') WHERE (SELECT party_id FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.payment_doc_id) IS NOT (SELECT party_id FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.invoice_doc_id);
+ SELECT RAISE(ABORT,'التخصيص يتجاوز الرصيد المتبقي للفاتورة') WHERE NEW.amount + COALESCE((SELECT SUM(a.amount) FROM payment_allocations a JOIN documents d ON d.company_id=a.company_id AND d.id=a.payment_doc_id WHERE a.company_id=NEW.company_id AND a.invoice_doc_id=NEW.invoice_doc_id AND d.status='submitted'),0) > (SELECT gross FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.invoice_doc_id);
+ SELECT RAISE(ABORT,'التخصيص يتجاوز مبلغ الدفعة') WHERE NEW.amount + COALESCE((SELECT SUM(amount) FROM payment_allocations WHERE company_id=NEW.company_id AND payment_doc_id=NEW.payment_doc_id),0) > (SELECT gross FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.payment_doc_id);
+END;
+-- لا يُلغى مستند له مستندات لاحقة نشطة (تحويلات أو تخصيصات دفع)
+CREATE TRIGGER IF NOT EXISTS doc_cancel_guard BEFORE UPDATE OF status ON documents WHEN NEW.status='cancelled' AND OLD.status='submitted'
+BEGIN
+ SELECT RAISE(ABORT,'توجد مستندات لاحقة نشطة مرتبطة بهذا المستند؛ ألغِها أولًا') WHERE EXISTS(
+   SELECT 1 FROM doc_lines l JOIN doc_lines n ON n.company_id=l.company_id AND n.src_line_id=l.id JOIN documents nd ON nd.company_id=n.company_id AND nd.id=n.doc_id
+   WHERE l.company_id=OLD.company_id AND l.doc_id=OLD.id AND nd.status='submitted');
+ SELECT RAISE(ABORT,'توجد دفعات مخصصة لهذه الفاتورة؛ ألغِها أولًا') WHERE EXISTS(
+   SELECT 1 FROM payment_allocations a JOIN documents p ON p.company_id=a.company_id AND p.id=a.payment_doc_id WHERE a.company_id=OLD.company_id AND a.invoice_doc_id=OLD.id AND p.status='submitted');
+END;

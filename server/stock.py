@@ -201,7 +201,7 @@ def cancel_stock_entry(s, did, date=None):
             raise Err(404, "المستند غير موجود")
         if d["status"] == "cancelled":
             raise Err(409, "المستند ملغى مسبقًا")
-        if not d["doc_type"].startswith("stock-"):
+        if not (d["doc_type"].startswith("stock-") or d["doc_type"] == "receipt"):
             raise Err(409, "هذا النوع لا يُلغى من هنا")
         moves = db.execute("SELECT * FROM stock_moves WHERE company_id=? AND voucher_type=? AND voucher_id=? AND reverses_id IS NULL ORDER BY id", (s.cid, d["doc_type"], did)).fetchall()
         for k in {(m["warehouse_id"], m["item_id"]) for m in moves}:
