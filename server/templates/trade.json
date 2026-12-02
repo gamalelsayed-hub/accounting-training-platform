@@ -400,7 +400,8 @@
  ],
  "account_roles": {
   "stock_gain": "4150",
-  "stock_loss": "5360"
+  "stock_loss": "5360",
+  "negative_stock_variance": "5100"
  },
  "unapproved_accounts": [
   "3990"

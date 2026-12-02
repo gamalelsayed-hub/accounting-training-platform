@@ -76,10 +76,11 @@ BEGIN SELECT RAISE(ABORT,'بيانات القيد غير قابلة للتعدي
 CREATE TABLE IF NOT EXISTS account_roles(company_id INTEGER NOT NULL,role TEXT NOT NULL,account_code TEXT NOT NULL,PRIMARY KEY(company_id,role),FOREIGN KEY(company_id,account_code) REFERENCES accounts(company_id,code));
 CREATE TABLE IF NOT EXISTS documents(
  id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,doc_type TEXT NOT NULL,doc_no TEXT NOT NULL,doc_date TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'submitted' CHECK(status IN('submitted','cancelled')),memo TEXT,data TEXT,journal_entry_id INTEGER,created_by INTEGER REFERENCES users(id),created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ status TEXT NOT NULL DEFAULT 'submitted' CHECK(status IN('submitted','cancelled')),memo TEXT,data TEXT,journal_entry_id INTEGER,cancelled_on TEXT,created_by INTEGER REFERENCES users(id),created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE(company_id,doc_no),UNIQUE(company_id,id),FOREIGN KEY(company_id,journal_entry_id) REFERENCES journal_entries(company_id,id));
 CREATE TRIGGER IF NOT EXISTS doc_frozen BEFORE UPDATE ON documents WHEN NEW.company_id<>OLD.company_id OR NEW.doc_no<>OLD.doc_no OR NEW.doc_date<>OLD.doc_date OR IFNULL(NEW.data,'')<>IFNULL(OLD.data,'')
  OR (NEW.status<>OLD.status AND NOT(OLD.status='submitted' AND NEW.status='cancelled')) OR (OLD.journal_entry_id IS NOT NULL AND NEW.journal_entry_id IS NOT OLD.journal_entry_id)
+ OR (OLD.cancelled_on IS NOT NULL AND NEW.cancelled_on IS NOT OLD.cancelled_on) OR (NEW.cancelled_on IS NOT NULL AND NEW.status<>'cancelled') OR (NEW.cancelled_on < OLD.doc_date)
 BEGIN SELECT RAISE(ABORT,'المستند المرحّل غير قابل للتعديل'); END;
 CREATE TRIGGER IF NOT EXISTS doc_no_delete BEFORE DELETE ON documents BEGIN SELECT RAISE(ABORT,'المستندات غير قابلة للحذف') WHERE NOT EXISTS(SELECT 1 FROM reset_guard WHERE company_id=OLD.company_id); END;
 -- الكمية بالألف (3 خانات) والقيمة بالوحدة الصغرى؛ أعداد صحيحة فلا انجراف عشري
@@ -101,3 +102,8 @@ WHEN (SELECT unapproved FROM accounts WHERE company_id=NEW.company_id AND code=N
 BEGIN SELECT RAISE(ABORT,'حساب فروق أرصدة افتتاحية غير معتمدة: لا يُرحَّل إليه ولا منه حتى اعتماد الرصيد الصحيح'); END;
 CREATE TRIGGER IF NOT EXISTS acct_unapproved_frozen BEFORE UPDATE OF unapproved ON accounts WHEN OLD.unapproved=1 AND NEW.unapproved=0
 BEGIN SELECT RAISE(ABORT,'اعتماد الرصيد لا يتم بتعديل مباشر'); END;
+
+-- ===== إصلاحات المراجعة =====
+-- لا قيمة متبقية لصنف كميته صفر في أي مستودع
+CREATE TRIGGER IF NOT EXISTS bin_zero_qty_zero_value_i BEFORE INSERT ON stock_bin WHEN NEW.qty=0 AND NEW.value<>0 BEGIN SELECT RAISE(ABORT,'كمية الصنف صفر ولا يجوز أن تبقى له قيمة'); END;
+CREATE TRIGGER IF NOT EXISTS bin_zero_qty_zero_value_u BEFORE UPDATE ON stock_bin WHEN NEW.qty=0 AND NEW.value<>0 BEGIN SELECT RAISE(ABORT,'كمية الصنف صفر ولا يجوز أن تبقى له قيمة'); END;

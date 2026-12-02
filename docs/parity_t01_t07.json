@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-02 12:21",
+ "generated": "2026-12-02 14:40",
  "days": [
   {
    "day": "T01",
@@ -435,6 +435,7 @@
   "control_account_rejected_by_server": true,
   "gl_opening_shown": true,
   "gl_closing": true,
+  "tb_derived_opening_flagged": true,
   "tb_balanced": true,
   "tb_unapproved_flagged": true,
   "tb_no_3100": true,
@@ -472,18 +473,60 @@
    ]
   ],
   "match": true,
-  "stock_reconciled": true
+  "stock_reconciled": true,
+  "local_qty_delta": {
+   "w1|i6": "-32",
+   "w2|i6": "32"
+  },
+  "server_qty_delta": {
+   "w1|i6": "-32.000",
+   "w2|i6": "32.000"
+  },
+  "qty_match": true
  },
  "known_mapping": {
   "3100": "3990"
  },
  "summary": {
-  "local_engine_accepts_all_days": true,
-  "all_entries_posted": true,
-  "unexpected_diffs": 0,
-  "ledger_checks_ok": true,
-  "tb_balanced_every_day": true,
-  "t06_stock_engine_match": true,
-  "ui_all_ok": true
+  "journal_entries": {
+   "scope": "قيود ولّدها erp.js أُرسلت إلى واجهة القيود اليدوية في الخلفية؛ يثبت محرك الترحيل والأستاذ والميزان فقط، لا توليد القيود من المستندات",
+   "local_engine_accepts_all_days": true,
+   "all_entries_posted": true,
+   "unexpected_diffs": 0,
+   "ledger_checks_ok": true,
+   "tb_balanced_every_day": true
+  },
+  "operational_documents": {
+   "tested": false,
+   "status": "غير مختبر",
+   "reason": "لا توجد في هذا الفرع مستندات تشغيلية في الخلفية (أوامر، تسليم/استلام، فواتير، سندات)؛ لا تُعدّ دورة المستندات مختبرة",
+   "by_type": {
+    "sales-order": "غير مختبر",
+    "sales-invoice": "غير مختبر",
+    "purchase-order": "غير مختبر",
+    "purchase-invoice": "غير مختبر",
+    "payment-entry": "غير مختبر"
+   }
+  },
+  "stock_moves": {
+   "tested_days": [
+    "T06"
+   ],
+   "not_tested_days": {
+    "T01": "بيع مع تحديث المخزون — يحتاج دورة المستندات",
+    "T03": "شراء مع تحديث المخزون — يحتاج دورة المستندات",
+    "T05": "بيع نقدي مع تحديث المخزون — يحتاج دورة المستندات"
+   },
+   "no_stock_effect_days": [
+    "T02",
+    "T04",
+    "T07"
+   ],
+   "t06_gl_match": true,
+   "t06_qty_match": true,
+   "t06_stock_reconciled": true
+  },
+  "ui_all_ok": true,
+  "document_cycle_considered_tested": false
  }
 }

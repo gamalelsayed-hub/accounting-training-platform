@@ -113,7 +113,9 @@ class Transfers(Base):
         d2 = self.tr([{"item": "i6", "qty": "10", "from": "w1", "to": "w2"}], date="2026-01-11")[1]
         s, r = self.a.call("POST", f"{self.u}/stock-entries/{d1['id']}", {}); self.assertEqual(s, 409); self.assertIn("لاحقة", r["error"])
         self.assertEqual(self.a.call("POST", f"{self.u}/stock-entries/{d2['id']}", {})[0], 200)
-        self.assertEqual(self.a.call("POST", f"{self.u}/stock-entries/{d1['id']}", {})[0], 200)       # بالترتيب الصحيح ينجح
+        # سياسة الإلغاء الموحدة: الحركات العكسية لـ d2 بتاريخ 01-11، فلا يُلغى d1 بتاريخ يسبقها (منع التاريخ السابق)
+        s, r = self.a.call("POST", f"{self.u}/stock-entries/{d1['id']}", {}); self.assertEqual(s, 422); self.assertIn("قبل آخر حركة", r["error"])
+        self.assertEqual(self.a.call("POST", f"{self.u}/stock-entries/{d1['id']}", {"date": "2026-01-11"})[0], 200)       # بالترتيب وبتاريخ لاحق ينجح
         d3 = self.tr([{"item": "i6", "qty": "5", "from": "w0", "to": "w1"}], date="2026-01-20")[1]
         self.a.call("POST", self.u + "/periods/2026-01", {"closed": True})
         self.assertEqual(self.a.call("POST", f"{self.u}/stock-entries/{d3['id']}", {})[0], 422)

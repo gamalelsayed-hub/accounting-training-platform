@@ -29,9 +29,11 @@ class B(unittest.TestCase):
 class OpeningBalances(B):
     def test_opening_matches_template_account_by_account(self):
         r = self.a.call("GET", self.u + "/reports/opening-reconciliation")[1]
-        self.assertTrue(r["ok"], r["issues"]); self.assertEqual(r["total_debit"], r["total_credit"])
+        # سلامة الترحيل فقط: القيد يطابق القالب. الاعتماد مستوى منفصل ويفشل (مراجعة: أرصدة مشتقة وموازنة وفرق 1300)
+        self.assertTrue(r["posting_ok"], r["posting_issues"]); self.assertEqual(r["total_debit"], r["total_credit"])
         self.assertEqual({x["account"] for x in r["rows"]}, {l["account"] for l in TPL["opening_balances"]})
-        self.assertTrue(all(x["ok"] for x in r["rows"]))
+        self.assertTrue(all(x["posted_matches_template"] for x in r["rows"]))
+        self.assertFalse(r["ok"]); self.assertFalse(r["approved"])
 
     def test_trial_balance_at_opening_date_equals_template(self):
         tb = self.a.call("GET", self.u + "/reports/trial-balance?to=2026-01-01")[1]; self.assertTrue(tb["balanced"])
@@ -54,7 +56,7 @@ class OpeningBalances(B):
 
     def test_reset_reloads_identical_opening(self):
         self.je([L("1100", "5"), L("4100", "0", "5")]); self.a.call("POST", self.u + "/reset", {})
-        self.assertTrue(self.a.call("GET", self.u + "/reports/opening-reconciliation")[1]["ok"])
+        self.assertTrue(self.a.call("GET", self.u + "/reports/opening-reconciliation")[1]["posting_ok"])
         self.assertEqual(self.a.call("GET", self.u + "/reports/trial-balance?to=2026-12-31")[1]["total_debit"], "963200.00")
 
     def test_opening_report_isolated(self):
@@ -213,7 +215,7 @@ class UnapprovedOpeningDiff(B):
         r = self.a.call("GET", self.u + "/reports/opening-reconciliation")[1]; g = r["provenance_groups"]
         self.assertEqual(sorted(g["spec"]), ["1100", "1110", "1200"]); self.assertEqual(g["balancing"], ["3990"])
         row = {x["account"]: x for x in r["rows"]}
-        self.assertEqual((row["1300"]["provenance"], row["1300"]["spec_value"]), ("derived", "400000"))
+        self.assertEqual((row["1300"]["provenance"], row["1300"]["spec_value"]), ("derived", "400000.00"))
         self.assertEqual(row["3990"]["traced_from"], "3100")
 
     def test_suspense_cannot_be_moved_by_anyone(self):
