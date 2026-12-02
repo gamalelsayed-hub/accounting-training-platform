@@ -144,9 +144,11 @@ END;
 -- التخصيص: دفعة موردين على فاتورة شراء لنفس الطرف، دون تجاوز رصيد الفاتورة المتبقي أو مبلغ الدفعة
 CREATE TRIGGER IF NOT EXISTS pa_check BEFORE INSERT ON payment_allocations
 BEGIN
- SELECT RAISE(ABORT,'التخصيص يربط دفعة مورد بفاتورة شراء أو سند قبض بفاتورة بيع فقط') WHERE NOT (
+ SELECT RAISE(ABORT,'التخصيص يربط دفعة/مرتجع شراء بفاتورة شراء، أو سند قبض/مرتجع بيع بفاتورة بيع، فقط') WHERE NOT (
    ((SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.payment_doc_id)='payment-out' AND (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)='purchase-invoice')
-   OR ((SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.payment_doc_id)='payment-in' AND (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)='sales-invoice'));
+   OR ((SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.payment_doc_id)='payment-in' AND (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)='sales-invoice')
+   OR ((SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.payment_doc_id)='sales-return' AND (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)='sales-invoice')
+   OR ((SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.payment_doc_id)='purchase-return' AND (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)='purchase-invoice'));
  SELECT RAISE(ABORT,'الفاتورة ملغاة') WHERE (SELECT status FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)<>'submitted';
  SELECT RAISE(ABORT,'طرف الدفعة/السند لا يطابق طرف الفاتورة') WHERE (SELECT party_id FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.payment_doc_id) IS NOT (SELECT party_id FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.invoice_doc_id);
  SELECT RAISE(ABORT,'التخصيص يتجاوز الرصيد المتبقي للفاتورة') WHERE NEW.amount + COALESCE((SELECT SUM(a.amount) FROM payment_allocations a JOIN documents d ON d.company_id=a.company_id AND d.id=a.payment_doc_id WHERE a.company_id=NEW.company_id AND a.invoice_doc_id=NEW.invoice_doc_id AND d.status='submitted'),0) > (SELECT gross FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.invoice_doc_id);
@@ -160,4 +162,21 @@ BEGIN
    WHERE l.company_id=OLD.company_id AND l.doc_id=OLD.id AND nd.status='submitted');
  SELECT RAISE(ABORT,'توجد دفعات مخصصة لهذه الفاتورة؛ ألغِها أولًا') WHERE EXISTS(
    SELECT 1 FROM payment_allocations a JOIN documents p ON p.company_id=a.company_id AND p.id=a.payment_doc_id WHERE a.company_id=OLD.company_id AND a.invoice_doc_id=OLD.id AND p.status='submitted');
+END;
+
+-- ===== المرحلة 4ج: تحصيل الأرصدة الافتتاحية للعملاء =====
+CREATE TABLE IF NOT EXISTS opening_allocations(
+ id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL,payment_doc_id INTEGER NOT NULL,party_id INTEGER NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),
+ UNIQUE(payment_doc_id,party_id),
+ FOREIGN KEY(company_id,payment_doc_id) REFERENCES documents(company_id,id),
+ FOREIGN KEY(company_id,party_id) REFERENCES parties(company_id,id));
+CREATE TRIGGER IF NOT EXISTS oa_no_update BEFORE UPDATE ON opening_allocations BEGIN SELECT RAISE(ABORT,'التخصيص غير قابل للتعديل'); END;
+CREATE TRIGGER IF NOT EXISTS oa_no_delete BEFORE DELETE ON opening_allocations BEGIN SELECT RAISE(ABORT,'التخصيص غير قابل للحذف') WHERE NOT EXISTS(SELECT 1 FROM reset_guard WHERE company_id=OLD.company_id); END;
+CREATE TRIGGER IF NOT EXISTS oa_check BEFORE INSERT ON opening_allocations
+BEGIN
+ SELECT RAISE(ABORT,'تحصيل الرصيد الافتتاحي يكون بسند قبض فقط') WHERE (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.payment_doc_id)<>'payment-in';
+ SELECT RAISE(ABORT,'الطرف ليس عميلًا أو لا يطابق سند القبض') WHERE (SELECT party_id FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.payment_doc_id) IS NOT NEW.party_id
+   OR (SELECT kind FROM parties WHERE company_id=NEW.company_id AND id=NEW.party_id)<>'customer';
+ SELECT RAISE(ABORT,'التحصيل يتجاوز الرصيد الافتتاحي المتبقي للعميل') WHERE NEW.amount + COALESCE((SELECT SUM(a.amount) FROM opening_allocations a JOIN documents d ON d.company_id=a.company_id AND d.id=a.payment_doc_id WHERE a.company_id=NEW.company_id AND a.party_id=NEW.party_id AND d.status='submitted'),0)
+   > (SELECT CAST(ROUND(CAST(opening AS REAL)*100) AS INTEGER) FROM parties WHERE company_id=NEW.company_id AND id=NEW.party_id);
 END;
