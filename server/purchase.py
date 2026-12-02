@@ -2,9 +2,10 @@
 """دورة الشراء: أمر شراء ← استلام ← فاتورة شراء ← دفع.
 الاستلام يدخل المخزون بمتوسط مرجح ويقيّد «بضاعة مستلمة غير مفوترة»، والفاتورة تُقفل ذلك الحساب،
 وفرق السعر بين الاستلام والفاتورة يذهب إلى حساب فروق أسعار المشتريات. لا نسبة ضريبة ثابتة: تُقرأ من قالب الشركة."""
-import json, sqlite3
+import json
+from .db import DBError
 from decimal import Decimal
-from .core import Err, audit
+from .core import Err, audit, ins
 from . import ledger, stock
 from .stock import QM, to_qty, _r, _wh, _item, role, new_doc, _journal, _acct
 
@@ -72,8 +73,8 @@ def _qty(v, i):
 
 
 def _ins_line(s, did, no, item, wh, qty, unit, value, net=0, src=None):
-    return s.db.execute("INSERT INTO doc_lines(company_id,doc_id,line_no,item_id,warehouse_id,qty,unit_minor,value_minor,net_minor,src_line_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        (s.cid, did, no, item, wh, qty, unit, value, net, src)).lastrowid
+    return ins(s.db, "INSERT INTO doc_lines(company_id,doc_id,line_no,item_id,warehouse_id,qty,unit_minor,value_minor,net_minor,src_line_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
+               (s.cid, did, no, item, wh, qty, unit, value, net, src))
 
 
 def _amounts(s, did, party, net, tax):
@@ -109,11 +110,11 @@ def _run(s, fn):
     s.warnings = []
     db = s.db
     try:
-        db.execute("BEGIN IMMEDIATE")
+        db.begin()
         did = fn()
         run_checks(s)
         db.commit()
-    except sqlite3.DatabaseError as e:
+    except DBError as e:
         db.rollback(); raise Err(422, str(e))
     except Exception:
         db.rollback(); raise
@@ -392,7 +393,7 @@ def cancel(s, did, date=None):
     if d["doc_type"] in stock.STOCK_DOCS:
         try:
             stock.cancel_stock_entry(s, did, date, extra=run_checks)
-        except sqlite3.DatabaseError as e:
+        except DBError as e:
             raise Err(422, str(e))
         return doc_detail(s, did)
     # سياسة تاريخ الإلغاء الموحدة (كما في stock.cancel_stock_entry): تاريخ واحد للمستند وقيده العكسي
@@ -402,14 +403,14 @@ def cancel(s, did, date=None):
     _period_open(s, cdate)
     db = s.db
     try:
-        db.execute("BEGIN IMMEDIATE")
+        db.begin()
         if d["journal_entry_id"]:
             ledger._cancel_inner(s, d["journal_entry_id"], cdate, allow_doc=True)
         db.execute("UPDATE documents SET status='cancelled',cancelled_on=? WHERE id=?", (cdate, did))
         run_checks(s)
         audit(db, s.cid, s.user["id"], "doc.cancel", {"doc": did})
         db.commit()
-    except sqlite3.DatabaseError as e:
+    except DBError as e:
         db.rollback(); raise Err(422, str(e))
     except Exception:
         db.rollback(); raise

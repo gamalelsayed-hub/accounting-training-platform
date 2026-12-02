@@ -6,13 +6,14 @@
 import json, os, subprocess, sys, tempfile, time, urllib.request
 from decimal import Decimal as D
 from playwright.sync_api import sync_playwright
+from server.tests import dbh
 from server.tests.parity_t01_t07 import free_port, ROOT
 
-OUT = os.path.join(ROOT, "docs", "ui_cycles.json")
+OUT = os.path.join(ROOT, "docs", "ui_cycles" + ("_pg" if dbh.BACKEND == "pg" else "") + ".json")
 
 
 def main():
-    port = free_port(); db = tempfile.mktemp(suffix=".db"); base = f"http://127.0.0.1:{port}"
+    port = free_port(); db = dbh.new_target(); base = f"http://127.0.0.1:{port}"
     subprocess.run([sys.executable, "web/src/build.py"], cwd=ROOT, check=True, capture_output=True)
     srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "server.app:app", "--port", str(port), "--log-level", "warning"], cwd=ROOT, env={**os.environ, "ATP_SERVE": "1", "ATP_DB": db})
     R = {}; errs = []
@@ -160,7 +161,7 @@ def main():
             ok("count_shortage_posted", qty("w0", "i1") == q1 - 5 and tb("5360") == D("60") and get("/reports/consistency")["ok"])
             R["page_errors"] = errs; br.close()
     finally:
-        srv.terminate(); srv.wait(); os.path.exists(db) and os.remove(db)
+        srv.terminate(); srv.wait(); dbh.drop_target(db)
     checks = {k: v for k, v in R.items() if isinstance(v, bool)}
     summary = {"passed": sum(checks.values()), "total": len(checks), "failed": [k for k, v in checks.items() if not v], "page_errors": len(errs)}
     os.makedirs(os.path.dirname(OUT), exist_ok=True); json.dump({"summary": summary, "checks": R}, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

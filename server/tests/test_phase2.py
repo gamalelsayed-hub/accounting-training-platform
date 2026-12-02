@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from server.tests import dbh
 import json, os, sqlite3, tempfile, unittest
 from decimal import Decimal
 from server.tests.test_phase1 import Client
@@ -12,13 +13,13 @@ def L(a, d="0", c="0", **k): return {"account": a, "debit": d, "credit": c, **k}
 
 class T(unittest.TestCase):
     def setUp(self):
-        self.f = tempfile.mktemp(suffix=".db"); self.app = make_app(self.f)
+        self.f = dbh.new_target(); self.app = make_app(self.f)
         self.a, self.b = Client(self.app), Client(self.app)
         self.a.user("a@x.com"); self.b.user("b@x.com")
         self.ca = self.a.call("POST", "/api/companies", {})[1]["id"]; self.cb = self.b.call("POST", "/api/companies", {})[1]["id"]
         self.u = f"/api/companies/{self.ca}"
 
-    def tearDown(self): os.path.exists(self.f) and os.remove(self.f)
+    def tearDown(self): dbh.drop_target(self.f, self.app)
 
     def je(self, lines, date="2026-01-05", cli=None, cid=None):
         return (cli or self.a).call("POST", f"/api/companies/{cid or self.ca}/journal-entries", {"date": date, "memo": "t", "lines": lines})
@@ -44,29 +45,29 @@ class T(unittest.TestCase):
 
     def test_db_level_balance_and_immutability(self):
         eid = self.je(self.ok())[1]["id"]
-        db = sqlite3.connect(self.f)
+        db = dbh.connect(self.f)
         for sql in ("UPDATE journal_lines SET debit=5 WHERE entry_id=%d" % eid, "DELETE FROM journal_lines WHERE entry_id=%d" % eid,
                     "DELETE FROM journal_entries WHERE id=%d" % eid, "UPDATE journal_entries SET memo='x' WHERE id=%d" % eid,
                     "UPDATE journal_entries SET entry_date='2026-02-02' WHERE id=%d" % eid, "UPDATE journal_entries SET status='posting' WHERE id=%d" % eid,
                     "INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit) VALUES(%d,%d,9,'1100',5)" % (self.ca, eid)):
-            with self.assertRaises(sqlite3.DatabaseError, msg=sql): db.execute(sql)
+            with self.assertRaises(dbh.DatabaseError, msg=sql): db.execute(sql)
         # قيد غير متوازن مباشرة في القاعدة يُرفض عند الترحيل
         db.execute("PRAGMA foreign_keys=ON")
-        i = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date) VALUES(?,?,?)", (self.ca, "X-1", "2026-01-05")).lastrowid
+        i = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date) VALUES(?,?,?) RETURNING id", (self.ca, "X-1", "2026-01-05")).fetchone()[0]
         db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit) VALUES(?,?,1,'1100',100)", (self.ca, i))
         db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,credit) VALUES(?,?,2,'4100',99)", (self.ca, i))
-        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (i,))
+        with self.assertRaises(dbh.DatabaseError): db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (i,))
         db.rollback(); db.close()
 
     def test_db_level_cross_company_refs_rejected(self):
-        db = sqlite3.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
+        db = dbh.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
         pb = db.execute("SELECT id FROM parties WHERE company_id=? LIMIT 1", (self.cb,)).fetchone()[0]
         eid = self.je(self.ok())[1]["id"]
         # سطر شركة أ بطرف شركة ب
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaises(dbh.IntegrityError):
             db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit,party_id) VALUES(?,?,8,'1100',1,?)", (self.ca, eid, pb))
         # قيد شركة ب بسطر يشير لقيد شركة أ
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaises(dbh.IntegrityError):
             db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit) VALUES(?,?,8,'1100',1)", (self.cb, eid))
         # عبر API: طرف شركة أخرى
         db.rollback(); db.close()
@@ -122,8 +123,8 @@ class T(unittest.TestCase):
         """كل قيود حالات التجارة (77 حالة) تُرحَّل عبر محرك الأستاذ، وصافي كل حساب يطابق المحرك.
         القيود تدخل عبر الدالة الداخلية لأن API اليدوي يمنع حسابات التحكم (القرار المعتمد)."""
         from server import core, ledger
-        db = core.connect(self.f); u = db.execute("SELECT id,email,name,role FROM users WHERE email='a@x.com'").fetchone()
-        sc = core.Scope(db, dict(u), self.ca); exp, n = {}, 0
+        db, u = dbh.app_db(self.f, "a@x.com")
+        sc = core.Scope(db, u, self.ca); exp, n = {}, 0
         for c in CASES:
             for g in c["entries"]:
                 if not g: continue

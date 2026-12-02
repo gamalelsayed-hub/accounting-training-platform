@@ -92,6 +92,6 @@ def consistency(s):
     live_moves = db.execute("""SELECT count(*) FROM stock_moves m JOIN documents d ON d.company_id=m.company_id AND d.id=m.voucher_id
         WHERE m.company_id=? AND d.status='cancelled' AND m.reverses_id IS NULL AND NOT EXISTS(SELECT 1 FROM stock_moves r WHERE r.reverses_id=m.id)""", (cid,)).fetchone()[0]
     checks.append({"check": "كل حركة مخزون لمستند ملغى معكوسة", "not_reversed": live_moves, "ok": live_moves == 0})
-    dup = db.execute("""SELECT count(*) FROM (SELECT source_id FROM journal_entries WHERE company_id=? AND source_type='document' GROUP BY source_id HAVING count(*)>1)""", (cid,)).fetchone()[0]
+    dup = db.execute("""SELECT count(*) FROM (SELECT source_id FROM journal_entries WHERE company_id=? AND source_type='document' GROUP BY source_id HAVING count(*)>1) x""", (cid,)).fetchone()[0]
     checks.append({"check": "لكل مستند قيد واحد فقط (لا تكرار للأثر عبر مراحل السلسلة)", "documents_with_more_than_one_entry": dup, "ok": dup == 0})
     return {"ok": all(c["ok"] for c in checks), "checks": checks}

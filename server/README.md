@@ -11,3 +11,4 @@ Starlette + SQLite عبر طبقة مستودع (`core.py`). تشغيل: `ATP_SE
 - التقارير من مصدر واحد: `reports/party-balances` و`reports/stock-movements` و`reports/consistency` (يقارن الأستاذ والميزان وأرصدة الأطراف والمخزون وتكلفة المبيعات والاستلام غير المفوتر، ويتحقق أن كل مستند ملغى معكوس ولكل مستند قيد واحد).
 - اختبارات الواجهة (playwright وChrome): `python3 -m server.tests.ui_docs` (أسبوع T01–T07 بالنقر) و`python3 -m server.tests.ui_cycles` (الجزئي والمتبقي والإلغاء والمرتجعات والمصروفات ومنع التكرار).
 - PostgreSQL: `PGHOST=/tmp PGPORT=55432 python3 -m server.tests.pg_rls_prototype` يختبر مخطط `db/schema.sql` (النموذج الأولي) وسياسات RLS فيه؛ الخلفية نفسها ما زالت على SQLite.
+- PostgreSQL (المرحلة 6): التفاصيل في `docs/pg_migration.md`. تشغيل الخادم على PostgreSQL: `ATP_SERVE=1 ATP_DB="pg:host=… dbname=… user=atp_app" uvicorn server.app:app` بعد إنشاء المخطط بصلاحية `atp_owner` من `python3 -m server.pg_schema`. الترحيل: `python3 -m server.migrate`.

@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from server.tests import dbh
 import json, os, sqlite3, tempfile, unittest
 from decimal import Decimal
 from server.tests.test_phase1 import Client
@@ -12,18 +13,18 @@ def L(a, d="0", c="0", **k): return {"account": a, "debit": d, "credit": c, **k}
 
 class B(unittest.TestCase):
     def setUp(self):
-        self.f = tempfile.mktemp(suffix=".db"); self.app = make_app(self.f)
+        self.f = dbh.new_target(); self.app = make_app(self.f)
         self.a, self.b = Client(self.app), Client(self.app)
         self.a.user("a@x.com"); self.b.user("b@x.com")
         self.ca = self.a.call("POST", "/api/companies", {})[1]["id"]; self.cb = self.b.call("POST", "/api/companies", {})[1]["id"]
         self.u = f"/api/companies/{self.ca}"
 
-    def tearDown(self): os.path.exists(self.f) and os.remove(self.f)
+    def tearDown(self): dbh.drop_target(self.f, self.app)
 
     def je(self, lines, date="2026-01-05"): return self.a.call("POST", self.u + "/journal-entries", {"date": date, "memo": "t", "lines": lines})
 
     def raw(self):
-        db = sqlite3.connect(self.f); db.execute("PRAGMA foreign_keys=ON"); return db
+        db = dbh.connect(self.f); db.execute("PRAGMA foreign_keys=ON"); return db
 
 
 class OpeningBalances(B):
@@ -52,7 +53,7 @@ class OpeningBalances(B):
     def test_opening_entry_immutable_and_not_cancellable(self):
         e = self.a.call("GET", self.u + "/journal-entries")[1]["rows"][0]
         self.assertEqual(self.a.call("POST", f"{self.u}/journal-entries/{e['id']}", {})[0], 409)
-        with self.assertRaises(sqlite3.DatabaseError): self.raw().execute("UPDATE journal_lines SET debit=1 WHERE entry_id=?", (e["id"],))
+        with self.assertRaises(dbh.DatabaseError): self.raw().execute("UPDATE journal_lines SET debit=1 WHERE entry_id=?", (e["id"],))
 
     def test_reset_reloads_identical_opening(self):
         self.je([L("1100", "5"), L("4100", "0", "5")]); self.a.call("POST", self.u + "/reset", {})
@@ -116,38 +117,32 @@ class StrictBooleans(B):
 class TenantFKAudit(B):
     def test_every_relation_between_company_tables_includes_company_id(self):
         db = self.raw(); bad = []
-        tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
-        cols = {t: [c[1] for c in db.execute(f"PRAGMA table_info({t})")] for t in tables}
-        for t in tables:
-            if "company_id" not in cols[t]: continue
-            for fk in db.execute(f"PRAGMA foreign_key_list({t})"):
-                parent = fk[2]
-                if "company_id" not in cols[parent] or parent == t and False: continue
-                fromcols = [x[3] for x in db.execute(f"PRAGMA foreign_key_list({t})") if x[0] == fk[0]]
-                if "company_id" not in fromcols: bad.append((t, parent, fromcols))
-        self.assertEqual(bad, [])
+        cols = dbh.table_cols(db)
+        for t, parent, fromcols in dbh.fk_list(db):
+            if "company_id" not in cols[t] or "company_id" not in cols[parent]: continue
+            if "company_id" not in fromcols: bad.append((t, parent, fromcols))
+        self.assertTrue(dbh.fk_list(db)); self.assertEqual(bad, [])
 
     def test_known_company_tables_have_id_references_composite(self):
         db = self.raw()
-        composite = {r[0] for r in db.execute("SELECT m.name FROM sqlite_master m WHERE type='table'") if any(
-            len([y for y in db.execute(f"PRAGMA foreign_key_list({r[0]})") if y[0] == x[0]]) > 1 for x in db.execute(f"PRAGMA foreign_key_list({r[0]})"))}
+        composite = {t for t, parent, fromcols in dbh.fk_list(db) if len(fromcols) > 1}
         for t in ("warehouses", "opening_stock", "journal_lines", "journal_entries", "stock_moves", "stock_bin", "documents", "account_roles"): self.assertIn(t, composite, t)
 
     def test_opening_stock_cross_company_rejected(self):
         db = self.raw()
         wb = db.execute("SELECT id FROM warehouses WHERE company_id=? LIMIT 1", (self.cb,)).fetchone()[0]
         ia = db.execute("SELECT id FROM items WHERE company_id=? LIMIT 1", (self.ca,)).fetchone()[0]
-        with self.assertRaises(sqlite3.IntegrityError): db.execute("INSERT INTO opening_stock VALUES(?,?,?,?,?)", (self.ca, wb, ia, "1", "1"))
+        with self.assertRaises(dbh.IntegrityError): db.execute("INSERT INTO opening_stock VALUES(?,?,?,?,?)", (self.ca, wb, ia, "1", "1"))
         ib = db.execute("SELECT id FROM items WHERE company_id=? LIMIT 1", (self.cb,)).fetchone()[0]
         wa = db.execute("SELECT id FROM warehouses WHERE company_id=? AND code='w2'", (self.ca,)).fetchone()[0]
-        with self.assertRaises(sqlite3.IntegrityError): db.execute("INSERT INTO opening_stock VALUES(?,?,?,?,?)", (self.ca, wa, ib, "1", "1"))
+        with self.assertRaises(dbh.IntegrityError): db.execute("INSERT INTO opening_stock VALUES(?,?,?,?,?)", (self.ca, wa, ib, "1", "1"))
 
     def test_stock_move_branch_must_belong_to_its_warehouse(self):
         db = self.raw()
         w0 = db.execute("SELECT id FROM warehouses WHERE company_id=? AND code='w0'", (self.ca,)).fetchone()[0]
         b1 = db.execute("SELECT id FROM branches WHERE company_id=? AND code='B1'", (self.ca,)).fetchone()[0]
         it = db.execute("SELECT id FROM items WHERE company_id=? LIMIT 1", (self.ca,)).fetchone()[0]
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaises(dbh.IntegrityError):
             db.execute("INSERT INTO stock_moves(company_id,warehouse_id,branch_id,item_id,move_date,voucher_type,voucher_id,qty,value,bal_qty,bal_value) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (self.ca, w0, b1, it, "2026-01-01", "x", 1, 1, 1, 1, 1))
 
 
@@ -162,40 +157,40 @@ class ReversalIntegrity(B):
         self.assertEqual((o["status"], o["reversed_by_id"], r["reverses_id"]), ("reversed", rid, oid))
 
     def forge(self, db, original_id, lines, status_target=None):
-        i = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date,reverses_id) VALUES(?,?,?,?)", (self.ca, "F-%d" % (len(lines) + original_id), "2026-01-05", original_id)).lastrowid
+        i = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date,reverses_id) VALUES(?,?,?,?) RETURNING id", (self.ca, "F-%d" % (len(lines) + original_id), "2026-01-05", original_id)).fetchone()[0]
         for n, (a, d, c) in enumerate(lines, 1): db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit,credit) VALUES(?,?,?,?,?,?)", (self.ca, i, n, a, d, c))
         return i
 
     def test_forged_reversal_with_wrong_lines_rejected_by_database(self):
         e = self.je([L("1100", "50"), L("4100", "0", "50")])[1]; db = self.raw()
         i = self.forge(db, e["id"], [("1100", 0, 5000), ("5100", 5000, 0)])               # متوازن لكن ليس مرآة
-        with self.assertRaises(sqlite3.DatabaseError) as c: db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (i,))
+        with self.assertRaises(dbh.DatabaseError) as c: db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (i,))
         self.assertIn("مرآة", str(c.exception)); db.rollback()
         i = self.forge(db, e["id"], [("1100", 0, 5000)] )
-        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (i,))
+        with self.assertRaises(dbh.DatabaseError): db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (i,))
 
     def test_cannot_mark_reversed_without_real_reversal(self):
         e = self.je([L("1100", "50"), L("4100", "0", "50")])[1]; e2 = self.je([L("1100", "60"), L("4100", "0", "60")])[1]; db = self.raw()
         for rb in (e2["id"], 99999, None):
-            with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE journal_entries SET status='reversed',reversed_by_id=? WHERE id=?", (rb, e["id"])); db.rollback()
+            with self.assertRaises(dbh.DatabaseError): db.execute("UPDATE journal_entries SET status='reversed',reversed_by_id=? WHERE id=?", (rb, e["id"])); db.rollback()
 
     def test_second_reversal_blocked_by_unique_index(self):
         oid, rid = self.pair(); db = self.raw()
-        with self.assertRaises(sqlite3.IntegrityError): self.forge(db, oid, [("1100", 0, 5000), ("4100", 5000, 0)])
+        with self.assertRaises(dbh.IntegrityError): self.forge(db, oid, [("1100", 0, 5000), ("4100", 5000, 0)])
 
     def test_cannot_reverse_a_reversal_or_cross_company_original(self):
         oid, rid = self.pair(); db = self.raw()
         i = self.forge(db, rid, [("1100", 5000, 0), ("4100", 0, 5000)])
-        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (i,))
+        with self.assertRaises(dbh.DatabaseError): db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (i,))
         db.rollback()
-        with self.assertRaises(sqlite3.IntegrityError):                                    # قيد شركة ب يعكس قيد شركة أ
+        with self.assertRaises(dbh.IntegrityError):                                    # قيد شركة ب يعكس قيد شركة أ
             db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date,reverses_id) VALUES(?,?,?,?)", (self.cb, "X-9", "2026-01-05", oid))
 
     def test_posted_header_fields_frozen(self):
         oid, rid = self.pair(); db = self.raw()
         for col, val in (("source_type", "'x'"), ("source_id", "5"), ("created_by", "99"), ("reverses_id", "NULL"), ("reversed_by_id", "NULL"), ("status", "'posted'"), ("memo", "'x'"), ("entry_no", "'Z'")):
             for t in (oid, rid):
-                with self.assertRaises(sqlite3.DatabaseError, msg=(col, t)): db.execute(f"UPDATE journal_entries SET {col}={val} WHERE id=?", (t,)); db.rollback()
+                with self.assertRaises(dbh.DatabaseError, msg=(col, t)): db.execute(f"UPDATE journal_entries SET {col}={val} WHERE id=?", (t,)); db.rollback()
 
 
 if __name__ == "__main__":
@@ -223,7 +218,7 @@ class UnapprovedOpeningDiff(B):
         self.a.call("PATCH", self.u + "/settings", {"allow_manual_control": True})
         self.assertEqual(self.je([L("3990", "100"), L("3100", "0", "100")])[0], 422)          # حتى مع السماح بحسابات التحكم
         db = self.raw()
-        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE accounts SET unapproved=0 WHERE company_id=? AND code='3990'", (self.ca,))
+        with self.assertRaises(dbh.DatabaseError): db.execute("UPDATE accounts SET unapproved=0 WHERE company_id=? AND code='3990'", (self.ca,))
         e = self.a.call("GET", self.u + "/journal-entries")[1]["rows"][0]["id"]
-        i = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date) VALUES(?,?,?)", (self.ca, "X-1", "2026-01-05")).lastrowid
-        with self.assertRaises(sqlite3.DatabaseError): db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit) VALUES(?,?,1,'3990',5)", (self.ca, i))
+        i = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date) VALUES(?,?,?) RETURNING id", (self.ca, "X-1", "2026-01-05")).fetchone()[0]
+        with self.assertRaises(dbh.DatabaseError): db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit) VALUES(?,?,1,'3990',5)", (self.ca, i))

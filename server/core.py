@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """طبقة المستودع: كل وصول إلى بيانات شركة يمر عبر Scope الذي يتحقق من المالك."""
-import os, re, json, sqlite3, hashlib, secrets, time
+import os, re, json, hashlib, secrets, time
+from . import db as dbm
+from .db import IntegrityError, DBError
 from decimal import Decimal, InvalidOperation
 
 HERE = os.path.dirname(__file__)
@@ -12,12 +14,16 @@ class Err(Exception):
         self.status, self.msg = status, msg
 
 
-def connect(path):
-    c = sqlite3.connect(path, check_same_thread=False)
-    c.row_factory = sqlite3.Row
-    c.execute("PRAGMA foreign_keys=ON")
-    c.executescript(open(os.path.join(HERE, "schema.sql"), encoding="utf-8").read())
-    return c
+def connect(target):
+    """SQLite: اتصال واحد بالمخطط. PostgreSQL: مجمع اتصالات (المخطط يُنشأ مسبقًا بأداة الترحيل بصلاحية المالك، لا بصلاحية التطبيق)."""
+    if dbm.is_pg(target):
+        return dbm.PgPool(dbm.pg_conninfo(target))
+    return dbm.SqliteDB(target, open(os.path.join(HERE, "schema.sql"), encoding="utf-8").read())
+
+
+def ins(db, sql, params):
+    """إدراج يعيد المعرف (RETURNING محمول بين SQLite ≥3.35 وPostgreSQL)."""
+    return db.execute(sql + " RETURNING id", params).fetchone()[0]
 
 
 def _hash_pw(pw, salt=None):
@@ -39,18 +45,22 @@ def register(db, email, name, pw):
     email = (email or "").strip().lower()
     if "@" not in email or len(pw or "") < 8 or not (name or "").strip():
         raise Err(422, "بيانات التسجيل غير صالحة (بريد صحيح، اسم، وكلمة مرور 8 أحرف على الأقل)")
+    db.set_context(login_email=email)
     try:
-        cur = db.execute("INSERT INTO users(email,name,pw_hash) VALUES(?,?,?)", (email, name.strip(), _hash_pw(pw)))
-    except sqlite3.IntegrityError:
-        raise Err(409, "البريد مسجل مسبقًا")
+        uid = ins(db, "INSERT INTO users(email,name,pw_hash) VALUES(?,?,?)", (email, name.strip(), _hash_pw(pw)))
+    except IntegrityError:
+        db.rollback(); raise Err(409, "البريد مسجل مسبقًا")
     db.commit()
-    return cur.lastrowid
+    return uid
 
 
 def login(db, email, pw):
-    r = db.execute("SELECT * FROM users WHERE email=?", ((email or "").strip().lower(),)).fetchone()
+    em = (email or "").strip().lower()
+    db.set_context(login_email=em)
+    r = db.execute("SELECT * FROM users WHERE email=?", (em,)).fetchone()
     if not r or not _check_pw(pw or "", r["pw_hash"]):
         raise Err(401, "بيانات الدخول غير صحيحة")
+    db.set_context(user_id=r["id"])
     t = secrets.token_urlsafe(32)
     db.execute("INSERT INTO sessions VALUES(?,?,?)", (_tok(t), r["id"], time.time() + SESSION_TTL))
     db.commit()
@@ -60,13 +70,17 @@ def login(db, email, pw):
 def user_from_token(db, t):
     if not t:
         raise Err(401, "يلزم تسجيل الدخول")
+    db.set_context(token_hash=_tok(t))
     r = db.execute("SELECT u.id,u.email,u.name,u.role,s.expires FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?", (_tok(t),)).fetchone()
     if not r or r["expires"] < time.time():
+        db.set_context()
         raise Err(401, "انتهت الجلسة")
+    db.set_context(user_id=r["id"])            # هوية الجلسة من رمز مُجزّأ في الخادم، لا من قيمة يرسلها المتصفح
     return dict(r)
 
 
 def logout(db, t):
+    db.set_context(token_hash=_tok(t))
     db.execute("DELETE FROM sessions WHERE token_hash=?", (_tok(t),)); db.commit()
 
 
@@ -104,15 +118,15 @@ def _fill(db, cid, t):
         db.execute("INSERT INTO tax_templates VALUES(?,?,?,?,?,?,1)", (cid, x["code"], x["name"], x["rate"], x["output_account"], x["input_account"]))
     bid = {}; wmap = {}
     for b in t["branches"]:
-        bid[b["code"]] = db.execute("INSERT INTO branches(company_id,code,name) VALUES(?,?,?)", (cid, b["code"], b["name"])).lastrowid
+        bid[b["code"]] = ins(db, "INSERT INTO branches(company_id,code,name) VALUES(?,?,?)", (cid, b["code"], b["name"]))
     wb = {w: b["code"] for b in t["branches"] for w in b["warehouses"]}
     for w in t["master"]["warehouses"]:
-        wmap[w["id"]] = db.execute("INSERT INTO warehouses(company_id,branch_id,code,name,stock_account) VALUES(?,?,?,?,?)", (cid, bid[wb[w["id"]]], w["id"], w["name"], w["acct"])).lastrowid
+        wmap[w["id"]] = ins(db, "INSERT INTO warehouses(company_id,branch_id,code,name,stock_account) VALUES(?,?,?,?,?)", (cid, bid[wb[w["id"]]], w["id"], w["name"], w["acct"]))
     from .ledger import ensure_periods
     ensure_periods(db, cid, int(t.get("fiscal_year", 2026)))
     imap = {}
     for i in t["master"]["items"]:
-        imap[i["id"]] = (db.execute("INSERT INTO items(company_id,code,name,unit,price) VALUES(?,?,?,?,?)", (cid, i["id"], i["name"], i["unit"], str(i["price"]))).lastrowid, str(i["cost"]))
+        imap[i["id"]] = (ins(db, "INSERT INTO items(company_id,code,name,unit,price) VALUES(?,?,?,?,?)", (cid, i["id"], i["name"], i["unit"], str(i["price"]))), str(i["cost"]))
     for p in t["master"]["customers"]:
         db.execute("INSERT INTO parties(company_id,kind,code,name,city,opening) VALUES(?,?,?,?,?,?)", (cid, "customer", p["id"], p["name"], p.get("city"), str(p.get("open", 0))))
     for p in t["master"]["suppliers"]:
@@ -125,8 +139,8 @@ def _fill(db, cid, t):
 def create_company(db, user, template, name=None):
     t = _load_template(template)
     d = t["defaults"]
-    cid = db.execute("INSERT INTO companies(owner_user_id,name,template,country,currency,valuation_method,negative_stock,default_tax_code) VALUES(?,?,?,?,?,?,?,?)",
-                     (user["id"], (name or t["name"]).strip(), template, t["country"], t["currency"], d["valuation_method"], d["negative_stock"], d["tax_template"])).lastrowid
+    cid = ins(db, "INSERT INTO companies(owner_user_id,name,template,country,currency,valuation_method,negative_stock,default_tax_code) VALUES(?,?,?,?,?,?,?,?)",
+              (user["id"], (name or t["name"]).strip(), template, t["country"], t["currency"], d["valuation_method"], d["negative_stock"], d["tax_template"]))
     _fill(db, cid, t)
     audit(db, cid, user["id"], "company.create", {"template": template})
     db.commit()
@@ -138,7 +152,7 @@ WIPE_ORDER = ("opening_allocations", "payment_allocations", "doc_lines", "doc_am
 
 
 def wipe(db, cid):
-    db.execute("INSERT OR REPLACE INTO reset_guard VALUES(?)", (cid,))
+    db.execute("INSERT INTO reset_guard VALUES(?) ON CONFLICT DO NOTHING", (cid,))
     for tb in WIPE_ORDER:
         db.execute(f"DELETE FROM {tb} WHERE company_id=?", (cid,))
 
@@ -161,6 +175,7 @@ class Scope:
     TABLES = ("accounts", "tax_templates", "branches", "warehouses", "parties", "items", "opening_stock")
 
     def __init__(self, db, user, company_id):
+        db.set_context(user_id=user["id"], company_id=company_id)       # RLS: الشركة المطلوبة وحدها، ولمالكها فقط
         r = db.execute("SELECT * FROM companies WHERE id=? AND owner_user_id=?", (company_id, user["id"])).fetchone()
         if not r:
             raise Err(404, "الشركة غير موجودة")
@@ -177,8 +192,12 @@ class Scope:
             raise Err(422, "رمز الحالة غير صالح")
         self.case = c
 
-    def rows(self, table, order="rowid"):
+    ORDER = {"accounts": "code", "tax_templates": "code", "opening_stock": "warehouse_id,item_id"}
+
+    def rows(self, table, order=None):
+        """ترتيب حتمي بالمفتاح (بدل rowid الخاص بـ SQLite) فتتطابق النتائج بين المحركين."""
         assert table in self.TABLES
+        order = order or self.ORDER.get(table, "id")
         return [dict(r) for r in self.db.execute(f"SELECT * FROM {table} WHERE company_id=? ORDER BY {order}", (self.cid,))]
 
     def settings(self):
@@ -236,7 +255,7 @@ class Scope:
             raise Err(422, "رمز واسم الفرع مطلوبان")
         try:
             self.db.execute("INSERT INTO branches(company_id,code,name) VALUES(?,?,?)", (self.cid, code, name))
-        except sqlite3.IntegrityError:
+        except IntegrityError:
             raise Err(409, "رمز الفرع مكرر")
         audit(self.db, self.cid, self.user["id"], "branch.add", {"code": code}); self.db.commit()
         return self.rows("branches")
@@ -251,7 +270,7 @@ class Scope:
             raise Err(422, "حساب المخزون غير موجود")
         try:
             self.db.execute("INSERT INTO warehouses(company_id,branch_id,code,name,stock_account) VALUES(?,?,?,?,?)", (self.cid, br["id"], code, name, acct))
-        except sqlite3.IntegrityError:
+        except IntegrityError:
             raise Err(409, "رمز المستودع مكرر")
         audit(self.db, self.cid, self.user["id"], "warehouse.add", {"code": code}); self.db.commit()
         return self.rows("warehouses")

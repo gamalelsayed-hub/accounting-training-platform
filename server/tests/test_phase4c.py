@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """المرحلة 4ج: المرتجعات، فاتورة المصروفات، وتحصيل الأرصدة الافتتاحية."""
+from server.tests import dbh
 import sqlite3, unittest
 from decimal import Decimal
 from server.tests.test_phase4b import P4B
@@ -76,10 +77,10 @@ class SalesReturn(P4C):
     def test_return_triggers_direct(self):
         _, _, pinv = self.full_cycle()
         so, g, inv = self.cycle(); r = self.srt([{"invoice_line_id": inv["lines"][0]["id"], "qty": "10"}], date="2026-02-06")
-        db = sqlite3.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
-        with self.assertRaises(sqlite3.DatabaseError):   # مرتجع بيع على فاتورة شراء
+        db = dbh.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
+        with self.assertRaises(dbh.DatabaseError):   # مرتجع بيع على فاتورة شراء
             db.execute("INSERT INTO payment_allocations(company_id,payment_doc_id,invoice_doc_id,amount) VALUES(?,?,?,?)", (self.ca, r["id"], pinv["id"], 1))
-        with self.assertRaises(sqlite3.DatabaseError):   # تجاوز مبلغ المرتجع
+        with self.assertRaises(dbh.DatabaseError):   # تجاوز مبلغ المرتجع
             db.execute("INSERT INTO payment_allocations(company_id,payment_doc_id,invoice_doc_id,amount) VALUES(?,?,?,?)", (self.ca, r["id"], inv["id"], 1))
         db.close()
 
@@ -156,11 +157,11 @@ class OpeningCollection(P4C):
 
     def test_opening_trigger_directly(self):
         v = self.rcv([{"opening": True, "amount": "100"}])
-        db = sqlite3.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
+        db = dbh.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
         c2 = db.execute("SELECT id FROM parties WHERE company_id=? AND code='c2'", (self.ca,)).fetchone()[0]
-        with self.assertRaises(sqlite3.DatabaseError):    # عميل لا يطابق السند
+        with self.assertRaises(dbh.DatabaseError):    # عميل لا يطابق السند
             db.execute("INSERT INTO opening_allocations(company_id,payment_doc_id,party_id,amount) VALUES(?,?,?,?)", (self.ca, v["id"], c2, 1))
-        with self.assertRaises(sqlite3.DatabaseError):
+        with self.assertRaises(dbh.DatabaseError):
             db.execute("UPDATE opening_allocations SET amount=1")
         db.close()
 

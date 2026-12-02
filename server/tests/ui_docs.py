@@ -4,13 +4,14 @@
 التشغيل: python3 -m server.tests.ui_docs   (يحتاج playwright وChrome)"""
 import json, os, subprocess, sys, tempfile, time, urllib.request
 from playwright.sync_api import sync_playwright
+from server.tests import dbh
 from server.tests.parity_t01_t07 import free_port, ROOT
 
-OUT = os.path.join(ROOT, "docs", "ui_docs.json")
+OUT = os.path.join(ROOT, "docs", "ui_docs" + ("_pg" if dbh.BACKEND == "pg" else "") + ".json")
 
 
 def main():
-    port = free_port(); db = tempfile.mktemp(suffix=".db"); base = f"http://127.0.0.1:{port}"
+    port = free_port(); db = dbh.new_target(); base = f"http://127.0.0.1:{port}"
     subprocess.run([sys.executable, "web/src/build.py"], cwd=ROOT, check=True, capture_output=True)
     srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "server.app:app", "--port", str(port), "--log-level", "warning"], cwd=ROOT, env={**os.environ, "ATP_SERVE": "1", "ATP_DB": db})
     rep = {"days": {}, "extra": {}}
@@ -93,7 +94,7 @@ def main():
             rep["extra"]["local_engine_back_when_off"] = "الخادم" not in pg.inner_text("#erpmain h2")
             rep["page_errors"] = errs; br.close()
     finally:
-        srv.terminate(); srv.wait(); os.path.exists(db) and os.remove(db)
+        srv.terminate(); srv.wait(); dbh.drop_target(db)
     rep["summary"] = {"days_passed_via_ui": sum(1 for d in rep["days"].values() if d["ok"] and d["server"]), "days_total": 7,
                       "extra_ok": all(rep["extra"].values()), "page_errors": len(rep["page_errors"])}
     os.makedirs(os.path.dirname(OUT), exist_ok=True); json.dump(rep, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

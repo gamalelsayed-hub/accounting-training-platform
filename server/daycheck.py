@@ -38,7 +38,7 @@ def _dec(m):
 
 def _docs(s, case):
     out = []
-    for r in s.db.execute("SELECT id,doc_type,doc_no,doc_date,data FROM documents WHERE company_id=? AND status='submitted' AND json_extract(data,'$.case')=? ORDER BY id", (s.cid, case)):
+    for r in s.db.execute("SELECT id,doc_type,doc_no,doc_date,data FROM documents WHERE company_id=? AND status='submitted' AND case_code=? ORDER BY id", (s.cid, case)):
         d = {"id": r["id"], "type": r["doc_type"], "no": r["doc_no"], "date": r["doc_date"], "data": json.loads(r["data"])}
         d["lines"] = [{"item": x["code"], "qty": Decimal(x["qty"]) / stock.QM, "rate": _dec(x["unit_minor"]), "wh": x["wc"], "id": x["id"]} for x in s.db.execute(
             """SELECT l.id,i.code,l.qty,l.unit_minor,w.code wc FROM doc_lines l JOIN items i ON i.company_id=l.company_id AND i.id=l.item_id LEFT JOIN warehouses w ON w.company_id=l.company_id AND w.id=l.warehouse_id
