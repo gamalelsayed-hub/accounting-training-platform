@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-02 14:46",
+ "generated": "2026-12-02 14:48",
  "days": [
   {
    "day": "T01",
@@ -499,7 +499,7 @@
   "operational_documents": {
    "tested": false,
    "status": "غير مختبر",
-   "reason": "لا توجد في هذا الفرع مستندات تشغيلية في الخلفية (أوامر، تسليم/استلام، فواتير، سندات)؛ لا تُعدّ دورة المستندات مختبرة",
+   "reason": "هذا السكربت لا يختبر المستندات التشغيلية؛ نتيجتها في docs/parity_docs.json (python3 -m server.tests.parity_docs)",
    "by_type": {
     "sales-order": "غير مختبر",
     "sales-invoice": "غير مختبر",
@@ -513,9 +513,9 @@
     "T06"
    ],
    "not_tested_days": {
-    "T01": "بيع مع تحديث المخزون — يحتاج دورة المستندات",
-    "T03": "شراء مع تحديث المخزون — يحتاج دورة المستندات",
-    "T05": "بيع نقدي مع تحديث المخزون — يحتاج دورة المستندات"
+    "T01": "بيع مع تحديث المخزون — مختبر في parity_docs عبر المستندات",
+    "T03": "شراء مع تحديث المخزون — مختبر في parity_docs عبر المستندات",
+    "T05": "بيع نقدي مع تحديث المخزون — مختبر في parity_docs عبر المستندات"
    },
    "no_stock_effect_days": [
     "T02",
@@ -527,6 +527,6 @@
    "t06_stock_reconciled": true
   },
   "ui_all_ok": true,
-  "document_cycle_considered_tested": false
+  "document_cycle_tested_here": false
  }
 }

@@ -15,8 +15,8 @@ class P4C(P4B):
     def exp(self, lines, date="2026-02-02", supplier="s1", **kw):
         return self.d("purchase-invoices", {"date": date, "supplier": supplier, "lines": lines, **kw})
 
-    def cancel(self, kind, did, expect=200):
-        st, r = self.a.call("POST", f"{self.u}/docs/{kind}/{did}/cancel", {}); self.assertEqual(st, expect, r); return r
+    def cancel(self, kind, did, expect=200, date=None):
+        st, r = self.a.call("POST", f"{self.u}/docs/{kind}/{did}/cancel", {"date": date} if date else {}); self.assertEqual(st, expect, r); return r
 
 
 class SalesReturn(P4C):
@@ -69,7 +69,8 @@ class SalesReturn(P4C):
         so, g, inv = self.cycle(); r = self.srt([{"invoice_line_id": inv["lines"][0]["id"], "qty": "10"}])
         self.cancel("sales-invoices", inv["id"], 422)          # عليه مرتجع
         self.cancel("sales-returns", r["id"]); self.recs()
-        self.cancel("sales-invoices", inv["id"]); self.cancel("deliveries", g["id"]); self.recs()
+        # سياسة الإلغاء الموحدة: عكس المرتجع بتاريخ 02-05، فلا تُعكس حركة التسليم بتاريخ يسبقه
+        self.cancel("sales-invoices", inv["id"]); self.cancel("deliveries", g["id"], 422); self.cancel("deliveries", g["id"], date="2026-02-05"); self.recs()
         self.assertEqual(self.bal("w0", "i1"), (q0, v0))
 
     def test_return_triggers_direct(self):

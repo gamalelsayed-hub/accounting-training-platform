@@ -163,8 +163,8 @@ class Limits(P4):
 
 
 class Cancel(P4):
-    def cancel(self, kind, did, expect=200):
-        st, r = self.a.call("POST", f"{self.u}/docs/{kind}/{did}/cancel", {})
+    def cancel(self, kind, did, expect=200, date=None):
+        st, r = self.a.call("POST", f"{self.u}/docs/{kind}/{did}/cancel", {"date": date} if date else {})
         self.assertEqual(st, expect, r); return r
 
     def test_cancel_chain_in_reverse_order(self):

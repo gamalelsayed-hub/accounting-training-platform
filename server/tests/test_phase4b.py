@@ -98,13 +98,15 @@ class Stock(P4B):
         self.d("deliveries", {"date": "2026-02-02", "customer": "c1", "lines": [{"item": "i2", "qty": str(q + 1), "rate": "2900", "warehouse": "w0"}]}, expect=422)
         self.assertEqual(self.bal("w0", "i2")[0], q); self.recs()
 
-    def test_warn_policy_allows_with_warning_but_exam_mode_always_blocks(self):
+    def test_negative_stock_blocked_always_and_full_delivery_leaves_zero_value(self):
         q, _ = self.bal("w0", "i2")
-        self.a.call("PATCH", self.u + "/settings", {"negative_stock": "warn"})
-        g = self.d("deliveries", {"date": "2026-02-02", "customer": "c1", "lines": [{"item": "i2", "qty": str(q + 1), "rate": "2900", "warehouse": "w0"}]})
-        self.assertTrue(g["warnings"]); self.assertEqual(self.bal("w0", "i2")[0], Decimal(-1)); self.recs()
-        self.a.call("PATCH", self.u + "/settings", {"exam_mode": True})
-        self.d("deliveries", {"date": "2026-02-03", "customer": "c1", "lines": [{"item": "i2", "qty": "1", "rate": "2900", "warehouse": "w0"}]}, expect=422)
+        self.assertEqual(self.a.call("PATCH", self.u + "/settings", {"negative_stock": "warn"})[0], 422)
+        self.d("deliveries", {"date": "2026-02-02", "customer": "c1", "lines": [{"item": "i2", "qty": str(q + Decimal("0.001")), "rate": "2900", "warehouse": "w0"}]}, expect=422)
+        self.d("deliveries", {"date": "2026-02-02", "customer": "c1", "lines": [{"item": "i2", "qty": str(q), "rate": "2900", "warehouse": "w0"}]})
+        self.assertEqual(self.bal("w0", "i2"), (Decimal(0), Decimal(0))); self.recs()
+        # الشراء اللاحق بسعر مختلف يبدأ من صفر نظيف
+        po = self.po([{"item": "i2", "qty": "5", "rate": "2500"}], date="2026-02-03"); self.grn([{"po_line_id": po["lines"][0]["id"], "qty": "5", "warehouse": "w0"}], date="2026-02-04")
+        self.assertEqual(self.bal("w0", "i2"), (Decimal(5), Decimal("12500.00"))); self.recs()
 
     def test_failed_delivery_leaves_no_trace(self):
         n = len(self.a.call("GET", self.u + "/docs/deliveries")[1]["rows"]); q, v = self.bal("w0", "i1")
@@ -170,8 +172,8 @@ class Limits(P4B):
 
 
 class Cancel(P4B):
-    def cancel(self, kind, did, expect=200):
-        st, r = self.a.call("POST", f"{self.u}/docs/{kind}/{did}/cancel", {}); self.assertEqual(st, expect, r); return r
+    def cancel(self, kind, did, expect=200, date=None):
+        st, r = self.a.call("POST", f"{self.u}/docs/{kind}/{did}/cancel", {"date": date} if date else {}); self.assertEqual(st, expect, r); return r
 
     def test_cancel_chain_reverse_order_restores_stock_and_cogs(self):
         q0, v0 = self.bal("w0", "i1"); c0 = self.tb_val("5100"); ar0 = self.tb_val("1200")

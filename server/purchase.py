@@ -395,12 +395,17 @@ def cancel(s, did, date=None):
         except sqlite3.DatabaseError as e:
             raise Err(422, str(e))
         return doc_detail(s, did)
+    # سياسة تاريخ الإلغاء الموحدة (كما في stock.cancel_stock_entry): تاريخ واحد للمستند وقيده العكسي
+    cdate = ledger._date_ok(date) if date else d["doc_date"]
+    if cdate < d["doc_date"]:
+        raise Err(422, f"تاريخ الإلغاء ({cdate}) يسبق تاريخ المستند ({d['doc_date']})")
+    _period_open(s, cdate)
     db = s.db
     try:
         db.execute("BEGIN IMMEDIATE")
         if d["journal_entry_id"]:
-            ledger._cancel_inner(s, d["journal_entry_id"], date, allow_doc=True)
-        db.execute("UPDATE documents SET status='cancelled' WHERE id=?", (did,))
+            ledger._cancel_inner(s, d["journal_entry_id"], cdate, allow_doc=True)
+        db.execute("UPDATE documents SET status='cancelled',cancelled_on=? WHERE id=?", (cdate, did))
         run_checks(s)
         audit(db, s.cid, s.user["id"], "doc.cancel", {"doc": did})
         db.commit()

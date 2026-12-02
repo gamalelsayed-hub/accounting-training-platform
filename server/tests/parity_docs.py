@@ -105,7 +105,10 @@ def main():
             side = {a: srv_net.get(a, Decimal(0)) for a in ("2120", "5365")}
             cogs_day = api("GET", u + f"/day-check/{day['id']}")[1]
             rec = {k: api("GET", u + f"/reports/{k}")[1].get("ok") for k in ("stock-reconciliation", "grni-reconciliation", "ap-reconciliation", "cogs-reconciliation", "ar-reconciliation")}
-            rep["days"].append({"day": day["id"], "backend_docs": made, "tb_balanced": tb["balanced"], "diffs": diffs, "known_differences": known,
+            loc_stock = {k: Decimal(str(v)) for k, v in local["stock"][day["id"]].items() if Decimal(str(v)) != 0}
+            srv_stock = {f"{r['warehouse']}|{r['item']}": Decimal(r["qty"]) for r in api("GET", u + "/reports/stock-balance")[1]["rows"] if Decimal(r["qty"]) != 0}
+            stock_diffs = [{"key": k, "local": str(loc_stock.get(k, 0)), "server": str(srv_stock.get(k, 0))} for k in sorted(set(loc_stock) | set(srv_stock)) if loc_stock.get(k, 0) != srv_stock.get(k, 0)]
+            rep["days"].append({"day": day["id"], "stock_qty_diffs": stock_diffs, "backend_docs": made, "tb_balanced": tb["balanced"], "diffs": diffs, "known_differences": known,
                                 "side_accounts_zero": all(v == 0 for v in side.values()), "reconciliations": rec,
                                 "day_check_ok": cogs_day["ok"], "day_check_valuation_differences": cogs_day["valuation_differences"],
                                 "independent_wac_cogs_of_day": str(wac[day["id"]])})
@@ -121,18 +124,23 @@ def main():
         rep["independent_wac_total_cogs"] = str(sum(wac.values(), Decimal(0))); rep["backend_total_cogs"] = str(total_cogs)
     finally:
         srv.terminate(); srv.wait(); os.path.exists(db) and os.remove(db)
+    types = sorted({t for d in rep["days"] for t, _ in d["backend_docs"]})
     rep["summary"] = {
-        "unexpected_diffs": sum(len(d["diffs"]) for d in rep["days"]),
-        "tb_balanced_every_day": all(d["tb_balanced"] for d in rep["days"]),
-        "reconciliations_ok": all(all(v is True for v in d["reconciliations"].values()) for d in rep["days"]),
-        "side_accounts_zero": all(d["side_accounts_zero"] for d in rep["days"]),
-        "day_check_ok_all_days": all(d["day_check_ok"] for d in rep["days"]),
-        "wac_cogs_matches_independent_calc": rep["independent_wac_total_cogs"] == rep["backend_total_cogs"],
-        "divergence_probe_backend_equals_independent_wac": rep["valuation_divergence_probe"]["backend_equals_independent"] and rep["valuation_divergence_probe"]["differs_from_static"],
+        "journal_entries": {"scope": "قيود ولّدتها مستندات الخلفية تلقائيًا (لا قيود يدوية) مقارنة بأثر erp.js التراكمي",
+                            "unexpected_diffs": sum(len(d["diffs"]) for d in rep["days"]), "tb_balanced_every_day": all(d["tb_balanced"] for d in rep["days"])},
+        "operational_documents": {"tested": True, "doc_types_exercised": types,
+                                  "reconciliations_ok": all(all(v is True for v in d["reconciliations"].values()) for d in rep["days"]),
+                                  "side_accounts_zero": all(d["side_accounts_zero"] for d in rep["days"]),
+                                  "day_check_ok_all_days": all(d["day_check_ok"] for d in rep["days"]),
+                                  "note": "كل نوع مستند له أيضًا اختبارات وحدة في test_phase4a/4b/4c/4d وtest_phase4_cancel"},
+        "stock_moves": {"qty_diffs_local_vs_server": sum(len(d["stock_qty_diffs"]) for d in rep["days"]),
+                        "wac_cogs_matches_independent_calc": rep["independent_wac_total_cogs"] == rep["backend_total_cogs"],
+                        "divergence_probe_backend_equals_independent_wac": rep["valuation_divergence_probe"]["backend_equals_independent"] and rep["valuation_divergence_probe"]["differs_from_static"]},
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True); json.dump(rep, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(json.dumps(rep["summary"], ensure_ascii=False, indent=1))
-    return 0 if all(v in (True, 0) for v in rep["summary"].values()) else 1
+    flat = [v for sec in rep["summary"].values() for k, v in sec.items() if k not in ("scope", "note", "doc_types_exercised")]
+    return 0 if all(v in (True, 0) for v in flat) else 1
 
 
 if __name__ == "__main__":

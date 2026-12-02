@@ -170,15 +170,15 @@ def main():
             "tb_balanced_every_day": all(d["tb_balanced"] for d in rep["days"])},
         "operational_documents": {
             "tested": False, "status": "غير مختبر",
-            "reason": "لا توجد في هذا الفرع مستندات تشغيلية في الخلفية (أوامر، تسليم/استلام، فواتير، سندات)؛ لا تُعدّ دورة المستندات مختبرة",
+            "reason": "هذا السكربت لا يختبر المستندات التشغيلية؛ نتيجتها في docs/parity_docs.json (python3 -m server.tests.parity_docs)",
             "by_type": {t: "غير مختبر" for t in ("sales-order", "sales-invoice", "purchase-order", "purchase-invoice", "payment-entry")}},
         "stock_moves": {
-            "tested_days": ["T06"], "not_tested_days": {k: v + " — يحتاج دورة المستندات" for k, v in stock_days.items()},
+            "tested_days": ["T06"], "not_tested_days": {k: v + " — مختبر في parity_docs عبر المستندات" for k, v in stock_days.items()},
             "no_stock_effect_days": ["T02", "T04", "T07"],
             "t06_gl_match": rep["transfer_t06"].get("match"), "t06_qty_match": rep["transfer_t06"].get("qty_match"),
             "t06_stock_reconciled": rep["transfer_t06"].get("stock_reconciled")},
         "ui_all_ok": all(v is True for k, v in rep["ui"].items() if k != "page_errors") and not rep["ui"].get("page_errors"),
-        "document_cycle_considered_tested": False,
+        "document_cycle_tested_here": False,
     }
     for d in rep["days"]: d.pop("local_cum", None)
     os.makedirs(os.path.dirname(OUT), exist_ok=True); json.dump(rep, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
