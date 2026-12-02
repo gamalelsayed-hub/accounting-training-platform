@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """التقارير من مصدر واحد: الأستاذ والميزان وأرصدة الأطراف والمخزون وتكلفة المبيعات والاستلام غير المفوتر،
 بعد سيناريو مختلط فيه إلغاءات ومرتجعات وجرد وقيد يدوي. ثم عزل الشركات على التقارير الجديدة."""
+from server.tests import dbh
 import sqlite3, unittest
 from decimal import Decimal as D
 from server.tests.test_phase4c import P4C
@@ -46,7 +47,7 @@ class Mixed(P4C):
 
     def test_tampering_breaks_consistency(self):
         self.scenario()
-        db = sqlite3.connect(self.f); db.execute("UPDATE stock_bin SET value=value+100 WHERE company_id=? AND qty>0", (self.ca,)); db.commit(); db.close()
+        db = dbh.connect(self.f); db.execute("UPDATE stock_bin SET value=value+100 WHERE company_id=? AND qty>0", (self.ca,)); db.commit(); db.close()
         self.assertFalse(self.cons()["ok"])
 
     def test_reports_isolated_between_companies(self):

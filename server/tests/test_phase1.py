@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from server.tests import dbh
 import asyncio, json, os, tempfile, unittest, sqlite3
 from decimal import Decimal
 from server.app import make_app
@@ -34,13 +35,13 @@ class Client:
 
 class T(unittest.TestCase):
     def setUp(self):
-        self.f = tempfile.mktemp(suffix=".db"); self.app = make_app(self.f)
+        self.f = dbh.new_target(); self.app = make_app(self.f)
         self.a = Client(self.app); self.b = Client(self.app)
         self.a.user("a@x.com"); self.b.user("b@x.com")
         _, r = self.a.call("POST", "/api/companies", {"template": "trade"}); self.ca = r["id"]
         _, r = self.b.call("POST", "/api/companies", {"template": "trade"}); self.cb = r["id"]
 
-    def tearDown(self): os.path.exists(self.f) and os.remove(self.f)
+    def tearDown(self): dbh.drop_target(self.f, self.app)
 
     def test_auth_required(self):
         for p in ("/api/me", "/api/companies", f"/api/companies/{self.ca}/items"):
@@ -54,7 +55,7 @@ class T(unittest.TestCase):
         self.assertEqual(c.call("POST", "/api/register", {"email": "z@x.com", "name": "x", "password": "123"}, token=None)[0], 422)
 
     def test_password_not_stored_plain(self):
-        db = sqlite3.connect(self.f); h = db.execute("SELECT pw_hash FROM users").fetchone()[0]
+        db = dbh.connect(self.f); h = db.execute("SELECT pw_hash FROM users").fetchone()[0]
         self.assertNotIn("password123", h)
 
     def test_isolation_every_endpoint(self):
@@ -137,7 +138,7 @@ class T(unittest.TestCase):
         self.assertEqual(c.call("POST", "/api/companies", {"template": "nope"})[0], 404)
 
     def test_audit_log_written(self):
-        db = sqlite3.connect(self.f)
+        db = dbh.connect(self.f)
         self.assertGreaterEqual(db.execute("SELECT count(*) FROM audit_log WHERE action='company.create'").fetchone()[0], 2)
 
 

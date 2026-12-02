@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """سياسة تاريخ الإلغاء الموحدة على مستندات المرحلة 4 (المخزنية وغير المخزنية)."""
+from server.tests import dbh
 import sqlite3, unittest
 from decimal import Decimal
 from server.tests.test_phase4c import P4C
@@ -7,7 +8,7 @@ from server.tests.test_phase4c import P4C
 
 class CancelPolicy(P4C):
     def docrow(self, did):
-        db = sqlite3.connect(self.f); r = db.execute("SELECT status,cancelled_on FROM documents WHERE id=?", (did,)).fetchone(); db.close(); return r
+        db = dbh.connect(self.f); r = db.execute("SELECT status,cancelled_on FROM documents WHERE id=?", (did,)).fetchone(); db.close(); return r
 
     def je(self, eid): return self.a.call("GET", f"{self.u}/journal-entries/{eid}")[1]
 
@@ -26,7 +27,7 @@ class CancelPolicy(P4C):
         so, g, inv = self.cycle()
         self.cancel("sales-invoices", inv["id"], date="2026-03-01"); self.cancel("deliveries", g["id"], date="2026-03-01")
         self.assertEqual(self.docrow(g["id"]), ("cancelled", "2026-03-01"))
-        db = sqlite3.connect(self.f)
+        db = dbh.connect(self.f)
         self.assertEqual({r[0] for r in db.execute("SELECT move_date FROM stock_moves WHERE voucher_id=? AND reverses_id IS NOT NULL", (g["id"],))}, {"2026-03-01"}); db.close()
         self.assertGreater(self.tbv("5100", "2026-02-28"), 0); self.assertEqual(self.tbv("5100", "2026-03-31"), Decimal(0)); self.recs()
 

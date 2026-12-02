@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """اختبارات ملاحظات المراجعة: (1) اعتماد الأرصدة الافتتاحية وفرق 1300، (2) سياسة تاريخ الإلغاء الموحدة،
 (3) المخزون السالب وإعادة التوريد، (5) اكتشاف حركة بلا رصيد في stock_bin، وعزل الشركات."""
+from server.tests import dbh
 import sqlite3, unittest
 from decimal import Decimal
 from server.tests.test_phase3 import Base
@@ -8,7 +9,7 @@ from server.tests.test_phase3 import Base
 
 class B(Base):
     def raw(self):
-        db = sqlite3.connect(self.f); db.execute("PRAGMA foreign_keys=ON"); return db
+        db = dbh.connect(self.f); db.execute("PRAGMA foreign_keys=ON"); return db
 
     def adj(self, lines, date="2026-01-12", expect=200):
         st, r = self.a.call("POST", self.u + "/stock-entries", {"type": "adjustment", "date": date, "lines": lines}); self.assertEqual(st, expect, r); return r
@@ -139,8 +140,8 @@ class CancelDate(B):
         d = self.tx([{"item": "i6", "qty": "10", "from": "w0", "to": "w1"}]); self.cancel(d["id"], "2026-01-20")
         d2 = self.tx([{"item": "i6", "qty": "1", "from": "w0", "to": "w1"}], date="2026-01-21")
         db = self.raw()
-        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE documents SET cancelled_on='2026-02-01' WHERE id=?", (d["id"],))
-        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE documents SET cancelled_on='2026-01-25' WHERE id=?", (d2["id"],))   # بلا تغيير الحالة
+        with self.assertRaises(dbh.DatabaseError): db.execute("UPDATE documents SET cancelled_on='2026-02-01' WHERE id=?", (d["id"],))
+        with self.assertRaises(dbh.DatabaseError): db.execute("UPDATE documents SET cancelled_on='2026-01-25' WHERE id=?", (d2["id"],))   # بلا تغيير الحالة
         db.close()
 
     def test_other_company_cannot_cancel(self):
@@ -162,7 +163,7 @@ class NegativeStock(B):
         self.assertEqual(self.a.call("PATCH", self.u + "/settings", {"negative_stock": "warn"})[0], 422)
         s = self.a.call("GET", self.u + "/settings")[1]; self.assertEqual((s["negative_stock"], s["effective_negative_stock"]), ("block", "block"))
         db = self.raw()
-        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE companies SET negative_stock='warn' WHERE id=?", (self.ca,))
+        with self.assertRaises(dbh.DatabaseError): db.execute("UPDATE companies SET negative_stock='warn' WHERE id=?", (self.ca,))
         db.close()
 
     def test_issue_beyond_balance_rejected_with_no_trace(self):
@@ -191,8 +192,8 @@ class NegativeStock(B):
 
     def test_db_rejects_negative_or_zero_qty_with_value(self):
         db = self.raw()
-        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE stock_bin SET qty=-1 WHERE company_id=?", (self.ca,))
-        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE stock_bin SET qty=0,value=5 WHERE company_id=?", (self.ca,))
+        with self.assertRaises(dbh.DatabaseError): db.execute("UPDATE stock_bin SET qty=-1 WHERE company_id=?", (self.ca,))
+        with self.assertRaises(dbh.DatabaseError): db.execute("UPDATE stock_bin SET qty=0,value=5 WHERE company_id=?", (self.ca,))
         db.close()
 
 

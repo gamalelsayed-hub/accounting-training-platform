@@ -1,0 +1,182 @@
+{
+ "tables": {
+  "users": 2,
+  "sessions": 2,
+  "companies": 3,
+  "tax_templates": 12,
+  "accounts": 252,
+  "branches": 9,
+  "warehouses": 9,
+  "parties": 21,
+  "items": 24,
+  "opening_stock": 27,
+  "audit_log": 72,
+  "fiscal_periods": 36,
+  "doc_series": 39,
+  "reset_guard": 0,
+  "journal_entries": 57,
+  "journal_lines": 192,
+  "account_roles": 33,
+  "documents": 51,
+  "stock_moves": 60,
+  "stock_bin": 27,
+  "doc_lines": 42,
+  "doc_amounts": 42,
+  "payment_allocations": 12,
+  "party_accounts": 3,
+  "opening_allocations": 3
+ },
+ "missing_columns": {},
+ "rows": {
+  "users": {
+   "sqlite_rows": 2,
+   "pg_rows": 2,
+   "digest_equal": true
+  },
+  "sessions": {
+   "sqlite_rows": 2,
+   "pg_rows": 2,
+   "digest_equal": true
+  },
+  "companies": {
+   "sqlite_rows": 3,
+   "pg_rows": 3,
+   "digest_equal": true
+  },
+  "tax_templates": {
+   "sqlite_rows": 12,
+   "pg_rows": 12,
+   "digest_equal": true
+  },
+  "accounts": {
+   "sqlite_rows": 252,
+   "pg_rows": 252,
+   "digest_equal": true
+  },
+  "branches": {
+   "sqlite_rows": 9,
+   "pg_rows": 9,
+   "digest_equal": true
+  },
+  "warehouses": {
+   "sqlite_rows": 9,
+   "pg_rows": 9,
+   "digest_equal": true
+  },
+  "parties": {
+   "sqlite_rows": 21,
+   "pg_rows": 21,
+   "digest_equal": true
+  },
+  "items": {
+   "sqlite_rows": 24,
+   "pg_rows": 24,
+   "digest_equal": true
+  },
+  "opening_stock": {
+   "sqlite_rows": 27,
+   "pg_rows": 27,
+   "digest_equal": true
+  },
+  "audit_log": {
+   "sqlite_rows": 72,
+   "pg_rows": 72,
+   "digest_equal": true
+  },
+  "fiscal_periods": {
+   "sqlite_rows": 36,
+   "pg_rows": 36,
+   "digest_equal": true
+  },
+  "doc_series": {
+   "sqlite_rows": 39,
+   "pg_rows": 39,
+   "digest_equal": true
+  },
+  "reset_guard": {
+   "sqlite_rows": 0,
+   "pg_rows": 0,
+   "digest_equal": true
+  },
+  "journal_entries": {
+   "sqlite_rows": 57,
+   "pg_rows": 57,
+   "digest_equal": true
+  },
+  "journal_lines": {
+   "sqlite_rows": 192,
+   "pg_rows": 192,
+   "digest_equal": true
+  },
+  "account_roles": {
+   "sqlite_rows": 33,
+   "pg_rows": 33,
+   "digest_equal": true
+  },
+  "documents": {
+   "sqlite_rows": 51,
+   "pg_rows": 51,
+   "digest_equal": true
+  },
+  "stock_moves": {
+   "sqlite_rows": 60,
+   "pg_rows": 60,
+   "digest_equal": true
+  },
+  "stock_bin": {
+   "sqlite_rows": 27,
+   "pg_rows": 27,
+   "digest_equal": true
+  },
+  "doc_lines": {
+   "sqlite_rows": 42,
+   "pg_rows": 42,
+   "digest_equal": true
+  },
+  "doc_amounts": {
+   "sqlite_rows": 42,
+   "pg_rows": 42,
+   "digest_equal": true
+  },
+  "payment_allocations": {
+   "sqlite_rows": 12,
+   "pg_rows": 12,
+   "digest_equal": true
+  },
+  "party_accounts": {
+   "sqlite_rows": 3,
+   "pg_rows": 3,
+   "digest_equal": true
+  },
+  "opening_allocations": {
+   "sqlite_rows": 3,
+   "pg_rows": 3,
+   "digest_equal": true
+  }
+ },
+ "orphan_foreign_keys": {},
+ "business": {
+  "1": {
+   "equal": true,
+   "differing_reports": [],
+   "trial_balance_total_debit": "1034069.73",
+   "consistency_ok_sqlite": true,
+   "consistency_ok_pg": true
+  },
+  "2": {
+   "equal": true,
+   "differing_reports": [],
+   "trial_balance_total_debit": "1034069.73",
+   "consistency_ok_sqlite": true,
+   "consistency_ok_pg": true
+  },
+  "3": {
+   "equal": true,
+   "differing_reports": [],
+   "trial_balance_total_debit": "1034069.73",
+   "consistency_ok_sqlite": true,
+   "consistency_ok_pg": true
+  }
+ },
+ "ok": true
+}

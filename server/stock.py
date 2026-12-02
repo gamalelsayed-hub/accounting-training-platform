@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """محرك المخزون: متوسط مرجح متحرك بأعداد صحيحة (الكمية ×1000، القيمة بالوحدة الصغرى)."""
-import json, sqlite3
+import json
+from .db import DBError
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
-from .core import Err, audit
+from .core import Err, audit, ins
 from . import ledger
 from .core import _load_template as core_template
 
@@ -44,9 +45,8 @@ def _write(s, wh, item, date, qty, value, vtype, vid, reverses=None):
     bq, bv, lr = _bin(db, cid, wh["id"], item)
     nq, nv = bq + qty, bv + value
     rate = (Decimal(nv) / (Decimal(nq) / QM)) if nq > 0 else None
-    db.execute("INSERT INTO stock_moves(company_id,warehouse_id,branch_id,item_id,move_date,voucher_type,voucher_id,qty,value,bal_qty,bal_value,reverses_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-               (cid, wh["id"], wh["branch_id"], item, date, vtype, vid, qty, value, nq, nv, reverses))
-    mid = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+    mid = ins(db, "INSERT INTO stock_moves(company_id,warehouse_id,branch_id,item_id,move_date,voucher_type,voucher_id,qty,value,bal_qty,bal_value,reverses_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+              (cid, wh["id"], wh["branch_id"], item, date, vtype, vid, qty, value, nq, nv, reverses))
     db.execute("INSERT INTO stock_bin VALUES(?,?,?,?,?,?) ON CONFLICT(company_id,warehouse_id,item_id) DO UPDATE SET qty=excluded.qty,value=excluded.value,last_rate=excluded.last_rate",
                (cid, wh["id"], item, nq, nv, str(rate.quantize(Decimal("0.000001"))) if rate is not None else lr))
     return mid
@@ -102,8 +102,8 @@ def new_doc(s, doc_type, prefix, date, memo, data):
     no = ledger._next_no(s.db, s.cid, prefix, int(date[:4]))
     if getattr(s, "case", None):
         data = {**data, "case": s.case} if isinstance(data, dict) else data
-    return s.db.execute("INSERT INTO documents(company_id,doc_type,doc_no,doc_date,memo,data,created_by) VALUES(?,?,?,?,?,?,?)",
-                        (s.cid, doc_type, no, date, memo, json.dumps(data, ensure_ascii=False), s.user["id"])).lastrowid
+    return ins(s.db, "INSERT INTO documents(company_id,doc_type,doc_no,doc_date,memo,data,created_by,case_code) VALUES(?,?,?,?,?,?,?,?)",
+               (s.cid, doc_type, no, date, memo, json.dumps(data, ensure_ascii=False), s.user["id"], getattr(s, "case", None)))
 
 
 def _journal(s, date, memo, lines, doc_id):
@@ -122,7 +122,7 @@ def submit_stock_entry(s, body):
     s.warnings = []
     db = s.db
     try:
-        db.execute("BEGIN IMMEDIATE")
+        db.begin()
         did = new_doc(s, "stock-" + kind, "STE", date, body.get("memo"), body)
         jl, net = [], {}
         for i, l in enumerate(lines_in, 1):
@@ -171,7 +171,7 @@ def submit_stock_entry(s, body):
         check_reconciliation(s, raise_on_fail=True)
         audit(db, s.cid, s.user["id"], "stock.submit", {"doc": did, "type": kind})
         db.commit()
-    except sqlite3.DatabaseError as e:
+    except DBError as e:
         db.rollback(); raise Err(422, str(e))
     except Exception:
         db.rollback(); raise
@@ -197,7 +197,7 @@ def cancel_stock_entry(s, did, date=None, extra=None):
     الافتراضي تاريخ المستند الأصلي؛ ولا يسبقه، ويجب أن تكون فترته مفتوحة، ولا يسبق آخر حركة للصنف في المستودع."""
     db = s.db; s.warnings = []
     try:
-        db.execute("BEGIN IMMEDIATE")
+        db.begin()
         d = db.execute("SELECT * FROM documents WHERE company_id=? AND id=?", (s.cid, did)).fetchone()
         if not d:
             raise Err(404, "المستند غير موجود")
@@ -232,7 +232,7 @@ def cancel_stock_entry(s, did, date=None, extra=None):
             extra(s)
         audit(db, s.cid, s.user["id"], "stock.cancel", {"doc": did})
         db.commit()
-    except sqlite3.DatabaseError as e:
+    except DBError as e:
         db.rollback(); raise Err(422, str(e))
     except Exception:
         db.rollback(); raise
@@ -245,7 +245,7 @@ def check_reconciliation(s, raise_on_fail=False):
     db, cid = s.db, s.cid; issues = []
     for r in db.execute("""SELECT b.warehouse_id,b.item_id,b.qty,b.value,COALESCE(SUM(m.qty),0) mq,COALESCE(SUM(m.value),0) mv
         FROM stock_bin b LEFT JOIN stock_moves m ON m.company_id=b.company_id AND m.warehouse_id=b.warehouse_id AND m.item_id=b.item_id
-        WHERE b.company_id=? GROUP BY b.warehouse_id,b.item_id HAVING b.qty<>mq OR b.value<>mv""", (cid,)):
+        WHERE b.company_id=? GROUP BY b.warehouse_id,b.item_id,b.qty,b.value HAVING b.qty<>COALESCE(SUM(m.qty),0) OR b.value<>COALESCE(SUM(m.value),0)""", (cid,)):
         issues.append(f"رصيد الصنف {r['item_id']} في المستودع {r['warehouse_id']} لا يطابق حركاته")
     for r in db.execute("""SELECT m.warehouse_id,m.item_id,SUM(m.qty) q,SUM(m.value) v FROM stock_moves m
         WHERE m.company_id=? AND NOT EXISTS(SELECT 1 FROM stock_bin b WHERE b.company_id=m.company_id AND b.warehouse_id=m.warehouse_id AND b.item_id=m.item_id)
@@ -290,7 +290,7 @@ def load_opening(s, t):
     """قيد افتتاحي واحد وحركات المخزون الافتتاحية معًا؛ ويفشل إن لم يتطابق المخزون مع الأستاذ."""
     db = s.db; date = t["opening_date"]; s.warnings = []
     try:
-        db.execute("BEGIN IMMEDIATE")
+        db.begin()
         oid = new_doc(s, "opening", "OPN", date, "الأرصدة الافتتاحية", {"source": "template"})
         stock_val = {}
         for r in db.execute("SELECT * FROM opening_stock WHERE company_id=? ORDER BY warehouse_id,item_id", (s.cid,)).fetchall():
@@ -318,7 +318,7 @@ def load_opening(s, t):
         _journal(s, date, "الأرصدة الافتتاحية", lines, oid)
         check_reconciliation(s, raise_on_fail=True)
         db.commit()
-    except sqlite3.DatabaseError as e:
+    except DBError as e:
         db.rollback(); raise Err(422, str(e))
     except Exception:
         db.rollback(); raise

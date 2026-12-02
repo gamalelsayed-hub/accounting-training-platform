@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """المرحلة 4أ: دورة الشراء (أمر شراء ← استلام ← فاتورة ← دفع)."""
+from server.tests import dbh
 import os, sqlite3, tempfile, unittest
 from decimal import Decimal
 from server.tests.test_phase3 import Base
@@ -128,13 +129,13 @@ class Limits(P4):
 
     def test_db_triggers_enforce_limits_directly(self):
         po, g, inv = self.full_cycle()
-        db = sqlite3.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
-        with self.assertRaises(sqlite3.DatabaseError):   # تجاوز كمية الاستلام على سطر الأمر
+        db = dbh.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
+        with self.assertRaises(dbh.DatabaseError):   # تجاوز كمية الاستلام على سطر الأمر
             db.execute("INSERT INTO doc_lines(company_id,doc_id,line_no,item_id,warehouse_id,qty,unit_minor,value_minor,src_line_id) VALUES(?,?,?,?,?,?,?,?,?)",
                        (self.ca, g["id"], 9, g["lines"][0]["item_id"], g["lines"][0]["warehouse_id"], 1, 1, 1, po["lines"][0]["id"]))
-        with self.assertRaises(sqlite3.DatabaseError):   # تخصيص من غير مستند دفع
+        with self.assertRaises(dbh.DatabaseError):   # تخصيص من غير مستند دفع
             db.execute("INSERT INTO payment_allocations(company_id,payment_doc_id,invoice_doc_id,amount) VALUES(?,?,?,?)", (self.ca, g["id"], inv["id"], 1))
-        with self.assertRaises(sqlite3.DatabaseError):
+        with self.assertRaises(dbh.DatabaseError):
             db.execute("UPDATE doc_lines SET qty=1 WHERE doc_id=?", (g["id"],))
         db.close()
 

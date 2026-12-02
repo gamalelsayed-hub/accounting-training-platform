@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """محرك المحاسبة: قيود متوازنة، ترقيم، فترات، إلغاء بقيد عكسي، وتقارير من journal_lines فقط."""
-import sqlite3
+from .db import DBError
 from datetime import date as _date
 from decimal import Decimal, InvalidOperation
-from .core import Err, audit
+from .core import Err, audit, ins
 
 MINOR = 100
 
@@ -35,12 +35,12 @@ def _date_ok(s):
 def ensure_periods(db, cid, year):
     for m in range(1, 13):
         last = (_date(year + (m == 12), m % 12 + 1, 1) - _date.resolution).isoformat()
-        db.execute("INSERT OR IGNORE INTO fiscal_periods(company_id,code,start_date,end_date) VALUES(?,?,?,?)",
+        db.execute("INSERT INTO fiscal_periods(company_id,code,start_date,end_date) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
                    (cid, f"{year}-{m:02d}", f"{year}-{m:02d}-01", last))
 
 
 def _next_no(db, cid, prefix, year):
-    db.execute("INSERT OR IGNORE INTO doc_series(company_id,prefix,year,last_no) VALUES(?,?,?,0)", (cid, prefix, year))
+    db.execute("INSERT INTO doc_series(company_id,prefix,year,last_no) VALUES(?,?,?,0) ON CONFLICT DO NOTHING", (cid, prefix, year))
     db.execute("UPDATE doc_series SET last_no=last_no+1 WHERE company_id=? AND prefix=? AND year=?", (cid, prefix, year))
     n = db.execute("SELECT last_no FROM doc_series WHERE company_id=? AND prefix=? AND year=?", (cid, prefix, year)).fetchone()[0]
     return f"{prefix}-{year}-{n:05d}"
@@ -82,12 +82,12 @@ def _insert_posted(s, entry_date, memo, lines, prefix, source=None, reverses=Non
     year = int(entry_date[:4])
     no = _next_no(db, cid, prefix, year)
     try:
-        eid = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date,memo,source_type,source_id,reverses_id,created_by,case_code) VALUES(?,?,?,?,?,?,?,?,?)",
-                         (cid, no, entry_date, memo, (source or (None, None))[0], (source or (None, None))[1], reverses, s.user["id"], None if reverses else getattr(s, "case", None))).lastrowid
+        eid = ins(db, "INSERT INTO journal_entries(company_id,entry_no,entry_date,memo,source_type,source_id,reverses_id,created_by,case_code) VALUES(?,?,?,?,?,?,?,?,?)",
+                         (cid, no, entry_date, memo, (source or (None, None))[0], (source or (None, None))[1], reverses, s.user["id"], None if reverses else getattr(s, "case", None)))
         for (i, code, d, c, p, b, w, m) in norm:
             db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit,credit,party_id,branch_id,warehouse_id,memo) VALUES(?,?,?,?,?,?,?,?,?,?)", (cid, eid, i, code, d, c, p, b, w, m))
         db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (eid,))
-    except sqlite3.DatabaseError as e:
+    except DBError as e:
         raise Err(422, str(e))
     return eid
 
@@ -100,7 +100,7 @@ def post_entry(s, entry_date, memo, lines, source=None, manual=False):
         if bad:
             raise Err(422, "حسابات التحكم تُحرَّك بالمستندات فقط (العملاء والموردون والمخزون): " + "، ".join(bad))
     try:
-        db.execute("BEGIN IMMEDIATE")
+        db.begin()
         eid = _insert_posted(s, entry_date, memo, lines, "JV", source)
         audit(db, s.cid, s.user["id"], "journal.post", {"id": eid})
         db.commit()
@@ -130,11 +130,11 @@ def _cancel_inner(s, entry_id, entry_date=None, allow_doc=False):
 def cancel_entry(s, entry_id, entry_date=None):
     db = s.db
     try:
-        db.execute("BEGIN IMMEDIATE")
+        db.begin()
         rid = _cancel_inner(s, entry_id, entry_date)
         audit(db, s.cid, s.user["id"], "journal.cancel", {"id": entry_id, "reversal": rid})
         db.commit()
-    except sqlite3.DatabaseError as ex:
+    except DBError as ex:
         db.rollback(); raise Err(422, str(ex))
     except Exception:
         db.rollback(); raise

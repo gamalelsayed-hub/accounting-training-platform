@@ -7,9 +7,10 @@
 import json, os, socket, subprocess, sys, tempfile, time, urllib.request
 from decimal import Decimal
 from playwright.sync_api import sync_playwright
+from server.tests import dbh
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.path.join(ROOT, "docs", "parity_t01_t07.json")
+OUT = os.path.join(ROOT, "docs", "parity_t01_t07" + ("_pg" if dbh.BACKEND == "pg" else "") + ".json")
 KNOWN = {}   # الافتتاحي المعتمد (2026-12-02) واحد في المحركين؛ لا فروق معروفة   # الفرق المعروف الوحيد: الرقم الموازن نُقل من 3100 إلى حساب الفروق غير المعتمدة
 
 
@@ -60,7 +61,7 @@ LOCAL_JS = r"""
 
 
 def main():
-    port = free_port(); db = tempfile.mktemp(suffix=".db"); base = f"http://127.0.0.1:{port}"
+    port = free_port(); db = dbh.new_target(); base = f"http://127.0.0.1:{port}"
     subprocess.run([sys.executable, "web/src/build.py"], cwd=ROOT, check=True, capture_output=True)
     srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "server.app:app", "--port", str(port), "--log-level", "warning"], cwd=ROOT, env={**os.environ, "ATP_SERVE": "1", "ATP_DB": db})
     rep = {"generated": time.strftime("%Y-%m-%d %H:%M"), "days": [], "ui": {}, "transfer_t06": {}, "known_mapping": KNOWN}
@@ -159,7 +160,7 @@ def main():
             ui["page_errors"] = errs
             rep["ui"] = ui; br.close()
     finally:
-        srv.terminate(); srv.wait(); os.path.exists(db) and os.remove(db)
+        srv.terminate(); srv.wait(); dbh.drop_target(db)
     stock_days = {"T01": "بيع مع تحديث المخزون", "T03": "شراء مع تحديث المخزون", "T05": "بيع نقدي مع تحديث المخزون"}
     rep["summary"] = {
         "journal_entries": {

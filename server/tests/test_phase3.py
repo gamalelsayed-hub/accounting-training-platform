@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from server.tests import dbh
 import os, sqlite3, tempfile, unittest
 from decimal import Decimal
 from server import core, stock, ledger
@@ -9,13 +10,13 @@ from server.app import make_app
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.f = tempfile.mktemp(suffix=".db"); self.app = make_app(self.f)
+        self.f = dbh.new_target(); self.app = make_app(self.f)
         self.a, self.b = Client(self.app), Client(self.app)
         self.a.user("a@x.com"); self.b.user("b@x.com")
         self.ca = self.a.call("POST", "/api/companies", {})[1]["id"]; self.cb = self.b.call("POST", "/api/companies", {})[1]["id"]
         self.u = f"/api/companies/{self.ca}"
 
-    def tearDown(self): os.path.exists(self.f) and os.remove(self.f)
+    def tearDown(self): dbh.drop_target(self.f, self.app)
 
     def tr(self, lines, date="2026-01-10", cli=None, cid=None):
         return (cli or self.a).call("POST", f"/api/companies/{cid or self.ca}/stock-entries", {"type": "transfer", "date": date, "lines": lines})
@@ -142,10 +143,10 @@ class Adjustments(Base):
 class WAC(Base):
     """محرك المتوسط المتحرك مباشرة، بدون مستندات، لإثبات أن التكلفة تتبع الشراء لا تكلفة ثابتة."""
     def run_moves(self, steps):
-        db = core.connect(self.f); u = dict(db.execute("SELECT id,email,name,role FROM users WHERE email='a@x.com'").fetchone())
+        db, u = dbh.app_db(self.f, "a@x.com")
         sc = core.Scope(db, u, self.ca); wh = dict(db.execute("SELECT * FROM warehouses WHERE company_id=? AND code='w2'", (self.ca,)).fetchone())
         item = db.execute("SELECT id FROM items WHERE company_id=? AND code='i7'", (self.ca,)).fetchone()["id"]
-        out = []; db.execute("BEGIN IMMEDIATE")
+        out = []; db.begin()
         did = stock.new_doc(sc, "test", "TST", "2026-01-02", None, {})
         for k, q, v in steps:
             if k == "in": stock.move_in(sc, wh, item, "2026-01-02", stock.to_qty(q), ledger.to_minor(v), "test", did)
@@ -174,17 +175,17 @@ class WAC(Base):
 class DbLevel(Base):
     def test_immutable_and_reconciliation_detects_tamper(self):
         self.tr([{"item": "i6", "qty": "1", "from": "w0", "to": "w1"}])
-        db = sqlite3.connect(self.f)
+        db = dbh.connect(self.f)
         for sql in ("UPDATE stock_moves SET qty=5", "DELETE FROM stock_moves", "UPDATE documents SET doc_date='2026-03-03'", "DELETE FROM documents", "UPDATE documents SET data='x'"):
-            with self.assertRaises(sqlite3.DatabaseError, msg=sql): db.execute(sql)
+            with self.assertRaises(dbh.DatabaseError, msg=sql): db.execute(sql)
         db.execute("UPDATE stock_bin SET value=value+100 WHERE warehouse_id=(SELECT id FROM warehouses WHERE code='w0' AND company_id=%d) AND company_id=%d" % (self.ca, self.ca)); db.commit(); db.close()
         r = self.rec(); self.assertFalse(r["ok"]); self.assertTrue(r["issues"])
 
     def test_cross_company_stock_refs_rejected(self):
-        db = sqlite3.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
+        db = dbh.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
         wb = db.execute("SELECT id,branch_id FROM warehouses WHERE company_id=? LIMIT 1", (self.cb,)).fetchone()
         ia = db.execute("SELECT id FROM items WHERE company_id=? LIMIT 1", (self.ca,)).fetchone()[0]
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaises(dbh.IntegrityError):
             db.execute("INSERT INTO stock_moves(company_id,warehouse_id,branch_id,item_id,move_date,voucher_type,voucher_id,qty,value,bal_qty,bal_value) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                        (self.ca, wb[0], wb[1], ia, "2026-01-01", "x", 1, 1, 1, 1, 1))
         db.rollback(); db.close()

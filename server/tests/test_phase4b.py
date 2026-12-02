@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """المرحلة 4ب: دورة البيع (أمر بيع ← تسليم ← فاتورة ← سند قبض)."""
+from server.tests import dbh
 import sqlite3, unittest
 from decimal import Decimal
 from server.tests.test_phase4a import P4
@@ -145,12 +146,12 @@ class Limits(P4B):
     def test_db_triggers_enforce_directly(self):
         so, g, inv = self.cycle(); self.rcv([{"invoice_id": inv["id"], "amount": "100"}])
         v2 = self.rcv([{"invoice_id": inv["id"], "amount": "1"}], date="2026-02-05")
-        db = sqlite3.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
-        with self.assertRaises(sqlite3.DatabaseError):
+        db = dbh.connect(self.f); db.execute("PRAGMA foreign_keys=ON")
+        with self.assertRaises(dbh.DatabaseError):
             db.execute("INSERT INTO payment_allocations(company_id,payment_doc_id,invoice_doc_id,amount) VALUES(?,?,?,?)", (self.ca, g["id"], inv["id"], 1))
-        with self.assertRaises(sqlite3.DatabaseError):        # تجاوز رصيد الفاتورة
+        with self.assertRaises(dbh.DatabaseError):        # تجاوز رصيد الفاتورة
             db.execute("INSERT INTO payment_allocations(company_id,payment_doc_id,invoice_doc_id,amount) VALUES(?,?,?,?)", (self.ca, v2["id"], inv["id"], 10 ** 9))
-        with self.assertRaises(sqlite3.DatabaseError):
+        with self.assertRaises(dbh.DatabaseError):
             db.execute("INSERT INTO doc_lines(company_id,doc_id,line_no,item_id,warehouse_id,qty,unit_minor,value_minor,src_line_id) VALUES(?,?,?,?,?,?,?,?,?)",
                        (self.ca, inv["id"], 9, inv["lines"][0]["item_id"], inv["lines"][0]["warehouse_id"], 1, 1, 0, g["lines"][0]["id"]))
         db.close()

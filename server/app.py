@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-import os, json
+import os, json, contextvars, asyncio, random
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, HTMLResponse
 from starlette.middleware import Middleware
@@ -7,12 +7,25 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
 from . import core, ledger, stock, purchase, sales, daycheck, reports
 from .core import Err, Scope
+from .db import RetryError
 
+RETRIES = 12
 DB_PATH = os.environ.get("ATP_DB", os.path.join(os.path.dirname(__file__), "atp.sqlite3"))
 
 
+class _DBProxy:
+    """يوجّه كل استدعاء إلى اتصال الطلب الحالي (contextvar)؛ كل طلب له اتصاله وسياق RLS الخاص به."""
+    def __init__(self, var): self._v = var
+
+    def __getattr__(self, k): return getattr(self._v.get(), k)
+
+
 def make_app(db_path=None):
-    db = core.connect(db_path or DB_PATH)
+    target = db_path or DB_PATH
+    store = core.connect(target)
+    pooled = hasattr(store, "get")
+    cur = contextvars.ContextVar("db")
+    db = _DBProxy(cur)
 
     async def body(req):
         try:
@@ -39,10 +52,25 @@ def make_app(db_path=None):
 
     def h(fn):
         async def w(req):
-            try:
-                return JSONResponse(await fn(req))
-            except Err as e:
-                return JSONResponse({"error": e.msg}, status_code=e.status)
+            for attempt in range(RETRIES):
+                if attempt:
+                    await asyncio.sleep(random.uniform(0, 0.02 * 2 ** min(attempt, 6)))      # تراجع أُسّي مع عشوائية
+                conn = store.get() if pooled else store
+                tok_ = cur.set(conn)
+                try:
+                    return JSONResponse(await fn(req))
+                except Err as e:
+                    return JSONResponse({"error": e.msg}, status_code=e.status)
+                except RetryError:
+                    if attempt == RETRIES - 1:
+                        return JSONResponse({"error": "تعذر إتمام العملية بسبب عمليات متزامنة؛ أعد المحاولة"}, status_code=409)
+                finally:
+                    try:
+                        conn.reset()
+                    finally:
+                        cur.reset(tok_)
+                        if pooled:
+                            store.put(conn)
         return w
 
     @h
@@ -85,7 +113,7 @@ def make_app(db_path=None):
     @h
     async def master(req):
         s = scope(req); t = req.path_params["t"]
-        m = {"accounts": "code", "tax": "code", "branches": "id", "warehouses": "id", "parties": "id", "items": "id", "opening-stock": "rowid"}
+        m = {"accounts": "code", "tax": "code", "branches": "id", "warehouses": "id", "parties": "id", "items": "id", "opening-stock": "warehouse_id,item_id"}
         if t not in m:
             raise Err(404, "غير موجود")
         tbl = {"tax": "tax_templates", "opening-stock": "opening_stock"}.get(t, t)
@@ -269,7 +297,7 @@ def make_app(db_path=None):
     origins = [o.strip() for o in os.environ.get("ATP_CORS", "").split(",") if o.strip()]
     mw = [Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PATCH"], allow_headers=["authorization", "content-type"])] if origins else []
 
-    return Starlette(middleware=mw, routes=[
+    app = Starlette(middleware=mw, routes=[
         Route("/", page),
         Route("/api/companies/{cid}/docs/{kind}", docs, methods=["GET", "POST"]),
         Route("/api/companies/{cid}/docs/{kind}/{did}", doc_one),
@@ -310,6 +338,8 @@ def make_app(db_path=None):
         Route("/api/companies/{cid}/reset", reset, methods=["POST"]),
         Route("/api/companies/{cid}/{t}", master, methods=["GET", "POST"]),
     ])
+    app.state.store = store
+    return app
 
 
 app = None
