@@ -82,8 +82,8 @@ def _insert_posted(s, entry_date, memo, lines, prefix, source=None, reverses=Non
     year = int(entry_date[:4])
     no = _next_no(db, cid, prefix, year)
     try:
-        eid = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date,memo,source_type,source_id,reverses_id,created_by) VALUES(?,?,?,?,?,?,?,?)",
-                         (cid, no, entry_date, memo, (source or (None, None))[0], (source or (None, None))[1], reverses, s.user["id"])).lastrowid
+        eid = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date,memo,source_type,source_id,reverses_id,created_by,case_code) VALUES(?,?,?,?,?,?,?,?,?)",
+                         (cid, no, entry_date, memo, (source or (None, None))[0], (source or (None, None))[1], reverses, s.user["id"], None if reverses else getattr(s, "case", None))).lastrowid
         for (i, code, d, c, p, b, w, m) in norm:
             db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit,credit,party_id,branch_id,warehouse_id,memo) VALUES(?,?,?,?,?,?,?,?,?,?)", (cid, eid, i, code, d, c, p, b, w, m))
         db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (eid,))

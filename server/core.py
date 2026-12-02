@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """طبقة المستودع: كل وصول إلى بيانات شركة يمر عبر Scope الذي يتحقق من المالك."""
-import os, json, sqlite3, hashlib, secrets, time
+import os, re, json, sqlite3, hashlib, secrets, time
 from decimal import Decimal, InvalidOperation
 
 HERE = os.path.dirname(__file__)
@@ -166,6 +166,16 @@ class Scope:
             raise Err(404, "الشركة غير موجودة")
         self.db, self.user, self.cid, self.company = db, user, company_id, dict(r)
         self.warnings = []
+        self.case = None
+
+    def set_case(self, body):
+        """وسم اختياري لمستند أو قيد بيوم/حالة تدريبية (مثل T01) لتقرير فحص اليوم."""
+        c = body.get("case") if isinstance(body, dict) else None
+        if c is None:
+            return
+        if not isinstance(c, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", c):
+            raise Err(422, "رمز الحالة غير صالح")
+        self.case = c
 
     def rows(self, table, order="rowid"):
         assert table in self.TABLES
