@@ -88,15 +88,30 @@ def _src(s, line_id, doc_type, i):
     return dict(r)
 
 
+CHECKS = []   # كل وحدة مستندات تسجّل مطابقاتها هنا؛ تُشغَّل عند كل ترحيل وإلغاء قبل الإتمام
+
+
+def run_checks(s):
+    for f in CHECKS:
+        f(s, raise_on_fail=True)
+    stock.check_reconciliation(s, raise_on_fail=True)
+
+
+def entry_filter(types):
+    """شرط على قيود اليومية (e): القيد مولّد من مستند من الأنواع المعطاة، أو هو عكس لقيد كهذا."""
+    q = ",".join("?" * len(types))
+    sql = (f"(e.source_type='document' AND e.source_id IN(SELECT id FROM documents WHERE company_id=e.company_id AND doc_type IN({q})) OR "
+           f"e.source_type='reversal' AND e.source_id IN(SELECT x.id FROM journal_entries x JOIN documents dd ON dd.company_id=x.company_id AND dd.id=x.source_id AND x.source_type='document' WHERE x.company_id=e.company_id AND dd.doc_type IN({q})))")
+    return sql, list(types) * 2
+
+
 def _run(s, fn):
     s.warnings = []
     db = s.db
     try:
         db.execute("BEGIN IMMEDIATE")
         did = fn()
-        check_grni(s, raise_on_fail=True)
-        check_ap(s, raise_on_fail=True)
-        stock.check_reconciliation(s, raise_on_fail=True)
+        run_checks(s)
         db.commit()
     except sqlite3.DatabaseError as e:
         db.rollback(); raise Err(422, str(e))
@@ -255,12 +270,11 @@ def cancel(s, did, date=None):
         raise Err(404, "المستند غير موجود")
     if d["status"] == "cancelled":
         raise Err(409, "المستند ملغى مسبقًا")
-    if d["doc_type"] == "receipt":
+    if d["doc_type"] in ("receipt", "delivery"):
         try:
-            stock.cancel_stock_entry(s, did, date)
+            stock.cancel_stock_entry(s, did, date, extra=run_checks)
         except sqlite3.DatabaseError as e:
             raise Err(422, str(e))
-        check_grni(s, raise_on_fail=True)
         return doc_detail(s, did)
     db = s.db
     try:
@@ -268,7 +282,7 @@ def cancel(s, did, date=None):
         if d["journal_entry_id"]:
             ledger._cancel_inner(s, d["journal_entry_id"], date, allow_doc=True)
         db.execute("UPDATE documents SET status='cancelled' WHERE id=?", (did,))
-        check_grni(s, raise_on_fail=True); check_ap(s, raise_on_fail=True)
+        run_checks(s)
         audit(db, s.cid, s.user["id"], "doc.cancel", {"doc": did})
         db.commit()
     except sqlite3.DatabaseError as e:
@@ -351,4 +365,5 @@ def set_payable_account(s, party_code, account):
     return {"supplier": party_code, "payable_account": account}
 
 
+CHECKS.extend([check_grni, check_ap])
 SUBMIT = {"purchase-orders": submit_order, "receipts": submit_receipt, "purchase-invoices": submit_invoice, "payments": submit_payment}

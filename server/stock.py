@@ -189,7 +189,7 @@ def list_docs(s):
     return [dict(r) for r in s.db.execute("SELECT id,doc_type,doc_no,doc_date,status FROM documents WHERE company_id=? ORDER BY doc_date,id", (s.cid,))]
 
 
-def cancel_stock_entry(s, did, date=None):
+def cancel_stock_entry(s, did, date=None, extra=None):
     """سياسة تاريخ الإلغاء الموحّدة: تاريخ واحد للمستند والقيد العكسي وحركات المخزون العكسية.
     الافتراضي تاريخ المستند الأصلي؛ ولا يسبقه، ويجب أن تكون فترته مفتوحة، ولا يسبق آخر حركة للصنف في المستودع."""
     db = s.db; s.warnings = []
@@ -200,7 +200,7 @@ def cancel_stock_entry(s, did, date=None):
             raise Err(404, "المستند غير موجود")
         if d["status"] == "cancelled":
             raise Err(409, "المستند ملغى مسبقًا")
-        if not (d["doc_type"].startswith("stock-") or d["doc_type"] == "receipt"):
+        if not (d["doc_type"].startswith("stock-") or d["doc_type"] in ("receipt", "delivery")):
             raise Err(409, "هذا النوع لا يُلغى من هنا")
         cdate = ledger._date_ok(date) if date else d["doc_date"]
         if cdate < d["doc_date"]:
@@ -225,6 +225,8 @@ def cancel_stock_entry(s, did, date=None):
             ledger._cancel_inner(s, d["journal_entry_id"], cdate, allow_doc=True)
         db.execute("UPDATE documents SET status='cancelled',cancelled_on=? WHERE id=?", (cdate, did))
         check_reconciliation(s, raise_on_fail=True)
+        if extra:
+            extra(s)
         audit(db, s.cid, s.user["id"], "stock.cancel", {"doc": did})
         db.commit()
     except sqlite3.DatabaseError as e:

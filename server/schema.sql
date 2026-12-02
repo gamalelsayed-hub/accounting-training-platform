@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS payment_allocations(
  FOREIGN KEY(company_id,payment_doc_id) REFERENCES documents(company_id,id),
  FOREIGN KEY(company_id,invoice_doc_id) REFERENCES documents(company_id,id));
 -- حساب الذمم الخاص بطرف معيّن (مثل مورد خارجي 2110)؛ الأصل هو دور payable
-CREATE TABLE IF NOT EXISTS party_accounts(company_id INTEGER NOT NULL,party_id INTEGER NOT NULL,role TEXT NOT NULL CHECK(role IN('payable')),account_code TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS party_accounts(company_id INTEGER NOT NULL,party_id INTEGER NOT NULL,role TEXT NOT NULL CHECK(role IN('payable','receivable')),account_code TEXT NOT NULL,
  PRIMARY KEY(company_id,party_id,role),FOREIGN KEY(company_id,party_id) REFERENCES parties(company_id,id),FOREIGN KEY(company_id,account_code) REFERENCES accounts(company_id,code));
 
 CREATE TRIGGER IF NOT EXISTS dl_no_update BEFORE UPDATE ON doc_lines BEGIN SELECT RAISE(ABORT,'سطور المستند غير قابلة للتعديل'); END;
@@ -152,10 +152,11 @@ END;
 -- التخصيص: دفعة موردين على فاتورة شراء لنفس الطرف، دون تجاوز رصيد الفاتورة المتبقي أو مبلغ الدفعة
 CREATE TRIGGER IF NOT EXISTS pa_check BEFORE INSERT ON payment_allocations
 BEGIN
- SELECT RAISE(ABORT,'المستند الأول ليس دفعة مورد') WHERE (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.payment_doc_id)<>'payment-out';
- SELECT RAISE(ABORT,'المستند المخصص له ليس فاتورة شراء') WHERE (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)<>'purchase-invoice';
+ SELECT RAISE(ABORT,'التخصيص يربط دفعة مورد بفاتورة شراء أو سند قبض بفاتورة بيع فقط') WHERE NOT (
+   ((SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.payment_doc_id)='payment-out' AND (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)='purchase-invoice')
+   OR ((SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.payment_doc_id)='payment-in' AND (SELECT doc_type FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)='sales-invoice'));
  SELECT RAISE(ABORT,'الفاتورة ملغاة') WHERE (SELECT status FROM documents WHERE company_id=NEW.company_id AND id=NEW.invoice_doc_id)<>'submitted';
- SELECT RAISE(ABORT,'طرف الدفعة لا يطابق طرف الفاتورة') WHERE (SELECT party_id FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.payment_doc_id) IS NOT (SELECT party_id FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.invoice_doc_id);
+ SELECT RAISE(ABORT,'طرف الدفعة/السند لا يطابق طرف الفاتورة') WHERE (SELECT party_id FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.payment_doc_id) IS NOT (SELECT party_id FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.invoice_doc_id);
  SELECT RAISE(ABORT,'التخصيص يتجاوز الرصيد المتبقي للفاتورة') WHERE NEW.amount + COALESCE((SELECT SUM(a.amount) FROM payment_allocations a JOIN documents d ON d.company_id=a.company_id AND d.id=a.payment_doc_id WHERE a.company_id=NEW.company_id AND a.invoice_doc_id=NEW.invoice_doc_id AND d.status='submitted'),0) > (SELECT gross FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.invoice_doc_id);
  SELECT RAISE(ABORT,'التخصيص يتجاوز مبلغ الدفعة') WHERE NEW.amount + COALESCE((SELECT SUM(amount) FROM payment_allocations WHERE company_id=NEW.company_id AND payment_doc_id=NEW.payment_doc_id),0) > (SELECT gross FROM doc_amounts WHERE company_id=NEW.company_id AND doc_id=NEW.payment_doc_id);
 END;
