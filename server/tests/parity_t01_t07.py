@@ -51,6 +51,7 @@ LOCAL_JS = r"""
     }
     const ck = checkDay(day);
     out.checks[day.id] = {ok: ck.ok, glOk: ck.glOk, hints: ck.gh, tasks: ck.tasks.map(x => ({ok: x.ok, msgs: x.msgs}))};
+    out.stock = out.stock || {}; out.stock[day.id] = stockBal();
     out.days.push({id: day.id, date: day.date, docs: p.docs.filter(x => x.case === day.id).map(x => ({name: x.name, type: x.type, gl: x.gl})), cum: glNet(live())});
   }
   saveP(); return out;
@@ -114,7 +115,14 @@ def main():
             loc_gl = sorted((l["a"], str(Decimal(str(l["d"])).quantize(Decimal("0.01"))), str(Decimal(str(l["c"])).quantize(Decimal("0.01")))) for l in t06["docs"][0]["gl"])
             srv_gl = sorted((l["account"], l["debit"], l["credit"]) for l in je.get("lines", []))
             rec = api("GET", u2 + "/reports/stock-reconciliation")[1]
-            rep["transfer_t06"] = {"status": s, "local_gl": loc_gl, "server_gl": srv_gl, "match": loc_gl == srv_gl, "stock_reconciled": rec.get("ok")}
+            bal2 = {(r["warehouse"], r["item"]): Decimal(r["qty"]) for r in api("GET", u2 + "/reports/stock-balance")[1]["rows"]}
+            prev = local["stock"]["T05"]; cur = local["stock"]["T06"]
+            loc_delta = {k: Decimal(str(cur.get(k, 0))) - Decimal(str(prev.get(k, 0))) for k in ("w1|i6", "w2|i6")}
+            # رصيد الشركة المستقلة قبل التحويل = الافتتاحي؛ فالفرق = أثر التحويل وحده
+            st0 = {(x["w"], x["i"]): Decimal(str(x["q"])) for x in json.load(open(os.path.join(ROOT, "web", "src", "erp_trade.json"), encoding="utf-8"))["master"]["stock0"]}
+            srv_delta = {f"{w}|{i}": bal2.get((w, i), Decimal(0)) - st0.get((w, i), Decimal(0)) for w, i in (("w1", "i6"), ("w2", "i6"))}
+            rep["transfer_t06"] = {"status": s, "local_gl": loc_gl, "server_gl": srv_gl, "match": loc_gl == srv_gl, "stock_reconciled": rec.get("ok"),
+                                   "local_qty_delta": {k: str(v) for k, v in loc_delta.items()}, "server_qty_delta": {k: str(v) for k, v in srv_delta.items()}, "qty_match": loc_delta == srv_delta}
 
             # ---- الواجهة: تفعيل وضع الخلفية من الشاشة نفسها، وقيد وإلغاء وأستاذ وميزان ----
             ui = {}
@@ -137,7 +145,7 @@ def main():
             pg.goto(base + "/#/erp/home"); pg.evaluate(E_GL); pg.goto(base + "/#/erp/gl"); pg.wait_for_selector("#gla")
             t = pg.inner_text("#erpmain"); ui["gl_opening_shown"] = "رصيد أول المدة" in t and "400,000" in t; ui["gl_closing"] = "399,700" in t
             pg.evaluate("()=>{B.from='';B.to='';}"); pg.goto(base + "/#/erp/tb"); pg.wait_for_selector("#tbgo")
-            t = pg.inner_text("#erpmain"); ui["tb_balanced"] = "متوازن" in t and "غير متوازن" not in t; ui["tb_unapproved_flagged"] = "3990" in t and "غير معتمد" in t; ui["tb_no_3100"] = "3100 —" not in t
+            t = pg.inner_text("#erpmain"); ui["tb_derived_opening_flagged"] = "مشتق يخالف المواصفات" in t and "32,000" in t; ui["tb_balanced"] = "متوازن" in t and "غير متوازن" not in t; ui["tb_unapproved_flagged"] = "3990" in t and "غير معتمد" in t; ui["tb_no_3100"] = "3100 —" not in t
             pg.goto(base + "/#/erp/journal-entry"); pg.wait_for_selector("table.tbl"); pg.click("text=JV-2026-00002"); pg.wait_for_selector("#bc")
             pg.click("#bc"); pg.click("#bc"); pg.wait_for_selector("text=أُلغي بالقيد العكسي"); ui["cancel_by_reversal_via_ui"] = True
             pg.goto(base + "/#/erp/sales-invoice/new"); pg.wait_for_selector("#erpmain .msg"); ui["unsupported_docs_show_notice_not_fake_form"] = "لم يُنقل بعد" in pg.inner_text("#erpmain")
@@ -151,19 +159,33 @@ def main():
             rep["ui"] = ui; br.close()
     finally:
         srv.terminate(); srv.wait(); os.path.exists(db) and os.remove(db)
+    stock_days = {"T01": "بيع مع تحديث المخزون", "T03": "شراء مع تحديث المخزون", "T05": "بيع نقدي مع تحديث المخزون"}
     rep["summary"] = {
-        "local_engine_accepts_all_days": all(d["local_check"]["ok"] for d in rep["days"]),
-        "all_entries_posted": all(p["status"] == 200 for d in rep["days"] for p in d["posted"]),
-        "unexpected_diffs": sum(len(d["diffs"]) for d in rep["days"]),
-        "ledger_checks_ok": all(x["ok"] for d in rep["days"] for x in d["ledger"]),
-        "tb_balanced_every_day": all(d["tb_balanced"] for d in rep["days"]),
-        "t06_stock_engine_match": rep["transfer_t06"].get("match"),
+        "journal_entries": {
+            "scope": "قيود ولّدها erp.js أُرسلت إلى واجهة القيود اليدوية في الخلفية؛ يثبت محرك الترحيل والأستاذ والميزان فقط، لا توليد القيود من المستندات",
+            "local_engine_accepts_all_days": all(d["local_check"]["ok"] for d in rep["days"]),
+            "all_entries_posted": all(p["status"] == 200 for d in rep["days"] for p in d["posted"]),
+            "unexpected_diffs": sum(len(d["diffs"]) for d in rep["days"]),
+            "ledger_checks_ok": all(x["ok"] for d in rep["days"] for x in d["ledger"]),
+            "tb_balanced_every_day": all(d["tb_balanced"] for d in rep["days"])},
+        "operational_documents": {
+            "tested": False, "status": "غير مختبر",
+            "reason": "هذا السكربت لا يختبر المستندات التشغيلية؛ نتيجتها في docs/parity_docs.json (python3 -m server.tests.parity_docs)",
+            "by_type": {t: "غير مختبر" for t in ("sales-order", "sales-invoice", "purchase-order", "purchase-invoice", "payment-entry")}},
+        "stock_moves": {
+            "tested_days": ["T06"], "not_tested_days": {k: v + " — مختبر في parity_docs عبر المستندات" for k, v in stock_days.items()},
+            "no_stock_effect_days": ["T02", "T04", "T07"],
+            "t06_gl_match": rep["transfer_t06"].get("match"), "t06_qty_match": rep["transfer_t06"].get("qty_match"),
+            "t06_stock_reconciled": rep["transfer_t06"].get("stock_reconciled")},
         "ui_all_ok": all(v is True for k, v in rep["ui"].items() if k != "page_errors") and not rep["ui"].get("page_errors"),
+        "document_cycle_tested_here": False,
     }
     for d in rep["days"]: d.pop("local_cum", None)
     os.makedirs(os.path.dirname(OUT), exist_ok=True); json.dump(rep, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(json.dumps(rep["summary"], ensure_ascii=False, indent=1))
-    return 0 if all(v in (True, 0) for v in rep["summary"].values()) else 1
+    j, st = rep["summary"]["journal_entries"], rep["summary"]["stock_moves"]
+    tested_ok = all(v in (True, 0) for k, v in j.items() if k != "scope") and all(st[k] is True for k in ("t06_gl_match", "t06_qty_match", "t06_stock_reconciled")) and rep["summary"]["ui_all_ok"]
+    return 0 if tested_ok else 1
 
 
 if __name__ == "__main__":

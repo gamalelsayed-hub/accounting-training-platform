@@ -7,6 +7,7 @@ from . import ledger
 from .core import _load_template as core_template
 
 QM = 1000
+STOCK_DOCS = ("receipt", "delivery", "sales-return", "purchase-return")   # مستندات تحرّك المخزون وتُلغى بعكس حركاتها
 
 
 def to_qty(v, what="الكمية"):
@@ -52,7 +53,7 @@ def _write(s, wh, item, date, qty, value, vtype, vid, reverses=None):
 
 
 def move_in(s, wh, item, date, qty, value, vtype, vid):
-    """دخول بكمية موجبة وقيمة معلومة (استلام، تحويل وارد، افتتاحي)."""
+    """دخول بكمية موجبة وقيمة معلومة (استلام، تحويل وارد، تسوية، افتتاحي). المخزون السالب ممنوع، فلا يدخل الوارد على رصيد سالب أبدًا."""
     if qty <= 0 or value < 0:
         raise Err(422, "كمية الدخول يجب أن تكون موجبة والقيمة غير سالبة")
     _backdate(s, wh["id"], item, date)
@@ -66,17 +67,8 @@ def move_out(s, wh, item, date, qty, vtype, vid):
     _backdate(s, wh["id"], item, date)
     bq, bv, lr = _bin(s.db, s.cid, wh["id"], item)
     if bq - qty < 0:
-        if s.settings()["effective_negative_stock"] == "block":
-            raise Err(422, f"المخزون لا يكفي في «{wh['name']}»: المتاح {fq(max(bq, 0))} والمطلوب {fq(qty)}")
-        s.warnings.append(f"تحذير: مخزون سالب في «{wh['name']}» للصنف {item}")
-    if bq > 0 and qty < bq:
-        v = _r(Decimal(qty) * Decimal(bv) / Decimal(bq))
-    elif bq > 0:
-        v = bv + (_r(Decimal(qty - bq) / QM * Decimal(lr)) if qty > bq else 0)
-    else:
-        if lr is None:
-            raise Err(422, "لا توجد تكلفة معروفة للصنف لإصدار مخزون سالب")
-        v = _r(Decimal(qty) / QM * Decimal(lr))
+        raise Err(422, f"المخزون لا يكفي في «{wh['name']}»: المتاح {fq(max(bq, 0))} والمطلوب {fq(qty)}")
+    v = bv if qty == bq else _r(Decimal(qty) * Decimal(bv) / Decimal(bq))      # صرف الرصيد كله يأخذ قيمته كاملة فلا تبقى قيمة لكمية صفر
     return v, _write(s, wh, item, date, -qty, -v, vtype, vid)
 
 
@@ -108,6 +100,8 @@ def _acct(wh):
 
 def new_doc(s, doc_type, prefix, date, memo, data):
     no = ledger._next_no(s.db, s.cid, prefix, int(date[:4]))
+    if getattr(s, "case", None):
+        data = {**data, "case": s.case} if isinstance(data, dict) else data
     return s.db.execute("INSERT INTO documents(company_id,doc_type,doc_no,doc_date,memo,data,created_by) VALUES(?,?,?,?,?,?,?)",
                         (s.cid, doc_type, no, date, memo, json.dumps(data, ensure_ascii=False), s.user["id"])).lastrowid
 
@@ -130,7 +124,7 @@ def submit_stock_entry(s, body):
     try:
         db.execute("BEGIN IMMEDIATE")
         did = new_doc(s, "stock-" + kind, "STE", date, body.get("memo"), body)
-        jl, agg = [], {}
+        jl, net = [], {}
         for i, l in enumerate(lines_in, 1):
             if not isinstance(l, dict):
                 raise Err(422, f"السطر {i} غير صالح")
@@ -142,8 +136,8 @@ def submit_stock_entry(s, body):
                 q = to_qty(l.get("qty"))
                 v, _ = move_out(s, a, item, date, q, "stock-transfer", did)
                 move_in(s, b, item, date, q, v, "stock-transfer", did)
-                if _acct(a) != _acct(b):
-                    k = (a["id"], b["id"], _acct(a), _acct(b), a["branch_id"], b["branch_id"]); agg[k] = agg.get(k, 0) + v
+                ka, kb = (_acct(a), a["id"], a["branch_id"]), (_acct(b), b["id"], b["branch_id"])
+                net[ka] = net.get(ka, 0) - v; net[kb] = net.get(kb, 0) + v
             else:
                 w = _wh(s, l.get("warehouse")); counted = to_qty(l.get("counted"), "الكمية المعدودة")
                 bq, bv, lr = _bin(db, s.cid, w["id"], item); diff = counted - bq
@@ -164,9 +158,15 @@ def submit_stock_entry(s, body):
                     move_in(s, w, item, date, diff, v, "stock-adjustment", did)
                     jl += [{"account": _acct(w), "debit": ledger.fmt(v), "credit": "0", "warehouse_id": w["id"], "branch_id": w["branch_id"]},
                            {"account": role(db, s.cid, "stock_gain"), "credit": ledger.fmt(v), "debit": "0", "branch_id": w["branch_id"]}]
-        for (a, b, aa, ba, abr, bbr), v in agg.items():
-            jl += [{"account": ba, "debit": ledger.fmt(v), "credit": "0", "warehouse_id": b, "branch_id": bbr},
-                   {"account": aa, "credit": ledger.fmt(v), "debit": "0", "warehouse_id": a, "branch_id": abr}]
+        # التحويل: صافي كل حساب مخزون؛ الحساب الذي يتعادل صافيه (تحويل داخل الحساب نفسه بلا فرق) لا يُقيَّد كما كان
+        by_acct = {}
+        for (acct, w, br), v in net.items():
+            by_acct[acct] = by_acct.get(acct, 0) + v
+        for (acct, w, br), v in net.items():
+            if by_acct[acct] == 0:
+                continue
+            if v:
+                jl.append({"account": acct, "debit": ledger.fmt(v) if v > 0 else "0", "credit": ledger.fmt(-v) if v < 0 else "0", "warehouse_id": w, "branch_id": br})
         _journal(s, date, f"{kind} مخزني", jl, did)
         check_reconciliation(s, raise_on_fail=True)
         audit(db, s.cid, s.user["id"], "stock.submit", {"doc": did, "type": kind})
@@ -192,7 +192,9 @@ def list_docs(s):
     return [dict(r) for r in s.db.execute("SELECT id,doc_type,doc_no,doc_date,status FROM documents WHERE company_id=? ORDER BY doc_date,id", (s.cid,))]
 
 
-def cancel_stock_entry(s, did, date=None):
+def cancel_stock_entry(s, did, date=None, extra=None):
+    """سياسة تاريخ الإلغاء الموحّدة: تاريخ واحد للمستند والقيد العكسي وحركات المخزون العكسية.
+    الافتراضي تاريخ المستند الأصلي؛ ولا يسبقه، ويجب أن تكون فترته مفتوحة، ولا يسبق آخر حركة للصنف في المستودع."""
     db = s.db; s.warnings = []
     try:
         db.execute("BEGIN IMMEDIATE")
@@ -201,8 +203,16 @@ def cancel_stock_entry(s, did, date=None):
             raise Err(404, "المستند غير موجود")
         if d["status"] == "cancelled":
             raise Err(409, "المستند ملغى مسبقًا")
-        if not d["doc_type"].startswith("stock-"):
+        if not (d["doc_type"].startswith("stock-") or d["doc_type"] in STOCK_DOCS):
             raise Err(409, "هذا النوع لا يُلغى من هنا")
+        cdate = ledger._date_ok(date) if date else d["doc_date"]
+        if cdate < d["doc_date"]:
+            raise Err(422, f"تاريخ الإلغاء ({cdate}) يسبق تاريخ المستند ({d['doc_date']})")
+        per = db.execute("SELECT closed FROM fiscal_periods WHERE company_id=? AND ? BETWEEN start_date AND end_date", (s.cid, cdate)).fetchone()
+        if not per:
+            raise Err(422, "لا توجد فترة محاسبية لتاريخ الإلغاء")
+        if per["closed"]:
+            raise Err(422, f"الفترة المحاسبية لتاريخ الإلغاء ({cdate}) مقفلة؛ اختر تاريخ إلغاء في فترة مفتوحة")
         moves = db.execute("SELECT * FROM stock_moves WHERE company_id=? AND voucher_type=? AND voucher_id=? AND reverses_id IS NULL ORDER BY id", (s.cid, d["doc_type"], did)).fetchall()
         for k in {(m["warehouse_id"], m["item_id"]) for m in moves}:
             mx = max(m["id"] for m in moves if (m["warehouse_id"], m["item_id"]) == k)
@@ -212,11 +222,14 @@ def cancel_stock_entry(s, did, date=None):
                 raise Err(409, "توجد حركات لاحقة على نفس الصنف والمستودع؛ ألغِ المستندات اللاحقة أولًا")
         for m in reversed(moves):
             wh = dict(db.execute("SELECT * FROM warehouses WHERE company_id=? AND id=?", (s.cid, m["warehouse_id"])).fetchone())
-            _write(s, wh, m["item_id"], m["move_date"], -m["qty"], -m["value"], d["doc_type"], did, reverses=m["id"])
+            _backdate(s, wh["id"], m["item_id"], cdate)
+            _write(s, wh, m["item_id"], cdate, -m["qty"], -m["value"], d["doc_type"], did, reverses=m["id"])
         if d["journal_entry_id"]:
-            ledger._cancel_inner(s, d["journal_entry_id"], date, allow_doc=True)
-        db.execute("UPDATE documents SET status='cancelled' WHERE id=?", (did,))
+            ledger._cancel_inner(s, d["journal_entry_id"], cdate, allow_doc=True)
+        db.execute("UPDATE documents SET status='cancelled',cancelled_on=? WHERE id=?", (cdate, did))
         check_reconciliation(s, raise_on_fail=True)
+        if extra:
+            extra(s)
         audit(db, s.cid, s.user["id"], "stock.cancel", {"doc": did})
         db.commit()
     except sqlite3.DatabaseError as e:
@@ -234,6 +247,12 @@ def check_reconciliation(s, raise_on_fail=False):
         FROM stock_bin b LEFT JOIN stock_moves m ON m.company_id=b.company_id AND m.warehouse_id=b.warehouse_id AND m.item_id=b.item_id
         WHERE b.company_id=? GROUP BY b.warehouse_id,b.item_id HAVING b.qty<>mq OR b.value<>mv""", (cid,)):
         issues.append(f"رصيد الصنف {r['item_id']} في المستودع {r['warehouse_id']} لا يطابق حركاته")
+    for r in db.execute("""SELECT m.warehouse_id,m.item_id,SUM(m.qty) q,SUM(m.value) v FROM stock_moves m
+        WHERE m.company_id=? AND NOT EXISTS(SELECT 1 FROM stock_bin b WHERE b.company_id=m.company_id AND b.warehouse_id=m.warehouse_id AND b.item_id=m.item_id)
+        GROUP BY m.warehouse_id,m.item_id""", (cid,)):
+        issues.append(f"حركات الصنف {r['item_id']} في المستودع {r['warehouse_id']} (كمية {fq(r['q'])}، قيمة {ledger.fmt(r['v']) if r['v'] >= 0 else '-' + ledger.fmt(-r['v'])}) بلا رصيد مقابل في stock_bin")
+    for r in db.execute("SELECT warehouse_id,item_id,value FROM stock_bin WHERE company_id=? AND qty=0 AND value<>0", (cid,)):
+        issues.append(f"الصنف {r['item_id']} في المستودع {r['warehouse_id']} كميته صفر وله قيمة متبقية")
     accts = []
     for r in db.execute("""SELECT w.stock_account acct,COALESCE(SUM(b.value),0) sv FROM warehouses w LEFT JOIN stock_bin b ON b.company_id=w.company_id AND b.warehouse_id=w.id
         WHERE w.company_id=? AND w.stock_account IS NOT NULL GROUP BY w.stock_account ORDER BY w.stock_account""", (cid,)):
@@ -305,35 +324,72 @@ def load_opening(s, t):
         db.rollback(); raise
 
 
+def opening_status(s):
+    """حالة اعتماد كل رصيد افتتاحي من القالب، دون أي رقم من عندنا:
+    spec: مطابق للمواصفات الأصلية (معتمد). derived: محسوب غير معتمد؛ وإن كان له spec_value يُقارن المرحَّل بها ويظهر الفرق.
+    balancing: موازن مؤقت غير معتمد. لا يُفترض أي سبب للفرق."""
+    t = core_template(s.company["template"])
+    doc = s.db.execute("SELECT journal_entry_id FROM documents WHERE company_id=? AND doc_type='opening' ORDER BY id LIMIT 1", (s.cid,)).fetchone()
+    got = {r["account_code"]: r["n"] for r in s.db.execute("SELECT account_code,SUM(debit-credit) n FROM journal_lines WHERE entry_id=? GROUP BY account_code", (doc["journal_entry_id"],))} if doc else {}
+    out = {}
+    for l in t["opening_balances"]:
+        a, pv = l["account"], l.get("provenance", "unknown")
+        g = got.get(a, 0)
+        r = {"account": a, "provenance": pv, "posted": _sfmt(g), "approved": pv == "spec"}
+        if "spec_value" in l:
+            sv = ledger.to_minor(l["spec_value"]) * (1 if g >= 0 else -1)
+            r.update(spec_value=_sfmt(sv), spec_diff=_sfmt(g - sv), matches_spec=g == sv)
+        for k in ("traced_from", "note"):
+            if k in l:
+                r[k] = l[k]
+        r["status"] = ("approved" if pv == "spec" else "derived_spec_mismatch" if r.get("matches_spec") is False
+                       else "derived_unapproved" if pv == "derived" else "balancing_unapproved" if pv == "balancing" else "unknown_unapproved")
+        out[a] = r
+    return out
+
+
+def _sfmt(m):
+    return ledger.fmt(m) if m >= 0 else "-" + ledger.fmt(-m)
+
+
 def opening_reconciliation(s):
-    """يقارن القيد الافتتاحي المرحَّل بأرقام القالب الأصلية حرفيًا، حسابًا بحساب، دون أي رقم من عندنا."""
+    """مستويان منفصلان:
+    (1) posting_ok: القيد المرحَّل يطابق أرقام القالب حرفيًا (سلامة الترحيل فقط).
+    (2) ok: الأرصدة الافتتاحية معتمدة — لا يتحقق بمجرد تطابق المحسوب مع المرحَّل؛ يفشل مع أي رصيد مشتق أو موازن أو مخالف للمواصفات."""
     t = core_template(s.company["template"])
     db, cid = s.db, s.cid
     doc = db.execute("SELECT id,journal_entry_id FROM documents WHERE company_id=? AND doc_type='opening' ORDER BY id LIMIT 1", (cid,)).fetchone()
     if not doc:
-        return {"ok": False, "issues": ["لا يوجد قيد افتتاحي"], "rows": []}
-    exp, prov = {}, {}
+        return {"ok": False, "posting_ok": False, "issues": ["لا يوجد قيد افتتاحي"], "rows": []}
+    exp = {}
     for l in t["opening_balances"]:
-        prov[l["account"]] = {k: l[k] for k in ("provenance", "spec_value", "traced_from", "note") if k in l}
         exp[l["account"]] = exp.get(l["account"], 0) + ledger.to_minor(l["debit"]) - ledger.to_minor(l["credit"])
+    st = opening_status(s)
     got = {r["account_code"]: r["n"] for r in db.execute("SELECT account_code,SUM(debit-credit) n FROM journal_lines WHERE entry_id=? GROUP BY account_code", (doc["journal_entry_id"],))}
-    rows, issues = [], []
+    rows, posting_issues = [], []
     for a in sorted(set(exp) | set(got)):
         e, g = exp.get(a, 0), got.get(a, 0)
-        rows.append({"account": a, "template": ledger.fmt(e) if e >= 0 else "-" + ledger.fmt(-e), "posted": ledger.fmt(g) if g >= 0 else "-" + ledger.fmt(-g), "ok": e == g, **prov.get(a, {"provenance": "unknown"})})
+        x = st.get(a, {"provenance": "unknown", "status": "unknown_unapproved", "approved": False})
+        rows.append({**x, "account": a, "template": _sfmt(e), "posted": _sfmt(g), "posted_matches_template": e == g, "ok": e == g and x["approved"]})
         if e != g:
-            issues.append(f"الحساب {a}: القالب {e} والمرحَّل {g}")
+            posting_issues.append(f"الحساب {a}: القالب {_sfmt(e)} والمرحَّل {_sfmt(g)}")
     parties = {r["code"]: r for r in db.execute("SELECT id,code,opening FROM parties WHERE company_id=? AND opening<>'0'", (cid,))}
     for r in db.execute("SELECT party_id,SUM(debit-credit) n FROM journal_lines WHERE entry_id=? AND party_id IS NOT NULL GROUP BY party_id", (doc["journal_entry_id"],)):
         p = [x for x in parties.values() if x["id"] == r["party_id"]]
         if not p or ledger.to_minor(p[0]["opening"]) != r["n"]:
-            issues.append(f"رصيد الطرف {r['party_id']} الافتتاحي لا يطابق القالب")
+            posting_issues.append(f"رصيد الطرف {r['party_id']} الافتتاحي لا يطابق القالب")
     for p in parties.values():
         if db.execute("SELECT 1 FROM journal_lines WHERE entry_id=? AND party_id=?", (doc["journal_entry_id"], p["id"])).fetchone() is None:
-            issues.append(f"الطرف {p['code']} بلا سطر افتتاحي")
+            posting_issues.append(f"الطرف {p['code']} بلا سطر افتتاحي")
     tot = db.execute("SELECT SUM(debit),SUM(credit) FROM journal_lines WHERE entry_id=?", (doc["journal_entry_id"],)).fetchone()
     if tot[0] != tot[1]:
-        issues.append("القيد الافتتاحي غير متوازن")
+        posting_issues.append("القيد الافتتاحي غير متوازن")
+    spec_diffs = [{"account": r["account"], "posted": r["posted"], "spec_value": r["spec_value"], "diff": r["spec_diff"]} for r in rows if r.get("matches_spec") is False]
+    approval_issues = [f"الحساب {d['account']}: المرحَّل {d['posted']} والمواصفات الأصلية {d['spec_value']}، الفرق {d['diff']} غير معتمد" for d in spec_diffs]
+    approval_issues += [f"الحساب {r['account']}: رصيد {'موازن مؤقت' if r['provenance'] == 'balancing' else 'مشتق'} غير معتمد ({r['posted']})" for r in rows if not r["approved"] and r.get("matches_spec") is not False]
     groups = {k: [r["account"] for r in rows if r.get("provenance") == k] for k in ("spec", "derived", "balancing")}
-    return {"ok": not issues, "rows": rows, "issues": issues, "provenance_groups": groups,
-            "legend": {"spec": "مطابق لمواصفات الحالات الأصلية", "derived": "محسوب بالمحرك القديم (غير معتمد)", "balancing": "موازن مؤقت غير معتمد"}, "total_debit": ledger.fmt(tot[0]), "total_credit": ledger.fmt(tot[1])}
+    return {"ok": not posting_issues and not approval_issues, "posting_ok": not posting_issues, "approved": not approval_issues,
+            "rows": rows, "issues": posting_issues + approval_issues, "posting_issues": posting_issues, "approval_issues": approval_issues,
+            "spec_differences": spec_diffs, "provenance_groups": groups,
+            "legend": {"spec": "مطابق لمواصفات الحالات الأصلية", "derived": "محسوب بالمحرك القديم (غير معتمد)", "balancing": "موازن مؤقت غير معتمد"},
+            "total_debit": ledger.fmt(tot[0]), "total_credit": ledger.fmt(tot[1])}

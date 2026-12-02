@@ -82,8 +82,8 @@ def _insert_posted(s, entry_date, memo, lines, prefix, source=None, reverses=Non
     year = int(entry_date[:4])
     no = _next_no(db, cid, prefix, year)
     try:
-        eid = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date,memo,source_type,source_id,reverses_id,created_by) VALUES(?,?,?,?,?,?,?,?)",
-                         (cid, no, entry_date, memo, (source or (None, None))[0], (source or (None, None))[1], reverses, s.user["id"])).lastrowid
+        eid = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date,memo,source_type,source_id,reverses_id,created_by,case_code) VALUES(?,?,?,?,?,?,?,?,?)",
+                         (cid, no, entry_date, memo, (source or (None, None))[0], (source or (None, None))[1], reverses, s.user["id"], None if reverses else getattr(s, "case", None))).lastrowid
         for (i, code, d, c, p, b, w, m) in norm:
             db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit,credit,party_id,branch_id,warehouse_id,memo) VALUES(?,?,?,?,?,?,?,?,?,?)", (cid, eid, i, code, d, c, p, b, w, m))
         db.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (eid,))
@@ -181,7 +181,19 @@ def trial_balance(s, date_from=None, date_to=None):
             una += cl
         tot["od"] += od; tot["oc"] += oc; tot["d"] += d; tot["c"] += c
     cl_d = sum(max(int(Decimal(r["closing"]) * MINOR), 0) for r in rows); cl_c = sum(max(-int(Decimal(r["closing"]) * MINOR), 0) for r in rows)
-    return {"rows": rows, "opening_net": fmt(tot["od"] - tot["oc"]), "total_debit": fmt(tot["d"]), "total_credit": fmt(tot["c"]),
+    from .stock import opening_status
+    ost = opening_status(s)
+    flagged = []
+    for r in rows:
+        o = ost.get(r["account"])
+        if o and not o["approved"]:
+            r["opening_provenance"] = o["provenance"]; r["opening_status"] = o["status"]; r["opening_posted"] = o["posted"]
+            if "spec_value" in o:
+                r["opening_spec_value"] = o["spec_value"]; r["opening_spec_diff"] = o["spec_diff"]
+            flagged.append({k: v for k, v in o.items() if k in ("account", "provenance", "status", "posted", "spec_value", "spec_diff")})
+    rows_out = {"unapproved_opening": flagged, "opening_approved": not flagged,
+                "opening_note": "أرصدة افتتاحية مشتقة أو موازنة غير معتمدة مضمّنة في الأرصدة أعلاه؛ والفروق عن المواصفات الأصلية معروضة دون افتراض سببها" if flagged else None}
+    return {**rows_out, "rows": rows, "opening_net": fmt(tot["od"] - tot["oc"]), "total_debit": fmt(tot["d"]), "total_credit": fmt(tot["c"]),
             "closing_total_debit": fmt(cl_d), "closing_total_credit": fmt(cl_c),
             "unapproved_balance": fmt(una) if una >= 0 else "-" + fmt(-una),
             "unapproved_note": "أرصدة حسابات غير معتمدة (فروق افتتاحية موازنة) ظاهرة منفصلة ولا تُعد رصيدًا نهائيًا" if una else None, "balanced": tot["d"] == tot["c"] and cl_d == cl_c and tot["od"] == tot["oc"]}

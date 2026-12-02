@@ -82,12 +82,12 @@ class Transfers(Base):
         self.assertEqual(self.bal("w0", "i6")[0], Decimal(800)); self.assertTrue(self.rec()["ok"])
         n = self.tr([{"item": "i6", "qty": "1", "from": "w0", "to": "w1"}])[1]["doc_no"]; self.assertEqual(n, "STE-2026-00001")   # لم يُستهلك رقم
 
-    def test_warn_policy_and_exam_mode(self):
-        self.a.call("PATCH", self.u + "/settings", {"negative_stock": "warn"})
-        s, d = self.tr([{"item": "i6", "qty": "810", "from": "w0", "to": "w1"}]); self.assertEqual(s, 200, d); self.assertTrue(d["warnings"])
-        self.assertEqual(self.bal("w0", "i6")[0], Decimal(-10)); self.assertTrue(self.rec()["ok"])
-        self.a.call("PATCH", self.u + "/settings", {"exam_mode": True})
-        self.assertEqual(self.tr([{"item": "i6", "qty": "5", "from": "w0", "to": "w1"}], date="2026-01-11")[0], 422)
+    def test_negative_stock_always_blocked(self):
+        self.assertEqual(self.a.call("PATCH", self.u + "/settings", {"negative_stock": "warn"})[0], 422)
+        for exam in (False, True):
+            self.a.call("PATCH", self.u + "/settings", {"exam_mode": exam})
+            s, d = self.tr([{"item": "i6", "qty": "810", "from": "w0", "to": "w1"}]); self.assertEqual(s, 422, d); self.assertIn("لا يكفي", d["error"])
+        self.assertEqual(self.bal("w0", "i6")[0], Decimal(800)); self.assertTrue(self.rec()["ok"])
 
     def test_backdating_blocked(self):
         self.tr([{"item": "i6", "qty": "1", "from": "w0", "to": "w1"}], date="2026-02-01")
@@ -113,7 +113,9 @@ class Transfers(Base):
         d2 = self.tr([{"item": "i6", "qty": "10", "from": "w1", "to": "w2"}], date="2026-01-11")[1]
         s, r = self.a.call("POST", f"{self.u}/stock-entries/{d1['id']}", {}); self.assertEqual(s, 409); self.assertIn("لاحقة", r["error"])
         self.assertEqual(self.a.call("POST", f"{self.u}/stock-entries/{d2['id']}", {})[0], 200)
-        self.assertEqual(self.a.call("POST", f"{self.u}/stock-entries/{d1['id']}", {})[0], 200)       # بالترتيب الصحيح ينجح
+        # سياسة الإلغاء الموحدة: الحركات العكسية لـ d2 بتاريخ 01-11، فلا يُلغى d1 بتاريخ يسبقها (منع التاريخ السابق)
+        s, r = self.a.call("POST", f"{self.u}/stock-entries/{d1['id']}", {}); self.assertEqual(s, 422); self.assertIn("قبل آخر حركة", r["error"])
+        self.assertEqual(self.a.call("POST", f"{self.u}/stock-entries/{d1['id']}", {"date": "2026-01-11"})[0], 200)       # بالترتيب وبتاريخ لاحق ينجح
         d3 = self.tr([{"item": "i6", "qty": "5", "from": "w0", "to": "w1"}], date="2026-01-20")[1]
         self.a.call("POST", self.u + "/periods/2026-01", {"closed": True})
         self.assertEqual(self.a.call("POST", f"{self.u}/stock-entries/{d3['id']}", {})[0], 422)

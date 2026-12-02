@@ -1,0 +1,272 @@
+{
+ "generated": "2026-12-02 14:48",
+ "days": [
+  {
+   "day": "T01",
+   "stock_qty_diffs": [],
+   "backend_docs": [
+    [
+     "delivery",
+     "DLV-2026-00001"
+    ],
+    [
+     "sales-invoice",
+     "SINV-2026-00001"
+    ]
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "side_accounts_zero": true,
+   "reconciliations": {
+    "stock-reconciliation": true,
+    "grni-reconciliation": true,
+    "ap-reconciliation": true,
+    "cogs-reconciliation": true,
+    "ar-reconciliation": true
+   },
+   "day_check_ok": true,
+   "day_check_valuation_differences": [],
+   "independent_wac_cogs_of_day": "600.00"
+  },
+  {
+   "day": "T02",
+   "stock_qty_diffs": [],
+   "backend_docs": [
+    [
+     "payment-in",
+     "RCT-2026-00001"
+    ]
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "side_accounts_zero": true,
+   "reconciliations": {
+    "stock-reconciliation": true,
+    "grni-reconciliation": true,
+    "ap-reconciliation": true,
+    "cogs-reconciliation": true,
+    "ar-reconciliation": true
+   },
+   "day_check_ok": true,
+   "day_check_valuation_differences": [],
+   "independent_wac_cogs_of_day": "0"
+  },
+  {
+   "day": "T03",
+   "stock_qty_diffs": [],
+   "backend_docs": [
+    [
+     "receipt",
+     "GRN-2026-00001"
+    ],
+    [
+     "purchase-invoice",
+     "PINV-2026-00001"
+    ]
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "side_accounts_zero": true,
+   "reconciliations": {
+    "stock-reconciliation": true,
+    "grni-reconciliation": true,
+    "ap-reconciliation": true,
+    "cogs-reconciliation": true,
+    "ar-reconciliation": true
+   },
+   "day_check_ok": true,
+   "day_check_valuation_differences": [],
+   "independent_wac_cogs_of_day": "0"
+  },
+  {
+   "day": "T04",
+   "stock_qty_diffs": [],
+   "backend_docs": [
+    [
+     "payment-out",
+     "PAY-2026-00001"
+    ]
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "side_accounts_zero": true,
+   "reconciliations": {
+    "stock-reconciliation": true,
+    "grni-reconciliation": true,
+    "ap-reconciliation": true,
+    "cogs-reconciliation": true,
+    "ar-reconciliation": true
+   },
+   "day_check_ok": true,
+   "day_check_valuation_differences": [],
+   "independent_wac_cogs_of_day": "0"
+  },
+  {
+   "day": "T05",
+   "stock_qty_diffs": [],
+   "backend_docs": [
+    [
+     "delivery",
+     "DLV-2026-00002"
+    ],
+    [
+     "sales-invoice",
+     "SINV-2026-00002"
+    ],
+    [
+     "payment-in",
+     "RCT-2026-00002"
+    ]
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "side_accounts_zero": true,
+   "reconciliations": {
+    "stock-reconciliation": true,
+    "grni-reconciliation": true,
+    "ap-reconciliation": true,
+    "cogs-reconciliation": true,
+    "ar-reconciliation": true
+   },
+   "day_check_ok": true,
+   "day_check_valuation_differences": [],
+   "independent_wac_cogs_of_day": "600.00"
+  },
+  {
+   "day": "T06",
+   "stock_qty_diffs": [],
+   "backend_docs": [
+    [
+     "stock-transfer",
+     "STE-2026-00001"
+    ]
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "side_accounts_zero": true,
+   "reconciliations": {
+    "stock-reconciliation": true,
+    "grni-reconciliation": true,
+    "ap-reconciliation": true,
+    "cogs-reconciliation": true,
+    "ar-reconciliation": true
+   },
+   "day_check_ok": true,
+   "day_check_valuation_differences": [],
+   "independent_wac_cogs_of_day": "0"
+  },
+  {
+   "day": "T07",
+   "stock_qty_diffs": [],
+   "backend_docs": [
+    [
+     "journal-entry",
+     "JV-2026-00012"
+    ]
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "side_accounts_zero": true,
+   "reconciliations": {
+    "stock-reconciliation": true,
+    "grni-reconciliation": true,
+    "ap-reconciliation": true,
+    "cogs-reconciliation": true,
+    "ar-reconciliation": true
+   },
+   "day_check_ok": true,
+   "day_check_valuation_differences": [],
+   "independent_wac_cogs_of_day": "0"
+  }
+ ],
+ "known_mapping": {
+  "3100": "3990"
+ },
+ "valuation_divergence_probe": {
+  "static_cost_case_text": "600",
+  "backend_wac_cogs": "681.82",
+  "independent_wac_cogs": "681.82",
+  "backend_equals_independent": true,
+  "differs_from_static": true
+ },
+ "independent_wac_total_cogs": "1200.00",
+ "backend_total_cogs": "1200.00",
+ "summary": {
+  "journal_entries": {
+   "scope": "قيود ولّدتها مستندات الخلفية تلقائيًا (لا قيود يدوية) مقارنة بأثر erp.js التراكمي",
+   "unexpected_diffs": 0,
+   "tb_balanced_every_day": true
+  },
+  "operational_documents": {
+   "tested": true,
+   "doc_types_exercised": [
+    "delivery",
+    "journal-entry",
+    "payment-in",
+    "payment-out",
+    "purchase-invoice",
+    "receipt",
+    "sales-invoice",
+    "stock-transfer"
+   ],
+   "reconciliations_ok": true,
+   "side_accounts_zero": true,
+   "day_check_ok_all_days": true,
+   "note": "كل نوع مستند له أيضًا اختبارات وحدة في test_phase4a/4b/4c/4d وtest_phase4_cancel"
+  },
+  "stock_moves": {
+   "qty_diffs_local_vs_server": 0,
+   "wac_cogs_matches_independent_calc": true,
+   "divergence_probe_backend_equals_independent_wac": true
+  }
+ }
+}

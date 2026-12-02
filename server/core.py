@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """طبقة المستودع: كل وصول إلى بيانات شركة يمر عبر Scope الذي يتحقق من المالك."""
-import os, json, sqlite3, hashlib, secrets, time
+import os, re, json, sqlite3, hashlib, secrets, time
 from decimal import Decimal, InvalidOperation
 
 HERE = os.path.dirname(__file__)
@@ -134,7 +134,7 @@ def create_company(db, user, template, name=None):
     return cid
 
 
-WIPE_ORDER = ("stock_moves", "stock_bin", "documents", "journal_lines", "journal_entries", "fiscal_periods", "doc_series", "account_roles", "opening_stock", "items", "parties", "warehouses", "branches", "tax_templates", "accounts")
+WIPE_ORDER = ("opening_allocations", "payment_allocations", "doc_lines", "doc_amounts", "party_accounts", "stock_moves", "stock_bin", "documents", "journal_lines", "journal_entries", "fiscal_periods", "doc_series", "account_roles", "opening_stock", "items", "parties", "warehouses", "branches", "tax_templates", "accounts")
 
 
 def wipe(db, cid):
@@ -166,6 +166,16 @@ class Scope:
             raise Err(404, "الشركة غير موجودة")
         self.db, self.user, self.cid, self.company = db, user, company_id, dict(r)
         self.warnings = []
+        self.case = None
+
+    def set_case(self, body):
+        """وسم اختياري لمستند أو قيد بيوم/حالة تدريبية (مثل T01) لتقرير فحص اليوم."""
+        c = body.get("case") if isinstance(body, dict) else None
+        if c is None:
+            return
+        if not isinstance(c, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", c):
+            raise Err(422, "رمز الحالة غير صالح")
+        self.case = c
 
     def rows(self, table, order="rowid"):
         assert table in self.TABLES
@@ -175,7 +185,7 @@ class Scope:
         c = self.company
         return {"valuation_method": c["valuation_method"], "negative_stock": c["negative_stock"], "exam_mode": bool(c["exam_mode"]),
                 "default_tax_code": c["default_tax_code"], "fifo_available": False, "allow_manual_control": bool(c["allow_manual_control"]),
-                "effective_negative_stock": "block" if c["exam_mode"] else c["negative_stock"]}
+                "effective_negative_stock": "block"}
 
     def update_settings(self, body):
         c, upd = self.company, {}
@@ -186,8 +196,8 @@ class Scope:
                 raise Err(422, "طريقة تقييم غير معروفة")
             upd["valuation_method"] = "wac"
         if "negative_stock" in body:
-            if body["negative_stock"] not in ("block", "warn"):
-                raise Err(422, "سياسة المخزون السالب: block أو warn")
+            if body["negative_stock"] != "block":
+                raise Err(422, "المخزون السالب ممنوع في كل الشركات؛ السياسة الوحيدة المتاحة block")
             upd["negative_stock"] = body["negative_stock"]
         from .ledger import strict_bool
         if "exam_mode" in body:
