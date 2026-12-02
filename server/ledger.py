@@ -92,8 +92,13 @@ def _insert_posted(s, entry_date, memo, lines, prefix, source=None, reverses=Non
     return eid
 
 
-def post_entry(s, entry_date, memo, lines, source=None):
+def post_entry(s, entry_date, memo, lines, source=None, manual=False):
     db = s.db
+    if manual and not s.company["allow_manual_control"] and isinstance(lines, list):
+        ctl = {r[0] for r in db.execute("SELECT code FROM accounts WHERE company_id=? AND is_control=1", (s.cid,))}
+        bad = sorted({str(l.get("account")) for l in lines if isinstance(l, dict) and str(l.get("account")) in ctl})
+        if bad:
+            raise Err(422, "حسابات التحكم تُحرَّك بالمستندات فقط (العملاء والموردون والمخزون): " + "، ".join(bad))
     try:
         db.execute("BEGIN IMMEDIATE")
         eid = _insert_posted(s, entry_date, memo, lines, "JV", source)
@@ -104,23 +109,29 @@ def post_entry(s, entry_date, memo, lines, source=None):
     return get_entry(s, eid)
 
 
+def _cancel_inner(s, entry_id, entry_date=None, allow_doc=False):
+    db = s.db
+    e = db.execute("SELECT * FROM journal_entries WHERE company_id=? AND id=?", (s.cid, entry_id)).fetchone()
+    if not e:
+        raise Err(404, "القيد غير موجود")
+    if e["status"] == "reversed":
+        raise Err(409, "القيد ملغى مسبقًا")
+    if e["reverses_id"] is not None:
+        raise Err(409, "لا يُلغى قيد عكسي")
+    if e["source_type"] not in (None, "manual") and not allow_doc:
+        raise Err(409, "هذا القيد مولَّد من مستند؛ يُلغى المستند نفسه")
+    rows = db.execute("SELECT * FROM journal_lines WHERE entry_id=? ORDER BY line_no", (entry_id,)).fetchall()
+    rev = [{"account": r["account_code"], "debit": fmt(r["credit"]), "credit": fmt(r["debit"]), "party_id": r["party_id"], "branch_id": r["branch_id"], "warehouse_id": r["warehouse_id"], "memo": r["memo"]} for r in rows]
+    rid = _insert_posted(s, entry_date or e["entry_date"], f"عكس القيد {e['entry_no']}", rev, "JV", ("reversal", entry_id), reverses=entry_id)
+    db.execute("UPDATE journal_entries SET status='reversed',reversed_by_id=? WHERE id=?", (rid, entry_id))
+    return rid
+
+
 def cancel_entry(s, entry_id, entry_date=None):
     db = s.db
     try:
         db.execute("BEGIN IMMEDIATE")
-        e = db.execute("SELECT * FROM journal_entries WHERE company_id=? AND id=?", (s.cid, entry_id)).fetchone()
-        if not e:
-            raise Err(404, "القيد غير موجود")
-        if e["status"] == "reversed":
-            raise Err(409, "القيد ملغى مسبقًا")
-        if e["reverses_id"] is not None:
-            raise Err(409, "لا يُلغى قيد عكسي")
-        if e["source_type"] not in (None, "manual"):
-            raise Err(409, "هذا القيد مولَّد من مستند؛ يُلغى المستند نفسه")
-        rows = db.execute("SELECT * FROM journal_lines WHERE entry_id=? ORDER BY line_no", (entry_id,)).fetchall()
-        rev = [{"account": r["account_code"], "debit": fmt(r["credit"]), "credit": fmt(r["debit"]), "party_id": r["party_id"], "branch_id": r["branch_id"], "warehouse_id": r["warehouse_id"], "memo": r["memo"]} for r in rows]
-        rid = _insert_posted(s, entry_date or e["entry_date"], f"عكس القيد {e['entry_no']}", rev, "JV", ("reversal", entry_id), reverses=entry_id)
-        db.execute("UPDATE journal_entries SET status='reversed',reversed_by_id=? WHERE id=?", (rid, entry_id))
+        rid = _cancel_inner(s, entry_id, entry_date)
         audit(db, s.cid, s.user["id"], "journal.cancel", {"id": entry_id, "reversal": rid})
         db.commit()
     except sqlite3.DatabaseError as ex:

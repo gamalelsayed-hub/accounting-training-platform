@@ -95,8 +95,11 @@ def _dec(x, what):
 
 
 def _fill(db, cid, t):
+    ctl = set(t.get("control_accounts", []))
     for code, nm in t["accounts"].items():
-        db.execute("INSERT INTO accounts VALUES(?,?,?)", (cid, code, nm))
+        db.execute("INSERT INTO accounts(company_id,code,name,is_control) VALUES(?,?,?,?)", (cid, code, nm, 1 if code in ctl else 0))
+    for r, a in t.get("account_roles", {}).items():
+        db.execute("INSERT INTO account_roles VALUES(?,?,?)", (cid, r, a))
     for x in t["tax_templates"]:
         db.execute("INSERT INTO tax_templates VALUES(?,?,?,?,?,?,1)", (cid, x["code"], x["name"], x["rate"], x["output_account"], x["input_account"]))
     bid = {}; wmap = {}
@@ -127,7 +130,30 @@ def create_company(db, user, template, name=None):
     _fill(db, cid, t)
     audit(db, cid, user["id"], "company.create", {"template": template})
     db.commit()
+    _load_opening(db, user, cid, t)
     return cid
+
+
+WIPE_ORDER = ("stock_moves", "stock_bin", "documents", "journal_lines", "journal_entries", "fiscal_periods", "doc_series", "account_roles", "opening_stock", "items", "parties", "warehouses", "branches", "tax_templates", "accounts")
+
+
+def wipe(db, cid):
+    db.execute("INSERT OR REPLACE INTO reset_guard VALUES(?)", (cid,))
+    for tb in WIPE_ORDER:
+        db.execute(f"DELETE FROM {tb} WHERE company_id=?", (cid,))
+
+
+def _load_opening(db, user, cid, t):
+    from . import stock
+    try:
+        stock.load_opening(Scope(db, user, cid), t)
+    except Exception:
+        db.rollback()
+        wipe(db, cid)
+        db.execute("DELETE FROM companies WHERE id=?", (cid,))
+        db.execute("DELETE FROM reset_guard WHERE company_id=?", (cid,))
+        db.commit()
+        raise
 
 
 class Scope:
@@ -139,6 +165,7 @@ class Scope:
         if not r:
             raise Err(404, "الشركة غير موجودة")
         self.db, self.user, self.cid, self.company = db, user, company_id, dict(r)
+        self.warnings = []
 
     def rows(self, table, order="rowid"):
         assert table in self.TABLES
@@ -147,7 +174,7 @@ class Scope:
     def settings(self):
         c = self.company
         return {"valuation_method": c["valuation_method"], "negative_stock": c["negative_stock"], "exam_mode": bool(c["exam_mode"]),
-                "default_tax_code": c["default_tax_code"], "fifo_available": False,
+                "default_tax_code": c["default_tax_code"], "fifo_available": False, "allow_manual_control": bool(c["allow_manual_control"]),
                 "effective_negative_stock": "block" if c["exam_mode"] else c["negative_stock"]}
 
     def update_settings(self, body):
@@ -164,6 +191,8 @@ class Scope:
             upd["negative_stock"] = body["negative_stock"]
         if "exam_mode" in body:
             upd["exam_mode"] = 1 if body["exam_mode"] else 0
+        if "allow_manual_control" in body:
+            upd["allow_manual_control"] = 1 if body["allow_manual_control"] else 0
         if "default_tax_code" in body:
             if not self.db.execute("SELECT 1 FROM tax_templates WHERE company_id=? AND code=? AND active=1", (self.cid, body["default_tax_code"])).fetchone():
                 raise Err(422, "قالب ضريبة غير موجود أو غير فعال")
@@ -219,14 +248,13 @@ class Scope:
     def reset(self):
         """إعادة الشركة إلى القالب: يُحذف كل ما تحتها ثم يُنسخ القالب من جديد."""
         t = _load_template(self.company["template"])
-        self.db.execute("INSERT OR REPLACE INTO reset_guard VALUES(?)", (self.cid,))
-        for tb in ("journal_lines", "journal_entries", "fiscal_periods", "doc_series", "opening_stock", "items", "parties", "warehouses", "branches", "tax_templates", "accounts"):
-            self.db.execute(f"DELETE FROM {tb} WHERE company_id=?", (self.cid,))
+        wipe(self.db, self.cid)
         d = t["defaults"]
-        self.db.execute("UPDATE companies SET valuation_method=?,negative_stock=?,exam_mode=0,default_tax_code=? WHERE id=?", (d["valuation_method"], d["negative_stock"], d["tax_template"], self.cid))
+        self.db.execute("UPDATE companies SET allow_manual_control=0,valuation_method=?,negative_stock=?,exam_mode=0,default_tax_code=? WHERE id=?", (d["valuation_method"], d["negative_stock"], d["tax_template"], self.cid))
         _fill(self.db, self.cid, t)
         self.db.execute("DELETE FROM reset_guard WHERE company_id=?", (self.cid,))
         audit(self.db, self.cid, self.user["id"], "company.reset"); self.db.commit()
+        _load_opening(self.db, self.user, self.cid, t)
         self.company = dict(self.db.execute("SELECT * FROM companies WHERE id=?", (self.cid,)).fetchone())
 
 

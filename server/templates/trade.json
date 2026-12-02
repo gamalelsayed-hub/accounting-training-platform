@@ -303,5 +303,86 @@
   "valuation_method": "wac",
   "negative_stock": "block",
   "tax_template": "VAT-STD"
+ },
+ "fiscal_year": 2026,
+ "opening_date": "2026-01-01",
+ "opening_balances": [
+  {
+   "account": "1100",
+   "debit": "30000.0",
+   "credit": "0"
+  },
+  {
+   "account": "1110",
+   "debit": "400000.0",
+   "credit": "0"
+  },
+  {
+   "account": "1200",
+   "debit": "60000.0",
+   "credit": "0"
+  },
+  {
+   "account": "1300",
+   "debit": "432000.0",
+   "credit": "0"
+  },
+  {
+   "account": "1320",
+   "debit": "3200.0",
+   "credit": "0"
+  },
+  {
+   "account": "2900",
+   "debit": "0",
+   "credit": "1000.0"
+  },
+  {
+   "account": "2320",
+   "debit": "0",
+   "credit": "4500.0"
+  },
+  {
+   "account": "1821",
+   "debit": "0",
+   "credit": "21000.0"
+  },
+  {
+   "account": "1831",
+   "debit": "0",
+   "credit": "1500.0"
+  },
+  {
+   "account": "1830",
+   "debit": "3000.0",
+   "credit": "0"
+  },
+  {
+   "account": "1800",
+   "debit": "30000.0",
+   "credit": "0"
+  },
+  {
+   "account": "1840",
+   "debit": "5000.0",
+   "credit": "0"
+  },
+  {
+   "account": "3100",
+   "debit": "0",
+   "credit": "935200.0"
+  }
+ ],
+ "control_accounts": [
+  "1200",
+  "2100",
+  "2110",
+  "1300",
+  "1320",
+  "1321"
+ ],
+ "account_roles": {
+  "stock_gain": "4150",
+  "stock_loss": "5360"
  }
 }

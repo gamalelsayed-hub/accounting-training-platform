@@ -3,7 +3,7 @@ import os, json
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
-from . import core, ledger
+from . import core, ledger, stock
 from .core import Err, Scope
 
 DB_PATH = os.environ.get("ATP_DB", os.path.join(os.path.dirname(__file__), "atp.sqlite3"))
@@ -103,7 +103,7 @@ def make_app(db_path=None):
         s = scope(req)
         if req.method == "POST":
             b = await body(req)
-            return ledger.post_entry(s, b.get("date"), b.get("memo"), b.get("lines"), ("manual", None))
+            return ledger.post_entry(s, b.get("date"), b.get("memo"), b.get("lines"), ("manual", None), manual=True)
         return {"rows": ledger.list_entries(s)}
 
     @h
@@ -133,7 +133,40 @@ def make_app(db_path=None):
             b = await body(req); return {"rows": ledger.set_period(s, req.path_params["code"], bool(b.get("closed", True)))}
         return {"rows": ledger.periods(s)}
 
+    @h
+    async def stock_entries(req):
+        s = scope(req)
+        return stock.submit_stock_entry(s, await body(req)) if req.method == "POST" else {"rows": stock.list_docs(s)}
+
+    @h
+    async def stock_entry(req):
+        s = scope(req)
+        try:
+            did = int(req.path_params["did"])
+        except ValueError:
+            raise Err(404, "المستند غير موجود")
+        if req.method == "POST":
+            return stock.cancel_stock_entry(s, did, (await body(req)).get("date"))
+        return stock.get_doc(s, did)
+
+    @h
+    async def stock_bal(req):
+        return stock.stock_balance(scope(req), req.query_params.get("warehouse"))
+
+    @h
+    async def stock_led(req):
+        q = req.query_params; return stock.stock_ledger(scope(req), q.get("item"), q.get("warehouse"))
+
+    @h
+    async def stock_rec(req):
+        return stock.check_reconciliation(scope(req))
+
     return Starlette(routes=[
+        Route("/api/companies/{cid}/stock-entries", stock_entries, methods=["GET", "POST"]),
+        Route("/api/companies/{cid}/stock-entries/{did}", stock_entry, methods=["GET", "POST"]),
+        Route("/api/companies/{cid}/reports/stock-balance", stock_bal),
+        Route("/api/companies/{cid}/reports/stock-ledger", stock_led),
+        Route("/api/companies/{cid}/reports/stock-reconciliation", stock_rec),
         Route("/api/companies/{cid}/journal-entries", journal, methods=["GET", "POST"]),
         Route("/api/companies/{cid}/journal-entries/{eid}", journal_one, methods=["GET", "POST"]),
         Route("/api/companies/{cid}/reports/trial-balance", tb),
