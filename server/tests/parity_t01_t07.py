@@ -148,7 +148,8 @@ def main():
             t = pg.inner_text("#erpmain"); ui["tb_derived_opening_flagged"] = "مشتق يخالف المواصفات" in t and "32,000" in t; ui["tb_balanced"] = "متوازن" in t and "غير متوازن" not in t; ui["tb_unapproved_flagged"] = "3990" in t and "غير معتمد" in t; ui["tb_no_3100"] = "3100 —" not in t
             pg.goto(base + "/#/erp/journal-entry"); pg.wait_for_selector("table.tbl"); pg.click("text=JV-2026-00002"); pg.wait_for_selector("#bc")
             pg.click("#bc"); pg.click("#bc"); pg.wait_for_selector("text=أُلغي بالقيد العكسي"); ui["cancel_by_reversal_via_ui"] = True
-            pg.goto(base + "/#/erp/sales-invoice/new"); pg.wait_for_selector("#erpmain .msg"); ui["unsupported_docs_show_notice_not_fake_form"] = "لم يُنقل بعد" in pg.inner_text("#erpmain")
+            pg.goto(base + "/#/erp/sales-invoice/new"); pg.wait_for_selector("#bf-go"); ui["local_doc_route_opens_server_form"] = "الخادم" in pg.inner_text("#erpmain h2")
+            pg.goto(base + "/#/erp/fs"); pg.wait_for_selector("#erpmain .msg"); ui["fs_not_shown_from_local_engine_in_backend_mode"] = "لم تُنقل" in pg.inner_text("#erpmain")
             pg.goto(base + "/#/erp/compare"); pg.wait_for_selector("#erpmain .chip"); ui["compare_screen_works"] = True
             # إيقاف وضع الخلفية يعيد المحرك المحلي كما كان
             pg.goto(base + "/#/erp/backend"); pg.wait_for_selector("#b-on"); pg.uncheck("#b-on"); pg.goto(base + "/#/erp/tb"); pg.wait_for_selector("#erpmain table")

@@ -183,7 +183,7 @@ def get_doc(s, did):
     d = s.db.execute("SELECT * FROM documents WHERE company_id=? AND id=?", (s.cid, did)).fetchone()
     if not d:
         raise Err(404, "المستند غير موجود")
-    out = {k: d[k] for k in ("id", "doc_type", "doc_no", "doc_date", "status", "memo", "journal_entry_id")}
+    out = {k: d[k] for k in ("id", "doc_type", "doc_no", "doc_date", "status", "memo", "journal_entry_id", "cancelled_on")}
     out["data"] = json.loads(d["data"]) if d["data"] else None
     return out
 
