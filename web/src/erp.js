@@ -117,11 +117,9 @@ function checkDay(day){
 function vErp(a){
   S.co="trade";
   const m=a[0]||"home";
-  const bar='<div class="erp-top row sp"><div class="row"><span class="badge" style="width:38px;height:38px;font-size:17px">ت</span><div><b>الشركة التجارية</b><div class="small mut">نظام افتراضي بأسماء وأرقام مُختلقة</div></div></div><div class="row">'+(API.on()?'<a class="chip ok" href="#/erp/backend" title="قيود اليومية والأستاذ والميزان من الخادم">وضع الخلفية</a>':'')+'<span class="chip gold" title="تاريخ النظام">تاريخ النظام: '+dstr(sysDate())+'</span><a class="btn" href="#/erp/cases">ملفات الحالات</a></div></div>';
-  const side='<nav class="erp-side card" aria-label="وحدات النظام"><a href="#/erp/home" class="'+(m==="home"?"on":"")+'">سطح المكتب</a><a href="#/erp/cases" class="'+(m==="cases"||m==="file"?"on":"")+'">ملفات الحالات</a>'+(API.on()?BMODS:MODS).map(x=>'<div class="mod">'+x.ar+'</div>'+x.links.map(l=>'<a href="#/erp/'+l[0]+'" class="'+(a.slice(0,l[0].split("/").length).join("/")===l[0]?"on":"")+'">'+l[1]+'</a>').join("")).join("")+'</nav>';
-  $("#app").innerHTML=bar+'<div class="erp"><div>'+side+'</div><section id="erpmain"></section><aside id="casep"></aside></div>';
+  sysFrame(a);
   const on=API.on();
-  const f={home:eHome,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?()=>{$("#erpmain").innerHTML='<h2>القوائم المالية</h2><div class="msg" style="margin-top:12px">القوائم المالية لم تُنقل إلى الخادم بعد؛ في وضع الخلفية استخدم ميزان المراجعة ودفتر الأستاذ، أو أوقف الوضع لعرض قوائم المحرك المحلي.</div>'}:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:eHome}[m];
+  const f={home:sysDash,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?()=>{$("#erpmain").innerHTML='<h2>القوائم المالية</h2><div class="msg" style="margin-top:12px">القوائم المالية لم تُنقل إلى الخادم بعد؛ في وضع الخلفية استخدم ميزان المراجعة ودفتر الأستاذ، أو أوقف الوضع لعرض قوائم المحرك المحلي.</div>'}:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
   if(f)f(a);else if(DT[m]){if(on&&m==="journal-entry")bJournal(a[1]);else if(on&&BMAP[m])bDocs(["bd",BMAP[m],a[1]&&a[1]!=="new"?undefined:a[1]]);else if(on&&m==="payment-entry")$("#erpmain").innerHTML='<h2>سندات القبض والصرف</h2><div class="msg" style="margin-top:12px">في وضع الخلفية: <a href="#/erp/bd/receipt-vouchers">سندات القبض</a> · <a href="#/erp/bd/payments">سندات الصرف</a></div>';else if(on&&a[1]==="new")$("#erpmain").innerHTML='<h2>'+DT[m].ar+'</h2><div class="msg" style="margin-top:12px">في وضع الخلفية يُنقل إلى الخادم الآن: قيود اليومية ودفتر الأستاذ وميزان المراجعة فقط. هذا المستند لم يُنقل بعد؛ أوقف وضع الخلفية من «الربط بالخلفية» لاستخدامه محليًا.</div>';else eDocs(m,a[1])}else eHome();
   drawPanel();
 }
@@ -165,8 +163,12 @@ function eDocs(type,id){
   if(id==="new"){newForm(type);return}
   if(id){const d=docs().find(x=>x.name===id);if(d){viewDoc(d);return}}
   const ds=docs().filter(d=>d.type===type).slice().reverse();
-  $("#erpmain").innerHTML='<div class="row sp"><h2>'+T.ar+'</h2><a class="btn pri" href="#/erp/'+type+'/new">+ جديد</a></div><div class="card" style="margin-top:12px"><div class="tblw"><table class="tbl"><tr><th>الرقم</th><th>التاريخ</th><th>الطرف</th><th class="n">الإجمالي</th><th>الحالة</th></tr>'+
-   (ds.length?ds.map(d=>'<tr><td><a href="#/erp/'+type+'/'+d.name+'">'+d.name+'</a></td><td>'+d.date+'</td><td>'+esc(docParty(d))+'</td><td class="n">'+fmt(docTotal(d))+'</td><td><span class="chip '+(d.status==="submitted"?"ok":"bad")+'">'+(d.status==="submitted"?"معتمد":"ملغى")+'</span></td></tr>').join(""):'<tr><td colspan="5" class="mut">لا توجد مستندات بعد.</td></tr>')+'</table></div></div>';
+  const modOf={selling:"المبيعات",buying:"المشتريات",stock:"المخزون",accounts:"الحسابات"}[T.mod];
+  sysList({id:"loc:"+type,title:T.ar,mod:modOf,newHref:"#/erp/"+type+"/new",rows:ds,sort:null,
+    search:d=>d.name+" "+docParty(d),status:d=>d.status,date:d=>d.date||"",href:d=>"#/erp/"+type+"/"+d.name,
+    cols:[{h:"الرقم",f:d=>'<a href="#/erp/'+type+'/'+d.name+'">'+d.name+'</a>',s:d=>d.name},{h:"التاريخ",f:d=>d.date,s:d=>d.date},
+      {h:"الطرف",f:d=>esc(docParty(d)),s:d=>docParty(d)},{h:"الإجمالي",n:1,f:d=>fmt(docTotal(d)),s:d=>docTotal(d)},
+      {h:"الحالة",f:d=>'<span class="chip '+(d.status==="submitted"?"ok":"bad")+'">'+(d.status==="submitted"?"معتمد":"ملغى")+'</span>',s:d=>d.status}]});
 }
 const docParty=d=>d.type==="payment-entry"?eName(d.dir==="receive"?"c":"s",d.party):d.party?eName(DT[d.type].party,d.party):"";
 const docTotal=d=>d.type==="payment-entry"?d.amount:d.type==="journal-entry"?d.rows.reduce((a,r)=>a+(+r.d||0),0):d.items?totals(d).gross:0;
@@ -243,7 +245,9 @@ function submitDoc(){
 }
 function viewDoc(d){
   const T=DT[d.type],m=eM();
-  let h='<div class="row sp"><h2>'+T.ar+' '+d.name+'</h2><div class="row"><span class="chip '+(d.status==="submitted"?"ok":"bad")+'">'+(d.status==="submitted"?"معتمد":"ملغى")+'</span><a class="btn" href="#/erp/'+d.type+'">القائمة</a></div></div><div class="card" style="margin-top:12px"><div class="grid g3"><div class="kpi">التاريخ<b style="font-size:16px;white-space:nowrap">'+d.date+'</b></div>'+(d.party?'<div class="kpi">'+(d.type==="payment-entry"?(d.dir==="receive"?"العميل":"المورد"):T.party==="c"?"العميل":"المورد")+'<b style="font-size:16px;direction:rtl;text-align:start">'+esc(docParty(d))+'</b></div>':'')+'<div class="kpi">الإجمالي<b>'+fmt(docTotal(d))+'</b></div></div>';
+  const modOf={selling:"المبيعات",buying:"المشتريات",stock:"المخزون",accounts:"الحسابات"}[T.mod];
+  let h=sysDocHead({mod:modOf,kind:T.ar,no:d.name,chip:'<span class="chip big '+(d.status==="submitted"?"ok":"bad")+'">'+(d.status==="submitted"?"معتمد":"ملغى")+'</span>',listHref:"#/erp/"+d.type})+
+    '<div class="stats"><div><small>التاريخ</small><b>'+d.date+'</b></div>'+(d.party?'<div><small>'+(d.type==="payment-entry"?(d.dir==="receive"?"العميل":"المورد"):T.party==="c"?"العميل":"المورد")+'</small><b style="direction:rtl">'+esc(docParty(d))+'</b></div>':'')+'<div><small>الإجمالي</small><b>'+fmt(docTotal(d))+'</b></div></div><div class="card">';
   if(d.items)h+='<div class="tblw" style="margin-top:12px"><table class="tbl"><tr><th>الصنف</th><th class="n">الكمية</th>'+(d.type==="stock-transfer"?"":'<th class="n">السعر</th><th class="n">المبلغ</th>')+'</tr>'+d.items.map(l=>'<tr><td>'+esc(eName("i",l.item))+'</td><td class="n">'+fmt(l.qty)+'</td>'+(d.type==="stock-transfer"?"":'<td class="n">'+fmt(l.rate)+'</td><td class="n">'+fmt(l.qty*l.rate)+'</td>')+'</tr>').join("")+'</table></div>';
   if(d.ref)h+='<p class="small mut" style="margin-top:8px">مرتبط بالفاتورة '+d.ref+'</p>';
   if(d.type==="sales-order"||d.type==="purchase-order")h+='<div class="row" style="margin-top:10px"><button class="btn pri" id="mk">إنشاء '+(d.type==="sales-order"?"فاتورة مبيعات":"فاتورة مشتريات")+' منه</button></div>';

@@ -84,7 +84,7 @@ def main():
             pg.select_option("#bf-party", "c1"); lines([("i2", "99999", "1", "w0")]); pg.click("#bf-go"); pg.wait_for_selector("#bf-msg .msg.bad")
             rep["extra"]["server_rejection_shown"] = "لا يكفي" in pg.inner_text("#bf-msg")
             # إلغاء من الواجهة بتاريخ لاحق
-            go("bd/receipt-vouchers"); pg.wait_for_selector("table.tbl a"); pg.click("table.tbl a >> nth=0"); pg.wait_for_selector("#bc")
+            go("bd/receipt-vouchers"); pg.wait_for_selector("#erpmain table a"); pg.click("#erpmain table a >> nth=0"); pg.wait_for_selector("#bc")
             pg.fill("#bcd", "2026-02-01"); pg.click("#bc"); pg.click("#bc"); pg.wait_for_selector("text=ملغى بتاريخ 2026-02-01")
             rep["extra"]["cancel_with_later_date"] = True
             go("bd/stock"); pg.wait_for_selector("#erpmain table"); rep["extra"]["stock_screen"] = "متوسط التكلفة" in pg.inner_text("#erpmain")
