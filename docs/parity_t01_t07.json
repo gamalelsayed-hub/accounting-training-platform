@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-02 14:48",
+ "generated": "2026-12-02 15:18",
  "days": [
   {
    "day": "T01",
@@ -31,13 +31,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "ledger": [
     {
      "account": "1200",
@@ -105,13 +99,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "ledger": [
     {
      "account": "1110",
@@ -161,13 +149,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "ledger": [
     {
      "account": "1300",
@@ -219,13 +201,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "ledger": [
     {
      "account": "1110",
@@ -269,13 +245,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "ledger": [
     {
      "account": "1100",
@@ -343,13 +313,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "ledger": [
     {
      "account": "1320",
@@ -393,13 +357,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "ledger": [
     {
      "account": "1100",
@@ -435,12 +393,12 @@
   "control_account_rejected_by_server": true,
   "gl_opening_shown": true,
   "gl_closing": true,
-  "tb_derived_opening_flagged": true,
+  "tb_approved_opening_no_flags": true,
   "tb_balanced": true,
-  "tb_unapproved_flagged": true,
-  "tb_no_3100": true,
+  "tb_approved_capital_shown": true,
   "cancel_by_reversal_via_ui": true,
-  "unsupported_docs_show_notice_not_fake_form": true,
+  "local_doc_route_opens_server_form": true,
+  "fs_not_shown_from_local_engine_in_backend_mode": true,
   "compare_screen_works": true,
   "local_engine_still_works_when_off": true,
   "other_screens_load": true,
@@ -484,9 +442,7 @@
   },
   "qty_match": true
  },
- "known_mapping": {
-  "3100": "3990"
- },
+ "known_mapping": {},
  "summary": {
   "journal_entries": {
    "scope": "قيود ولّدها erp.js أُرسلت إلى واجهة القيود اليدوية في الخلفية؛ يثبت محرك الترحيل والأستاذ والميزان فقط، لا توليد القيود من المستندات",

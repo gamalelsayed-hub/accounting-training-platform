@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import core, ledger, stock, purchase, sales, daycheck
+from . import core, ledger, stock, purchase, sales, daycheck, reports
 from .core import Err, Scope
 
 DB_PATH = os.environ.get("ATP_DB", os.path.join(os.path.dirname(__file__), "atp.sqlite3"))
@@ -238,6 +238,18 @@ def make_app(db_path=None):
         b = await body(req); return sales.set_receivable_account(scope(req), b.get("customer"), b.get("account"))
 
     @h
+    async def party_bal(req):
+        return reports.party_balances(scope(req))
+
+    @h
+    async def stock_mv(req):
+        q = req.query_params; return reports.stock_movements(scope(req), q.get("item"), q.get("warehouse"))
+
+    @h
+    async def consist(req):
+        return reports.consistency(scope(req))
+
+    @h
     async def day_list(req):
         user(req); return {"days": daycheck.days_list()}
 
@@ -268,6 +280,9 @@ def make_app(db_path=None):
         Route("/api/companies/{cid}/reports/cogs-reconciliation", cogs_rec),
         Route("/api/companies/{cid}/reports/ar-reconciliation", ar_rec),
         Route("/api/training-days", day_list),
+        Route("/api/companies/{cid}/reports/party-balances", party_bal),
+        Route("/api/companies/{cid}/reports/stock-movements", stock_mv),
+        Route("/api/companies/{cid}/reports/consistency", consist),
         Route("/api/companies/{cid}/day-check/{day}", day_check),
         Route("/api/companies/{cid}/reports/purchase-status", purchase_status),
         Route("/api/companies/{cid}/reports/grni-reconciliation", grni_rec),

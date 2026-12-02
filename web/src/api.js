@@ -73,11 +73,11 @@ async function bJournalView(id){
   }catch(x){$("#erpmain").innerHTML='<h2>قيد يومية</h2>'+errBox(x)}
 }
 async function bSubmitJE(){
-  const f=E.f;
+  const f=E.f;if(f._busy)return;f._busy=true;                    // منع التكرار
   const lines=(f.rows||[]).filter(r=>r.a).map(r=>({account:r.a,debit:String(+r.d||0),credit:String(+r.c||0)}));
   $("#fmsg").innerHTML='<p class="mut small">جارٍ الترحيل في الخادم…</p>';
-  try{const e=await API.req("POST",API.co("/journal-entries"),{date:f.date,memo:f.memo||"قيد يومية",lines});E.f=null;location.hash="#/erp/journal-entry/"+e.id}
-  catch(e){$("#fmsg").innerHTML=errBox(e)}
+  try{const e=await API.req("POST",API.co("/journal-entries"),{date:f.date,memo:f.memo||"قيد يومية",lines,case:curDay()?curDay().id:undefined});E.f=null;location.hash="#/erp/journal-entry/"+e.id}
+  catch(e){f._busy=false;$("#fmsg").innerHTML=errBox(e)}
 }
 
 /* ---- دفتر الأستاذ وميزان المراجعة من الخادم ---- */

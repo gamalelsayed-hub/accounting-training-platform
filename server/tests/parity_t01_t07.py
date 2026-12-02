@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "docs", "parity_t01_t07.json")
-KNOWN = {"3100": "3990"}   # الفرق المعروف الوحيد: الرقم الموازن نُقل من 3100 إلى حساب الفروق غير المعتمدة
+KNOWN = {}   # الافتتاحي المعتمد (2026-12-02) واحد في المحركين؛ لا فروق معروفة   # الفرق المعروف الوحيد: الرقم الموازن نُقل من 3100 إلى حساب الفروق غير المعتمدة
 
 
 def free_port():
@@ -145,10 +145,11 @@ def main():
             pg.goto(base + "/#/erp/home"); pg.evaluate(E_GL); pg.goto(base + "/#/erp/gl"); pg.wait_for_selector("#gla")
             t = pg.inner_text("#erpmain"); ui["gl_opening_shown"] = "رصيد أول المدة" in t and "400,000" in t; ui["gl_closing"] = "399,700" in t
             pg.evaluate("()=>{B.from='';B.to='';}"); pg.goto(base + "/#/erp/tb"); pg.wait_for_selector("#tbgo")
-            t = pg.inner_text("#erpmain"); ui["tb_derived_opening_flagged"] = "مشتق يخالف المواصفات" in t and "32,000" in t; ui["tb_balanced"] = "متوازن" in t and "غير متوازن" not in t; ui["tb_unapproved_flagged"] = "3990" in t and "غير معتمد" in t; ui["tb_no_3100"] = "3100 —" not in t
+            t = pg.inner_text("#erpmain"); ui["tb_approved_opening_no_flags"] = "غير معتمد" not in t and "3990" not in t; ui["tb_balanced"] = "متوازن" in t and "غير متوازن" not in t; ui["tb_approved_capital_shown"] = "3100 —" in t and "960,000" in t
             pg.goto(base + "/#/erp/journal-entry"); pg.wait_for_selector("table.tbl"); pg.click("text=JV-2026-00002"); pg.wait_for_selector("#bc")
             pg.click("#bc"); pg.click("#bc"); pg.wait_for_selector("text=أُلغي بالقيد العكسي"); ui["cancel_by_reversal_via_ui"] = True
-            pg.goto(base + "/#/erp/sales-invoice/new"); pg.wait_for_selector("#erpmain .msg"); ui["unsupported_docs_show_notice_not_fake_form"] = "لم يُنقل بعد" in pg.inner_text("#erpmain")
+            pg.goto(base + "/#/erp/sales-invoice/new"); pg.wait_for_selector("#bf-go"); ui["local_doc_route_opens_server_form"] = "الخادم" in pg.inner_text("#erpmain h2")
+            pg.goto(base + "/#/erp/fs"); pg.wait_for_selector("#erpmain .msg"); ui["fs_not_shown_from_local_engine_in_backend_mode"] = "لم تُنقل" in pg.inner_text("#erpmain")
             pg.goto(base + "/#/erp/compare"); pg.wait_for_selector("#erpmain .chip"); ui["compare_screen_works"] = True
             # إيقاف وضع الخلفية يعيد المحرك المحلي كما كان
             pg.goto(base + "/#/erp/backend"); pg.wait_for_selector("#b-on"); pg.uncheck("#b-on"); pg.goto(base + "/#/erp/tb"); pg.wait_for_selector("#erpmain table")

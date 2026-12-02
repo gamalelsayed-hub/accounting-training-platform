@@ -32,39 +32,55 @@ class B(Base):
 
 # ---------- (1) الأرصدة الافتتاحية ----------
 class Opening(B):
+    """الأرصدة الافتتاحية اعتمدها المالك في 2026-12-02. يبقى فرق 1300 عن المواصفات ظاهرًا للمعلومة، وتبقى آلية كشف غير المعتمد مختبرة."""
     def rep(self): return self.a.call("GET", self.u + "/reports/opening-reconciliation")[1]
 
-    def test_1300_spec_difference_is_explicit_and_fails_approval(self):
+    def test_approved_opening_balances_and_is_approved(self):
         r = self.rep()
-        self.assertTrue(r["posting_ok"]); self.assertFalse(r["ok"]); self.assertFalse(r["approved"])
-        self.assertEqual(r["spec_differences"], [{"account": "1300", "posted": "432000.00", "spec_value": "400000.00", "diff": "32000.00"}])
+        self.assertTrue(r["posting_ok"]); self.assertTrue(r["ok"]); self.assertTrue(r["approved"]); self.assertEqual(r["approval_issues"], [])
+        self.assertEqual((r["total_debit"], r["total_credit"]), ("1023200.00", "1023200.00"))
+
+    def test_1300_spec_difference_still_visible_but_approved(self):
+        r = self.rep()
+        self.assertEqual(r["spec_differences"], [{"account": "1300", "posted": "432000.00", "spec_value": "400000.00", "diff": "32000.00", "approved": True}])
         row = {x["account"]: x for x in r["rows"]}["1300"]
-        self.assertEqual((row["status"], row["ok"], row["posted_matches_template"]), ("derived_spec_mismatch", False, True))
-        self.assertTrue(any("32000.00" in i and "1300" in i for i in r["approval_issues"]))
+        self.assertEqual((row["status"], row["approved_on"], row["approved_by"]), ("approved_differs_from_spec", "2026-12-02", "owner"))
 
-    def test_every_derived_or_balancing_balance_is_unapproved_none_assumed_approved(self):
-        r = self.rep(); rows = {x["account"]: x for x in r["rows"]}
-        self.assertEqual({a for a, x in rows.items() if x["approved"]}, {"1100", "1110", "1200"})
-        for a, x in rows.items():
-            if x["provenance"] != "spec":
-                self.assertFalse(x["ok"], a); self.assertTrue(any(a in i for i in r["approval_issues"]), a)
+    def test_trial_balance_has_no_unapproved_opening(self):
+        tb = self.tb("2026-01-01")
+        self.assertEqual(tb["unapproved_opening"], []); self.assertTrue(tb["opening_approved"]); self.assertIsNone(tb["opening_note"])
+        by = {x["account"]: x for x in tb["rows"]}
+        self.assertEqual((by["1300"]["closing"], tb["total_debit"]), ("432000.00", "1023200.00"))
 
-    def test_trial_balance_flags_all_derived_and_balancing_not_only_3990(self):
-        tb = self.tb("2026-01-01"); by = {x["account"]: x for x in tb["rows"]}
-        flagged = {x["account"] for x in tb["unapproved_opening"]}
-        self.assertEqual(flagged, {"1300", "1320", "1800", "1821", "1830", "1831", "1840", "2320", "2900", "3990"})
-        self.assertFalse(tb["opening_approved"]); self.assertTrue(tb["opening_note"])
-        self.assertEqual((by["1300"]["opening_status"], by["1300"]["opening_spec_value"], by["1300"]["opening_spec_diff"]), ("derived_spec_mismatch", "400000.00", "32000.00"))
-        self.assertEqual(by["3990"]["opening_status"], "balancing_unapproved")
-        for a in ("1100", "1110", "1200"):
-            self.assertNotIn("opening_status", by[a])
-        # لا رقم تغيّر: الأرصدة المرحّلة كما هي
-        self.assertEqual((by["1300"]["closing"], by["3990"]["closing"], tb["total_debit"]), ("432000.00", "-935200.00", "963200.00"))
+    def test_mechanism_still_flags_any_unapproved_line(self):
+        """آلية الكشف لم تُحذف: لو أُزيل اعتماد أي سطر من القالب يظهر غير معتمد في التقرير والميزان."""
+        import server.stock as st
+        orig = st.core_template
+        def patched(name):
+            t = orig(name)
+            for l in t["opening_balances"]:
+                if l["account"] in ("1300", "2900"):
+                    l.pop("approved", None)
+            return t
+        st.core_template = patched
+        try:
+            r = self.rep(); self.assertFalse(r["ok"])
+            st_ = {x["account"]: x["status"] for x in r["rows"]}
+            self.assertEqual((st_["1300"], st_["2900"]), ("derived_spec_mismatch", "derived_unapproved"))
+            self.assertEqual({x["account"] for x in self.tb()["unapproved_opening"]}, {"1300", "2900"})
+        finally:
+            st.core_template = orig
 
-    def test_flags_persist_after_later_activity_and_reset(self):
-        self.tx([{"item": "i6", "qty": "10", "from": "w0", "to": "w1"}])
-        self.assertEqual(len(self.tb()["unapproved_opening"]), 10)
-        self.a.call("POST", self.u + "/reset", {}); self.assertFalse(self.rep()["ok"]); self.assertEqual(self.rep()["spec_differences"][0]["diff"], "32000.00")
+    def test_suspense_account_still_guarded(self):
+        st_, r = self.a.call("POST", self.u + "/journal-entries", {"date": "2026-01-05", "lines": [{"account": "3990", "debit": "1"}, {"account": "1100", "credit": "1"}]})
+        self.assertEqual(st_, 422)
+
+    def test_local_and_backend_opening_are_one_source(self):
+        import json, os
+        here = os.path.dirname(__file__)
+        t = json.load(open(os.path.join(here, "..", "templates", "trade.json"), encoding="utf-8"))["opening_balances"]
+        loc = json.load(open(os.path.join(here, "..", "..", "web", "data.json"), encoding="utf-8"))["trade"]["opening"]
+        self.assertEqual(sorted((l["account"], Decimal(l["debit"]), Decimal(l["credit"])) for l in t), sorted((l["a"], Decimal(str(l["d"])), Decimal(str(l["c"]))) for l in loc))
 
     def test_isolated(self):
         self.assertEqual(self.b.call("GET", self.u + "/reports/opening-reconciliation")[0], 404)
