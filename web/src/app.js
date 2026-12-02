@@ -1,0 +1,443 @@
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=n=>(Math.round(n*100)/100).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:2});
+const LV={beginner:"مبتدئ",intermediate:"متوسط",advanced:"متقدم"};
+const PASS=70,NQ=10;
+const CO_ICON={trade:"ت",contracting:"م",medical:"ط",hotel:"ف",bank:"ب",education:"ع",manufacturing:"ص",period_end:"ن"};
+
+/* ===== التخزين ===== */
+const K2="atp-v2",K1="acct-train-v1";
+let P={user:null,theme:"auto",plan:"free",prog:{},lessons:{},tests:{},nfq:{},ov:{brand:"",price:{},hide:{}}};
+function loadP(){
+  try{const x=JSON.parse(localStorage.getItem(K2)||"null");if(x)Object.assign(P,x);else{const o=JSON.parse(localStorage.getItem(K1)||"null");if(o)P.prog=o}}catch(e){}
+  P.ov=Object.assign({brand:"",price:{},hide:{}},P.ov||{});
+}
+function saveP(){try{localStorage.setItem(K2,JSON.stringify(P))}catch(e){}}
+const brand=()=>P.ov.brand||CONTENT.brand;
+function applyTheme(){const r=document.documentElement;if(P.theme==="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",P.theme)}
+
+/* ===== حالة التدريب ===== */
+let S={co:"trade",mode:"learn",tab:"cases",sel:null,lvl:"all",rows:[{},{}],res:null,view:"doc",dform:{},fsrc:"mine",test:null,nfco:"trade",nq:null};
+const C=()=>DATA[S.co];
+const accName=a=>C().chart[a]||a;
+function st(co){co=co||S.co;return P.prog[co]=P.prog[co]||{done:{},fail:{},posted:[]}}
+const uniqCodes=()=>{const s=new Set();Object.values(DATA).forEach(v=>v.cases.forEach(c=>s.add(c.code)));return s.size};
+const totalCases=()=>Object.values(DATA).reduce((a,v)=>a+v.cases.length,0);
+
+/* ===== محرك المقارنة (نسخة من engine.py) ===== */
+const EPS=0.005;
+function net(lines){const m={};for(const l of lines){m[l.a]=(m[l.a]||0)+(l.d||0)-(l.c||0)}for(const k in m){if(Math.abs(m[k])<EPS)delete m[k]}return m}
+const flat=es=>es.flat();
+function same(a,b){const ks=new Set([...Object.keys(a),...Object.keys(b)]);for(const k of ks){if(Math.abs((a[k]||0)-(b[k]||0))>EPS)return false}return true}
+function check(cs,lines){
+  lines=lines.filter(l=>l.a&&((l.d||0)||(l.c||0)));
+  if(cs.no_entry){return lines.length?{s:"wrong",hints:["هذه الحالة لا تستوجب قيدًا محاسبيًا."]}:{s:"correct",hints:[]}}
+  if(!lines.length)return{s:"empty",hints:["أدخل سطور القيد أولًا."]};
+  const td=lines.reduce((a,l)=>a+(l.d||0),0),tc=lines.reduce((a,l)=>a+(l.c||0),0);
+  if(Math.abs(td-tc)>EPS)return{s:"unbalanced",hints:["القيد غير متوازن: المدين "+fmt(td)+" والدائن "+fmt(tc)+"."]};
+  const sub=net(lines),main=net(flat(cs.entries));
+  if(same(sub,main))return{s:"correct",hints:[]};
+  for(const v of cs.variants||[]){if(same(sub,net(flat(v))))return{s:"variant",hints:["قيد بديل مقبول محاسبيًا."]}}
+  const hints=[];
+  for(const k of new Set([...Object.keys(main),...Object.keys(sub)])){
+    const e=main[k]||0,g=sub[k]||0;
+    if(Math.abs(e-g)<=EPS)continue;
+    if(!e)hints.push("حساب غير لازم في هذا القيد: "+k+" "+accName(k));
+    else if(!g)hints.push("ينقص حساب: "+k+" "+accName(k));
+    else if(e*g<0)hints.push("الحساب "+k+" "+accName(k)+" في الجانب المعاكس.");
+    else hints.push("مبلغ الحساب "+k+" "+accName(k)+" غير صحيح.");
+  }
+  return{s:"wrong",hints};
+}
+function solText(cs){
+  if(cs.no_entry)return"لا يوجد قيد محاسبي لهذه الحالة.";
+  return cs.entries.map((e,i)=>(cs.entries.length>1?"قيد "+(i+1)+": ":"")+e.map(l=>(l.d?"مدين ":"دائن ")+accName(l.a)+" "+fmt(l.d||l.c)).join("، ")).join("\n");
+}
+const okRes=r=>r&&(r.s==="correct"||r.s==="variant");
+
+/* ===== شاشات المستندات ===== */
+const CASHACC=["1100","1110","1111"];
+function screenKind(cs){
+  if(cs.no_entry||cs.entries.length!==1)return null;
+  const L=cs.entries[0],dr=L.filter(l=>l.d>0),cr=L.filter(l=>l.c>0);
+  if(cr.some(l=>l.a==="2200")&&cr.some(l=>l.a[0]==="4")&&cr.length===2&&dr.length===1&&/^1[12]/.test(dr[0].a))return"sales";
+  if(dr.some(l=>l.a==="1400")&&dr.length===2&&cr.length===1)return"purchase";
+  if(L.length===2&&dr.length===1&&cr.length===1){if(CASHACC.includes(dr[0].a))return"receipt";if(CASHACC.includes(cr[0].a))return"payment"}
+  return null;
+}
+const SCREEN_NAME={sales:"فاتورة مبيعات",purchase:"فاتورة مشتريات",receipt:"سند قبض",payment:"سند صرف"};
+const r2=n=>Math.round(n*100)/100;
+function genLines(kind,f){
+  const n=+f.n||0,rate=+f.rate||0,tax=r2(n*rate/100),gross=r2(n+tax);
+  if(kind==="sales")return[{a:f.p,d:gross,c:0},{a:f.r,d:0,c:n},{a:f.t,d:0,c:tax}];
+  if(kind==="purchase")return[{a:f.p,d:n,c:0},{a:f.t,d:tax,c:0},{a:f.r,d:0,c:gross}];
+  return[{a:f.p,d:n,c:0},{a:f.r,d:0,c:n}];
+}
+function accOpts(sel){return'<option value="">— اختر الحساب —</option>'+Object.entries(C().chart).sort().map(([k,v])=>'<option value="'+k+'"'+(k===sel?" selected":"")+'>'+k+" — "+esc(v)+'</option>').join("")}
+function lineRows(ls){return ls.length?ls.map(l=>'<tr><td>'+l.a+" — "+esc(accName(l.a))+'</td><td class="n">'+(l.d?fmt(l.d):"")+'</td><td class="n">'+(l.c?fmt(l.c):"")+'</td></tr>').join(""):'<tr><td colspan="3" class="mut">اختر الحسابات وأدخل المبلغ.</td></tr>'}
+function docForm(kind){
+  const f=S.dform,lab={sales:["حساب العميل أو النقدية","حساب الإيراد","حساب ضريبة القيمة المضافة"],purchase:["حساب المشتريات أو المخزون","حساب ضريبة المدخلات","حساب المورد أو النقدية"],receipt:["حساب الصندوق أو البنك","الحساب المقابل (دائن)",null],payment:["حساب الجهة (مدين)","حساب الصندوق أو البنك",null]}[kind];
+  const key=kind==="purchase"?["p","t","r"]:["p","r","t"];
+  let h='<h3>'+SCREEN_NAME[kind]+'</h3>';
+  [0,1,2].forEach(i=>{if(lab[i])h+='<div class="fld"><label for="df-'+key[i]+'">'+lab[i]+'</label><select id="df-'+key[i]+'" data-df="'+key[i]+'">'+accOpts(f[key[i]])+'</select></div>'});
+  const two=kind==="sales"||kind==="purchase";
+  h+='<div class="fld"><label for="df-n">'+(two?"المبلغ قبل الضريبة":"المبلغ")+'</label><input type="text" class="amt" id="df-n" inputmode="decimal" data-df="n" value="'+esc(f.n||"")+'"></div>';
+  if(two)h+='<div class="fld"><label for="df-rate">نسبة الضريبة %</label><input type="text" class="amt" id="df-rate" inputmode="decimal" data-df="rate" value="'+(f.rate!==undefined?esc(f.rate):15)+'"></div>';
+  h+='<h3 style="margin-top:14px">القيد الذي سيولّده النظام</h3><div class="tblw"><table class="tbl" id="prev"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+lineRows(genLines(kind,Object.assign({rate:15},f)).filter(l=>l.a))+'</table></div>';
+  h+='<div class="row" style="margin-top:12px"><button class="btn pri" id="postdoc">ترحيل المستند</button>'+(S.mode==="learn"?'<button class="btn" id="sol">أظهر الحل</button>':"")+'</div><div id="out"></div>';
+  return h;
+}
+
+/* ===== شاشة التدريب ===== */
+function vPractice(args){
+  if(args[0]&&DATA[args[0]]){if(S.co!==args[0]){S.co=args[0];S.sel=null}}
+  if(args[1]){S.sel=args[1];S.rows=[{},{}];S.dform={};S.res=null;S.tab="cases"}
+  $("#app").innerHTML='<div class="row sp" style="margin-bottom:12px"><h1 style="font-size:28px">التدريب على النظام</h1><span class="chip" id="prog"></span></div>'+
+   '<div class="card"><div class="row sp"><div class="row"><label for="co" class="mut">الشركة</label><select id="co">'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(k===S.co?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select></div>'+
+   '<span class="seg" id="mode"><button data-m="learn">وضع التعلم</button><button data-m="test">وضع الاختبار</button></span></div>'+
+   '<div class="tabs" style="margin-top:14px" id="tabs"><button data-t="cases">الحالات</button><button data-t="journal">دفتر اليومية</button><button data-t="tb">ميزان المراجعة</button><button data-t="fs">القوائم المالية</button></div><div id="view"></div></div>';
+  $("#co").onchange=e=>{S.co=e.target.value;S.sel=null;S.rows=[{},{}];S.res=null;location.hash="#/practice/"+S.co};
+  document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;pRender()});
+  document.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;S.res=null;pRender()});
+  pRender();
+}
+function pRender(){
+  $("#prog").textContent="أُنجز "+Object.keys(st().done).length+" من "+C().cases.length+" حالة";
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===S.tab));
+  document.querySelectorAll("#mode button").forEach(b=>b.classList.toggle("on",b.dataset.m===S.mode));
+  ({cases:vCases,journal:vJournal,tb:vTb,fs:vFs})[S.tab]();
+}
+function vCases(){
+  const cs=C().cases.filter(c=>S.lvl==="all"||c.level===S.lvl),s=st();
+  $("#view").innerHTML='<div class="prac"><div><div class="row" style="margin-bottom:8px"><select id="lvl" aria-label="المستوى"><option value="all">كل المستويات</option>'+Object.entries(LV).map(([k,v])=>'<option value="'+k+'"'+(S.lvl===k?" selected":"")+'>'+v+'</option>').join("")+'</select></div><div class="list">'+
+   cs.map(c=>'<button class="item'+(S.sel===c.code?" on":"")+'" data-c="'+c.code+'"><span><b>'+c.code+'</b><span class="dot '+(s.done[c.code]?"ok":s.fail[c.code]?"bad":"")+'"></span><small>'+esc(c.situation)+'</small></span><span class="chip">'+LV[c.level]+'</span></button>').join("")+
+   '</div></div><div id="case"></div></div>';
+  $("#lvl").onchange=e=>{S.lvl=e.target.value;pRender()};
+  document.querySelectorAll(".item").forEach(e=>e.onclick=()=>{S.sel=e.dataset.c;S.rows=[{},{}];S.dform={};S.res=null;pRender()});
+  drawCase();
+}
+function drawCase(){
+  const el=$("#case"),cs=C().cases.find(c=>c.code===S.sel);
+  if(!cs){el.innerHTML='<div class="sit mut">اختر حالة من القائمة لتبدأ.</div>';return}
+  const kind=screenKind(cs),useDoc=kind&&S.view!=="journal";
+  let h='<h2>'+cs.code+' <span class="chip">'+LV[cs.level]+'</span></h2><div class="sit">'+esc(cs.situation)+'</div><div class="mut small">الشاشة: '+esc(cs.screen)+'</div>';
+  if(kind)h+='<div class="row" style="margin:10px 0"><span class="seg" id="vw"><button data-v="doc" class="'+(useDoc?"on":"")+'">شاشة المستند</button><button data-v="journal" class="'+(useDoc?"":"on")+'">قيد يومية</button></span></div>';
+  if(useDoc){
+    el.innerHTML=h+docForm(kind);
+    el.querySelectorAll("[data-df]").forEach(x=>x.oninput=x.onchange=()=>{S.dform[x.dataset.df]=x.value;const t=$("#prev");if(t)t.innerHTML='<tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+lineRows(genLines(kind,Object.assign({rate:15},S.dform)).filter(l=>l.a))});
+    $("#postdoc").onclick=()=>run(cs,genLines(kind,Object.assign({rate:15},S.dform)).filter(l=>l.a));
+  }else{
+    el.innerHTML=h+journalForm(cs,true);
+    bindJournal(cs,drawCase);
+    $("#chk").onclick=()=>run(cs,S.rows);
+    if($("#noe"))$("#noe").onclick=()=>run(cs,[]);
+  }
+  document.querySelectorAll("#vw button").forEach(b=>b.onclick=()=>{S.view=b.dataset.v;S.res=null;drawCase()});
+  if($("#sol"))$("#sol").onclick=()=>{$("#out").innerHTML='<div class="msg warn"><b>الحل:</b><br>'+esc(solText(cs)).replace(/\n/g,"<br>")+'<br><br>'+esc(cs.explanation)+'</div>'};
+  if(S.res)showRes(cs);
+}
+function journalForm(cs,withButtons){
+  let h='<h3 style="margin-top:12px">قيد اليومية</h3><div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>';
+  S.rows.forEach((r,i)=>{h+='<tr><td><select aria-label="الحساب" data-i="'+i+'" data-f="a">'+accOpts(r.a||"")+'</select></td><td class="n"><input type="text" aria-label="مدين" class="amt" inputmode="decimal" data-i="'+i+'" data-f="d" value="'+(r.d||"")+'"></td><td class="n"><input type="text" aria-label="دائن" class="amt" inputmode="decimal" data-i="'+i+'" data-f="c" value="'+(r.c||"")+'"></td><td><button class="btn" aria-label="حذف السطر" data-del="'+i+'">×</button></td></tr>'});
+  const td=S.rows.reduce((a,r)=>a+(+r.d||0),0),tc=S.rows.reduce((a,r)=>a+(+r.c||0),0);
+  h+='<tr class="tot"><td>الإجمالي</td><td class="n">'+fmt(td)+'</td><td class="n">'+fmt(tc)+'</td><td></td></tr></table></div>';
+  if(withButtons)h+='<div class="row" style="margin-top:12px"><button class="btn" id="add">+ سطر</button><button class="btn pri" id="chk">تحقق</button>'+(cs.no_entry?'<button class="btn" id="noe">لا يوجد قيد</button>':"")+(S.mode==="learn"?'<button class="btn" id="sol">أظهر الحل</button>':"")+'</div><div id="out"></div>';
+  else h+='<div class="row" style="margin-top:12px"><button class="btn" id="add">+ سطر</button>'+(cs.no_entry?'<span class="mut small">قد لا تتطلب الحالة قيدًا: اترك الجدول فارغًا.</span>':"")+'</div>';
+  return h;
+}
+function bindJournal(cs,redraw){
+  const root=$("#case")||$("#app");
+  root.querySelectorAll("[data-f]").forEach(x=>x.oninput=x.onchange=()=>{const r=S.rows[+x.dataset.i],f=x.dataset.f;r[f]=f==="a"?x.value:(+String(x.value).replace(/,/g,"")||0);if(f!=="a"){const td=S.rows.reduce((a,r)=>a+(+r.d||0),0),tc=S.rows.reduce((a,r)=>a+(+r.c||0),0),t=root.querySelector(".tot");if(t){t.children[1].textContent=fmt(td);t.children[2].textContent=fmt(tc)}}});
+  root.querySelectorAll("[data-del]").forEach(x=>x.onclick=()=>{S.rows.splice(+x.dataset.del,1);if(!S.rows.length)S.rows=[{}];redraw()});
+  $("#add").onclick=()=>{S.rows.push({});redraw()};
+}
+function run(cs,rows){
+  const lines=rows.filter(r=>r.a).map(r=>({a:r.a,d:+r.d||0,c:+r.c||0}));
+  S.res=check(cs,lines);S.res.lines=lines;
+  const s=st();
+  if(okRes(S.res)){s.done[cs.code]=1;delete s.fail[cs.code];if(!cs.no_entry&&!s.posted.some(p=>p.code===cs.code))s.posted.push({code:cs.code,lines:lines})}
+  else if(S.res.s!=="empty"){if(!s.done[cs.code])s.fail[cs.code]=1}
+  saveP();showRes(cs);$("#prog").textContent="أُنجز "+Object.keys(s.done).length+" من "+C().cases.length+" حالة";
+  const d=document.querySelector('.item[data-c="'+cs.code+'"] .dot');if(d)d.className="dot "+(s.done[cs.code]?"ok":s.fail[cs.code]?"bad":"");
+}
+function showRes(cs){
+  const r=S.res,o=$("#out");if(!o)return;let h="";
+  if(okRes(r))h='<div class="msg ok"><b>'+(r.s==="variant"?"صحيح (قيد بديل مقبول)":"صحيح")+'</b>'+(cs.explanation?'<br>'+esc(cs.explanation):"")+'<br><span class="small">رُحِّل القيد إلى دفتر اليومية.</span></div>';
+  else{const hints=S.mode==="test"?["إجابة غير صحيحة. راجع القيد وحاول مرة أخرى."]:r.hints;h='<div class="msg bad"><b>'+(r.s==="unbalanced"?"القيد غير متوازن":r.s==="empty"?"لا توجد سطور":"القيد غير صحيح")+'</b><ul>'+hints.map(x=>"<li>"+esc(x)+"</li>").join("")+'</ul></div>'}
+  o.innerHTML=h;
+}
+function trainee(){const lines=[...C().opening];for(const p of st().posted)for(const l of p.lines)lines.push(l);return net(lines)}
+const src=()=>S.fsrc==="full"?C().tb:trainee();
+function vJournal(){
+  const p=st().posted;
+  let h='<h3>الأرصدة الافتتاحية</h3><div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+lineRows(C().opening)+'</table></div><h3 style="margin-top:16px">قيود المتدرب</h3>';
+  if(!p.length)h+='<div class="sit mut">لم تُرحَّل قيود بعد. أنجز حالات صحيحة وستظهر هنا.</div>';
+  p.forEach(e=>{const cs=C().cases.find(c=>c.code===e.code);h+='<div class="sit"><b>'+e.code+'</b> — '+esc(cs?cs.situation:"")+'<div class="tblw"><table class="tbl">'+lineRows(e.lines)+'</table></div></div>'});
+  h+='<div class="row" style="margin-top:12px"><button class="btn" id="reset">تصفير قيود هذه الشركة</button></div>';
+  $("#view").innerHTML=h;
+  $("#reset").onclick=()=>{P.prog[S.co]={done:{},fail:{},posted:[]};saveP();pRender()};
+}
+function srcSwitch(){return'<div class="row" style="margin-bottom:12px"><span class="seg" id="ss"><button data-s="mine" class="'+(S.fsrc!=="full"?"on":"")+'">قيود المتدرب</button><button data-s="full" class="'+(S.fsrc==="full"?"on":"")+'">سيناريو ربع السنة الكامل</button></span></div>'}
+function bindSrc(){document.querySelectorAll("#ss button").forEach(b=>b.onclick=()=>{S.fsrc=b.dataset.s;pRender()})}
+function vTb(){
+  const tb=src(),ks=Object.keys(tb).sort();let td=0,tc=0;
+  const rows=ks.map(k=>{const v=tb[k],d=v>0?v:0,c=v<0?-v:0;td+=d;tc+=c;return'<tr><td>'+k+" — "+esc(accName(k))+'</td><td class="n">'+(d?fmt(d):"")+'</td><td class="n">'+(c?fmt(c):"")+'</td></tr>'}).join("");
+  const ok=Math.abs(td-tc)<EPS;
+  $("#view").innerHTML=srcSwitch()+'<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+rows+'<tr class="tot"><td>الإجمالي</td><td class="n">'+fmt(td)+'</td><td class="n">'+fmt(tc)+'</td></tr></table></div><div class="msg '+(ok?"ok":"bad")+'">'+(ok?"الميزان متوازن":"الميزان غير متوازن، الفرق "+fmt(td-tc))+'</div>';
+  bindSrc();
+}
+function fsGroups(tb){
+  const ks=Object.keys(tb).sort();
+  const grp=(p,sign)=>ks.filter(k=>p.includes(k[0])&&Math.abs(tb[k])>=EPS).map(k=>({k,v:tb[k]*sign}));
+  const A=grp("1",1),L=grp("2",-1),Eq=grp("3",-1),R=grp("4",-1),X=grp("5",1),sum=a=>a.reduce((s,x)=>s+x.v,0);
+  return{A,L,Eq,R,X,ta:sum(A),tl:sum(L),te:sum(Eq),tr:sum(R),tx:sum(X),ni:sum(R)-sum(X)};
+}
+function vFs(){
+  const g=fsGroups(src()),t=a=>a.map(x=>'<tr><td>'+x.k+" — "+esc(accName(x.k))+'</td><td class="n">'+fmt(x.v)+'</td></tr>').join("");
+  const ok=Math.abs(g.ta-(g.tl+g.te+g.ni))<EPS;
+  $("#view").innerHTML=srcSwitch()+'<div class="grid g3" style="margin-bottom:14px"><div class="kpi">إجمالي الأصول<b>'+fmt(g.ta)+'</b></div><div class="kpi">الإيرادات<b>'+fmt(g.tr)+'</b></div><div class="kpi">صافي الدخل<b>'+fmt(g.ni)+'</b></div></div>'+
+   '<div class="grid g2"><div class="tblw"><h3>قائمة الدخل</h3><table class="tbl">'+t(g.R)+'<tr class="tot"><td>إجمالي الإيرادات</td><td class="n">'+fmt(g.tr)+'</td></tr>'+t(g.X)+'<tr class="tot"><td>إجمالي المصروفات</td><td class="n">'+fmt(g.tx)+'</td></tr><tr class="tot"><td>صافي الدخل</td><td class="n">'+fmt(g.ni)+'</td></tr></table></div>'+
+   '<div class="tblw"><h3>قائمة المركز المالي</h3><table class="tbl"><tr><th colspan="2">الأصول</th></tr>'+t(g.A)+'<tr class="tot"><td>إجمالي الأصول</td><td class="n">'+fmt(g.ta)+'</td></tr><tr><th colspan="2">الخصوم</th></tr>'+t(g.L)+'<tr class="tot"><td>إجمالي الخصوم</td><td class="n">'+fmt(g.tl)+'</td></tr><tr><th colspan="2">حقوق الملكية</th></tr>'+t(g.Eq)+'<tr><td>صافي دخل الفترة</td><td class="n">'+fmt(g.ni)+'</td></tr><tr class="tot"><td>الخصوم وحقوق الملكية</td><td class="n">'+fmt(g.tl+g.te+g.ni)+'</td></tr></table></div></div>'+
+   '<div class="msg '+(ok?"ok":"bad")+'">'+(ok?"الميزانية متوازنة: الأصول = الخصوم + حقوق الملكية":"الميزانية غير متوازنة، الفرق "+fmt(g.ta-(g.tl+g.te+g.ni)))+'</div>';
+  bindSrc();
+}
+
+/* ===== الصفحة الرئيسية ===== */
+function vHome(){
+  const c0=DATA.trade.cases[0],pc=Object.keys(DATA).length;
+  S.co="trade";
+  const ent=c0.entries[0].map(l=>({a:l.a,d:l.d,c:l.c}));
+  const secs=Object.entries(DATA).map(([k,v])=>'<a class="card" style="text-decoration:none;color:inherit" href="#/practice/'+k+'"><div class="row sp"><span class="num">'+CO_ICON[k]+'</span><span class="chip">'+v.cases.length+' حالة</span></div><h3 style="margin-top:6px">'+esc(v.name)+'</h3><p class="mut small">شركة افتراضية بدليل حسابات ورصيد افتتاحي وسيناريو ربع سنة.</p></a>').join("");
+  $("#app").innerHTML=
+  '<section class="hero"><div><span class="chip gold">'+totalCases()+' حالة تدريبية في '+pc+' أنشطة</span><h1 style="margin-top:12px">'+esc(CONTENT.tagline)+'</h1><p class="lead">أنشئ القيود على شاشات تشبه شاشات النظام المحاسبي، وقارنها بالقيد الصحيح، ثم شاهد الميزان والقوائم تتكوّن من عملك.</p>'+
+   '<div class="row"><a class="btn pri big" href="#/practice/trade/C-S-01">جرّب أول حالة الآن</a><a class="btn big" href="#/courses">استعرض الدورات</a></div></div>'+
+   '<div class="ledger" aria-label="مثال قيد"><div class="mut small" style="padding-top:12px">مثال: '+esc(c0.situation)+'</div><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+ent.map(l=>'<tr><td>'+l.a+" — "+esc(DATA.trade.chart[l.a]||l.a)+'</td><td class="n">'+(l.d?fmt(l.d):"")+'</td><td class="n">'+(l.c?fmt(l.c):"")+'</td></tr>').join("")+'<tr class="tot"><td>الإجمالي</td><td class="n">1,150</td><td class="n">1,150</td></tr></table></div></section>'+
+  '<section style="margin-top:36px"><h2>ثلاث طرق للتعلم على نفس الأرقام</h2><div class="grid g3" style="margin-top:14px">'+
+   '<div class="card pill3"><span class="num">١</span><h3>تدرّب على نظام حقيقي</h3><p class="mut">شركة لكل نشاط بدليل حسابات وشاشات مستندات. يولّد النظام القيد من المستند ويقارنه بالصحيح ويشرح الفرق.</p></div>'+
+   '<div class="card pill3"><span class="num">٢</span><h3>دورات يشرحها محاسب</h3><p class="mut">كل درس مرتبط بحالات عملية تنفذها فور مشاهدته. اشترك في المنصة أو اشترِ الدورة التي تحتاجها.</p></div>'+
+   '<div class="card pill3"><span class="num">٣</span><h3>المالية لغير الماليين</h3><p class="mut">لمن يقرأ التقارير ولا يكتب القيود: قائمة الدخل والمركز المالي والنسب، على أرقام الشركة نفسها.</p></div></div></section>'+
+  '<section style="margin-top:36px"><div class="row sp"><h2>اختر نشاطك</h2><a href="#/practice">كل الأنشطة</a></div><div class="grid g4" style="margin-top:14px">'+secs+'</div></section>'+
+  '<section style="margin-top:36px"><h2>كيف تعمل الحالة الواحدة</h2><div class="grid g4" style="margin-top:14px">'+[["اقرأ الموقف","موقف عملي بمبالغ واضحة، مثل بيع آجل مع ضريبة."],["افتح الشاشة","فاتورة أو سند أو قيد يومية حسب الحالة."],["رحّل","النظام يقارن قيدك بالصحيح، ولو أخطأت يقول أين."],["شاهد الأثر","القيد يدخل الميزان والقوائم مباشرة."]].map((x,i)=>'<div class="card"><span class="num">'+(i+1)+'</span><h3>'+x[0]+'</h3><p class="mut small">'+x[1]+'</p></div>').join("")+'</div></section>'+
+  '<section class="card" style="margin-top:36px"><div class="row sp"><div><h2>ابدأ مجانًا</h2><p class="mut">دورة الأساسيات وحالات الشركة التجارية للمبتدئين مفتوحة. الاشتراك يفتح بقية الأنشطة والاختبارات والشهادات.</p></div><div class="row"><a class="btn pri big" href="#/login">إنشاء حساب تجريبي</a><a class="btn big" href="#/plans">الأسعار</a></div></div></section>';
+}
+
+/* ===== الدخول ===== */
+function vLogin(){
+  if(P.user){location.hash="#/dash";return}
+  $("#app").innerHTML='<div class="card" style="max-width:460px;margin:20px auto"><h1 style="font-size:28px">دخول تجريبي</h1><p class="mut" style="margin:8px 0 14px">هذه نسخة للمراجعة. الحساب يُحفظ في متصفحك فقط، ولا توجد كلمة مرور. ربط الحسابات الحقيقية يأتي مع الخادم.</p>'+
+  '<div class="fld"><label for="un">الاسم</label><input type="text" id="un" autocomplete="name"></div><div class="fld"><label for="ue">البريد</label><input type="email" id="ue" autocomplete="email"></div>'+
+  '<div class="row" style="margin-top:14px"><button class="btn pri big" id="go">دخول</button><button class="btn big" id="guest">متابعة كزائر</button></div><div class="msg warn small">الحساب التجريبي يفتح كل الدروس لتراجعها. يمكنك تبديل الباقة من الإعدادات لترى الدروس المقفلة.</div></div>';
+  const done=(n,e)=>{P.user={name:n||"متدرب",email:e||"",since:new Date().toISOString().slice(0,10)};P.plan="pro";saveP();renderNav();location.hash="#/dash"};
+  $("#go").onclick=()=>done($("#un").value.trim(),$("#ue").value.trim());
+  $("#guest").onclick=()=>done("زائر","");
+}
+
+/* ===== لوحتي ===== */
+function lessonsAll(){const a=[];CONTENT.courses.forEach(c=>c.lessons.forEach(l=>a.push({c,l})));return a}
+function courseProg(c){const n=c.lessons.length,d=c.lessons.filter(l=>P.lessons[l.id]).length;return{n,d,p:n?Math.round(d*100/n):0}}
+function passedTests(){return Object.entries(P.tests).filter(([k,t])=>t.best>=PASS)}
+function vDash(){
+  const done=Object.values(P.prog).reduce((a,x)=>a+Object.keys(x.done||{}).length,0);
+  const la=lessonsAll(),ld=la.filter(x=>P.lessons[x.l.id]).length;
+  const next=la.find(x=>!P.lessons[x.l.id]&&!locked(x.c,x.l));
+  let nextCase=null;for(const [k,v] of Object.entries(DATA)){const s=st(k);const c=v.cases.find(c=>!s.done[c.code]);if(c&&(Object.keys(s.done).length>0||!nextCase)){nextCase={co:k,c};if(Object.keys(s.done).length>0)break}}
+  $("#app").innerHTML='<h1 style="font-size:30px">أهلًا '+esc(P.user?P.user.name:"بك")+'</h1><p class="mut" style="margin:4px 0 18px">تابع من حيث توقفت.</p>'+
+  '<div class="grid g4"><div class="kpi">حالات منجزة<b>'+done+'</b><span class="mut small">من '+totalCases()+'</span></div><div class="kpi">دروس مكتملة<b>'+ld+'</b><span class="mut small">من '+la.length+'</span></div><div class="kpi">اختبارات ناجحة<b>'+passedTests().length+'</b><span class="mut small">من '+Object.keys(DATA).length+'</span></div><div class="kpi">الباقة<b style="font-size:20px;direction:rtl;text-align:start">'+(P.plan==="pro"?"اشتراك (تجريبي)":"مجانية")+'</b></div></div>'+
+  '<div class="grid g2" style="margin-top:16px"><div class="card"><h3>الخطوة التالية</h3>'+
+   (next?'<p style="margin:8px 0">الدرس: <b>'+esc(next.l.title)+'</b><br><span class="mut small">'+esc(next.c.title)+'</span></p><a class="btn pri" href="#/lesson/'+next.c.id+'/'+next.l.id+'">افتح الدرس</a> ':'<p class="mut">أنهيت كل الدروس المتاحة لك.</p>')+
+   (nextCase?'<a class="btn" href="#/practice/'+nextCase.co+'/'+nextCase.c.code+'">حالة: '+nextCase.c.code+'</a>':"")+'</div>'+
+  '<div class="card"><h3>تقدمك في الأنشطة</h3><div style="display:grid;gap:10px;margin-top:10px">'+Object.entries(DATA).map(([k,v])=>{const d=Object.keys(st(k).done).length,p=Math.round(d*100/v.cases.length);return'<a href="#/practice/'+k+'" style="text-decoration:none;color:inherit"><div class="row sp small"><span>'+esc(v.name)+'</span><span class="mut">'+d+' / '+v.cases.length+'</span></div><div class="bar"><i style="width:'+p+'%"></i></div></a>'}).join("")+'</div></div></div>'+
+  '<div class="card" style="margin-top:16px"><div class="row sp"><h3>الاختبارات والشهادات</h3><a href="#/tests">كل الاختبارات</a></div>'+(Object.keys(P.tests).length?'<div class="tblw"><table class="tbl"><tr><th>النشاط</th><th>أفضل نتيجة</th><th>المحاولات</th><th></th></tr>'+Object.entries(P.tests).map(([k,t])=>'<tr><td>'+esc(DATA[k].name)+'</td><td>'+t.best+'%</td><td>'+t.att.length+'</td><td>'+(t.best>=PASS?'<a href="#/cert/'+k+'">الشهادة</a>':'<span class="chip bad">لم ينجح بعد</span>')+'</td></tr>').join("")+'</table></div>':'<p class="mut" style="margin-top:6px">لم تخض اختبارًا بعد.</p>')+'</div>';
+}
+
+/* ===== الدورات والدروس ===== */
+const price=c=>P.ov.price[c.id]!==undefined&&P.ov.price[c.id]!==""?+P.ov.price[c.id]:c.price;
+const hidden=c=>!!P.ov.hide[c.id];
+function locked(c,l){return P.plan==="free"&&!(l.free||c.free)}
+function vCourses(){
+  const cs=CONTENT.courses.filter(c=>!hidden(c));
+  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">الدورات</h1><span class="chip gold">أسعار تجريبية للمراجعة</span></div><p class="mut" style="margin:6px 0 16px">كل درس مرتبط بحالات عملية. الدرس الأول من كل دورة مفتوح للتجربة.</p><div class="grid g3">'+
+  cs.map(c=>{const p=courseProg(c);return'<a class="card" href="#/course/'+c.id+'" style="text-decoration:none;color:inherit;display:grid;gap:8px;align-content:start"><div class="row sp"><span class="chip">'+LV[c.level]+'</span>'+(price(c)?'<span class="chip gold">'+price(c)+' ر.س</span>':'<span class="chip ok">مجانية</span>')+'</div><h3>'+esc(c.title)+'</h3><p class="mut small">'+esc(c.desc)+'</p><div class="bar"><i style="width:'+p.p+'%"></i></div><span class="small mut">'+c.lessons.length+' دروس · أنجزت '+p.d+'</span></a>'}).join("")+'</div>';
+}
+function vCourse(id){
+  const c=CONTENT.courses.find(x=>x.id===id);if(!c){vNotFound();return}
+  const p=courseProg(c);
+  $("#app").innerHTML='<a href="#/courses" class="small">← كل الدورات</a><div class="row sp" style="margin:8px 0"><h1 style="font-size:30px">'+esc(c.title)+'</h1>'+(price(c)?'<span class="chip gold">'+price(c)+' ر.س أو ضمن الاشتراك</span>':'<span class="chip ok">مجانية</span>')+'</div><p class="mut">'+esc(c.desc)+'</p><div class="bar" style="margin:12px 0"><i style="width:'+p.p+'%"></i></div>'+
+  '<div class="card" style="padding:6px 18px">'+c.lessons.map((l,i)=>{const lk=locked(c,l);return'<a href="#/lesson/'+c.id+'/'+l.id+'" style="display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><span><b>'+(i+1)+'. '+esc(l.title)+'</b><br><span class="mut small">'+l.min+' دقيقة · '+l.cases.length+' حالة عملية</span></span><span>'+(P.lessons[l.id]?'<span class="chip ok">مكتمل</span>':lk?'<span class="chip bad">مقفل</span>':'<span class="chip">متاح</span>')+'</span></a>'}).join("")+'</div>';
+}
+function vLesson(cid,lid){
+  const c=CONTENT.courses.find(x=>x.id===cid),i=c?c.lessons.findIndex(x=>x.id===lid):-1;if(i<0){vNotFound();return}
+  const l=c.lessons[i],lk=locked(c,l),co=c.co||"trade",prev=c.lessons[i-1],nx=c.lessons[i+1];
+  let h='<a href="#/course/'+c.id+'" class="small">← '+esc(c.title)+'</a><h1 style="font-size:28px;margin:8px 0">'+(i+1)+'. '+esc(l.title)+'</h1>';
+  if(lk){h+='<div class="card"><h3>هذا الدرس ضمن الاشتراك</h3><p class="mut" style="margin:6px 0 12px">الدرس الأول من كل دورة مجاني. افتح بقية الدروس بالاشتراك أو بشراء الدورة.</p><a class="btn pri" href="#/plans">عرض الأسعار</a></div>'}
+  else{
+    h+='<div class="grid" style="grid-template-columns:1.4fr 1fr;gap:16px" id="lg"><div><div class="vid"><div><b style="font-size:18px">مكان فيديو الشرح</b><p style="opacity:.8;margin-top:6px">يُسجَّل الفيديو بعد اعتماد المحتوى، ثم يظهر هنا.</p></div></div>'+
+     '<div class="card" style="margin-top:14px"><h3>ملخص الدرس</h3>'+l.body.map(t=>'<p style="margin-top:8px">'+esc(t)+'</p>').join("")+'</div></div>'+
+     '<div class="card" style="align-self:start"><h3>طبّق الآن</h3><p class="mut small" style="margin:4px 0 10px">'+l.cases.length+' حالة مرتبطة بهذا الدرس</p>'+
+     l.cases.map(k=>{const cs=DATA[co].cases.find(x=>x.code===k);const dn=st(co).done[k];return cs?'<a class="item" style="text-decoration:none;color:inherit;display:flex" href="#/practice/'+co+'/'+k+'"><span><b>'+k+'</b><span class="dot '+(dn?"ok":"")+'"></span><small>'+esc(cs.situation)+'</small></span></a>':""}).join("")+'</div></div>'+
+     '<div class="row sp" style="margin-top:16px"><div class="row">'+(prev?'<a class="btn" href="#/lesson/'+c.id+'/'+prev.id+'">السابق</a>':"")+(nx?'<a class="btn" href="#/lesson/'+c.id+'/'+nx.id+'">التالي</a>':"")+'</div><button class="btn pri" id="fin">'+(P.lessons[l.id]?"إلغاء الإكمال":"أنهيت الدرس")+'</button></div>';
+  }
+  $("#app").innerHTML=h;
+  const lg=$("#lg");if(lg&&matchMedia("(max-width:760px)").matches)lg.style.gridTemplateColumns="1fr";
+  if($("#fin"))$("#fin").onclick=()=>{if(P.lessons[l.id])delete P.lessons[l.id];else P.lessons[l.id]=1;saveP();vLesson(cid,lid)};
+}
+
+/* ===== المالية لغير الماليين ===== */
+function metrics(co){
+  const tb=DATA[co].tb,ch=DATA[co].chart,g=fsGroups(tb),ks=Object.keys(tb);
+  const bal=k=>tb[k]||0,sumK=f=>ks.filter(f).reduce((s,k)=>s+bal(k),0);
+  const rev=g.tr,ni=g.ni;
+  const cogs=ks.filter(k=>k[0]==="5"&&/تكلفة/.test(ch[k]||"")).reduce((s,k)=>s+bal(k),0);
+  const ca=sumK(k=>k[0]==="1"&&+k<1500),cl=-sumK(k=>k[0]==="2"&&!(+k>=2700&&+k<2900));
+  const cash=sumK(k=>k[0]==="1"&&/^(الصندوق|البنك|النقدية)/.test(ch[k]||""));
+  const ar=sumK(k=>k[0]==="1"&&/ذمم/.test(ch[k]||"")&&bal(k)>0),inv=sumK(k=>k[0]==="1"&&/مخزون/.test(ch[k]||"")&&bal(k)>0);
+  return{g,rev,ni,cogs,gm:cogs>0?(rev-cogs)/rev:null,nm:rev?ni/rev:null,ca,cl,cr:cl>0?ca/cl:null,cash,arDays:rev?ar/rev*90:null,invDays:cogs>0?inv/cogs*90:null,ar,inv};
+}
+const pct=x=>x==null?"غير منطبق":fmt(x*100)+"%",dd=x=>x==null?"غير منطبق":Math.round(x)+" يومًا";
+function cards(m,which){
+  const k=(t,v,s)=>'<div class="kpi">'+t+'<b>'+v+'</b>'+(s?'<span class="mut small">'+s+'</span>':"")+'</div>';
+  if(which==="income")return k("الإيرادات",fmt(m.rev))+k("تكلفة المبيعات",m.cogs?fmt(m.cogs):"غير منطبق")+k("المصروفات الكلية",fmt(m.g.tx))+k("صافي الدخل",fmt(m.ni));
+  if(which==="balance")return k("إجمالي الأصول",fmt(m.g.ta))+k("إجمالي الخصوم",fmt(m.g.tl))+k("حقوق الملكية مع الدخل",fmt(m.g.te+m.ni),"الأصول = الخصوم + الملكية");
+  if(which==="margin")return k("هامش مجمل الربح",pct(m.gm))+k("هامش صافي الربح",pct(m.nm),"من كل 100 ريال مبيعات");
+  if(which==="liquidity")return k("نسبة التداول",m.cr==null?"غير منطبق":fmt(m.cr),"أصول متداولة ÷ التزامات متداولة")+k("النقد والبنك",fmt(m.cash));
+  return k("أيام التحصيل",dd(m.arDays),"على ربع سنة 90 يومًا")+k("أيام المخزون",dd(m.invDays));
+}
+function seeded(co){let h=0;for(const ch of co)h=(h*31+ch.charCodeAt(0))>>>0;return()=>{h=(h*1664525+1013904223)>>>0;return h/4294967296}}
+function mkQuiz(co){
+  const m=metrics(co),rnd=seeded(co),qs=[];
+  const nums=(v,f)=>{const o=[v,v*f[0],v*f[1],v*f[2]].map(x=>Math.round(x));return[...new Set(o)]};
+  const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const add=(q,right,wrongs,why)=>qs.push({q,opts:shuf([right,...wrongs]),right,why});
+  const ni=Math.round(m.ni);add("ما صافي دخل الفترة؟",fmt(ni),nums(ni,[1.3,0.7,1.8]).filter(x=>x!==ni).slice(0,3).map(fmt),"صافي الدخل = الإيرادات − كل المصروفات = "+fmt(m.ni));
+  if(m.nm!=null){const v=Math.round(m.nm*100);add("كم هامش صافي الربح تقريبًا؟",v+"%",[v+6,Math.max(1,v-6),v*2].map(x=>x+"%").filter(x=>x!==v+"%"),"الهامش = صافي الدخل ÷ الإيرادات = "+pct(m.nm))}
+  add("ما إجمالي الأصول؟",fmt(Math.round(m.g.ta)),nums(Math.round(m.g.ta),[1.25,0.8,1.6]).filter(x=>x!==Math.round(m.g.ta)).slice(0,3).map(fmt),"إجمالي الأصول من قائمة المركز المالي.");
+  if(m.cr!=null)add("هل الأصول المتداولة تغطي الالتزامات المتداولة؟",m.cr>=1?"نعم، النسبة "+fmt(m.cr):"لا، النسبة "+fmt(m.cr),[m.cr>=1?"لا، النسبة أقل من 1":"نعم، النسبة أكبر من 1","لا يمكن معرفة ذلك من الأرقام"],"نسبة التداول = "+fmt(m.cr)+"، والحد الأدنى المريح 1.");
+  add("ربحت الشركة لكن النقد قليل. ما السبب الأشيع؟","نمو الذمم والمخزون يحبس النقد",["الإيراد مسجَّل مرتين","الربح لا يدخل في الميزانية","الضريبة لا تُدفع"],"الربح محاسبي والنقد يتبع التحصيل والمخزون والسداد.");
+  return qs;
+}
+function vFinance(){
+  const co=S.nfco,m=metrics(co);
+  if(!S.nq||S.nq.co!==co)S.nq={co,qs:mkQuiz(co),ans:{}};
+  const q=S.nq;
+  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">المالية لغير الماليين</h1><div class="row"><label for="nfco" class="mut">الشركة</label><select id="nfco">'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(k===co?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select></div></div>'+
+  '<p class="mut" style="margin:6px 0 16px">لمدير أو مالك أو مسؤول مبيعات يقرأ التقارير ولا يكتب القيود. الأرقام هنا حية من سيناريو الشركة المختارة.</p>'+
+  CONTENT.nf.map((n,i)=>'<div class="card" style="margin-bottom:14px"><div class="row sp"><h3>'+(i+1)+'. '+esc(n.title)+'</h3><button class="btn small" data-nd="'+n.id+'">'+(P.lessons[n.id]?"مكتمل":"أنهيت")+'</button></div>'+n.body.map(t=>'<p style="margin-top:8px">'+esc(t)+'</p>').join("")+'<div class="grid g4" style="margin-top:12px">'+cards(m,n.metric)+'</div></div>').join("")+
+  '<div class="card"><div class="row sp"><h3>اختبر فهمك</h3><span class="chip" id="nfs"></span></div><div id="nq"></div></div>';
+  $("#nfco").onchange=e=>{S.nfco=e.target.value;vFinance()};
+  document.querySelectorAll("[data-nd]").forEach(b=>b.onclick=()=>{const k=b.dataset.nd;if(P.lessons[k])delete P.lessons[k];else P.lessons[k]=1;saveP();b.textContent=P.lessons[k]?"مكتمل":"أنهيت"});
+  drawNQ();
+}
+function drawNQ(){
+  const q=S.nq,el=$("#nq");let right=0,all=true;
+  el.innerHTML=q.qs.map((x,i)=>{const a=q.ans[i];if(a===undefined)all=false;if(a===x.right)right++;
+    return'<div style="margin-top:12px"><b>'+(i+1)+'. '+esc(x.q)+'</b>'+x.opts.map(o=>'<button class="opt'+(a!==undefined?(o===x.right?" good":o===a?" bad":""):"")+'" data-q="'+i+'" data-o="'+esc(o)+'"'+(a!==undefined?" disabled":"")+'>'+esc(o)+'</button>').join("")+(a!==undefined?'<div class="msg '+(a===x.right?"ok":"warn")+' small">'+esc(x.why)+'</div>':"")+'</div>'}).join("");
+  $("#nfs").textContent=Object.keys(q.ans).length+" / "+q.qs.length+" · صحيح "+right;
+  if(all){P.nfq[q.co]=Math.max(P.nfq[q.co]||0,right);saveP()}
+  el.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{q.ans[+b.dataset.q]=b.dataset.o;drawNQ()});
+}
+
+/* ===== الاختبارات والشهادات ===== */
+function vTests(){
+  $("#app").innerHTML='<h1 style="font-size:30px">الاختبارات</h1><p class="mut" style="margin:6px 0 16px">اختبار لكل نشاط: '+NQ+' حالات عشوائية بقيد يومية، بلا تلميحات. النجاح من '+PASS+'% ويمنحك شهادة.</p><div class="grid g3">'+
+  Object.entries(DATA).map(([k,v])=>{const t=P.tests[k];return'<div class="card" style="display:grid;gap:8px;align-content:start"><div class="row sp"><h3>'+esc(v.name)+'</h3>'+(t&&t.best>=PASS?'<span class="chip ok">ناجح</span>':t?'<span class="chip bad">لم ينجح</span>':'<span class="chip">لم يبدأ</span>')+'</div><p class="mut small">'+(t?'أفضل نتيجة '+t.best+'% في '+t.att.length+' محاولات.':'لم تحاول بعد.')+'</p><div class="row"><a class="btn pri" href="#/test/'+k+'">'+(t?"محاولة جديدة":"ابدأ الاختبار")+'</a>'+(t&&t.best>=PASS?'<a class="btn" href="#/cert/'+k+'">الشهادة</a>':"")+'</div></div>'}).join("")+'</div>';
+}
+function startTest(co){
+  S.co=co;const pool=DATA[co].cases.slice().sort(()=>Math.random()-.5).slice(0,NQ);
+  S.test={co,codes:pool.map(c=>c.code),i:0,res:[],done:false};S.rows=[{},{}];S.mode="test";
+}
+function vTest(co){
+  if(!DATA[co]){vNotFound();return}
+  if(!S.test||S.test.co!==co)startTest(co);
+  const T=S.test;S.co=co;
+  if(T.i>=T.codes.length){finishTest();return}
+  const cs=C().cases.find(c=>c.code===T.codes[T.i]);
+  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:26px">اختبار '+esc(C().name)+'</h1><span class="chip">سؤال '+(T.i+1)+' من '+T.codes.length+'</span></div><div class="bar" style="margin:10px 0"><i style="width:'+Math.round(T.i*100/T.codes.length)+'%"></i></div><div class="card" id="case"><div class="sit">'+esc(cs.situation)+'</div><div class="mut small">الشاشة: '+esc(cs.screen)+'</div>'+journalForm(cs,false)+'<div class="row sp" style="margin-top:14px"><a href="#/tests" class="btn">إنهاء</a><button class="btn pri" id="nxt">تأكيد الإجابة</button></div></div>';
+  bindJournal(cs,()=>vTest(co));
+  $("#nxt").onclick=()=>{const lines=S.rows.filter(r=>r.a).map(r=>({a:r.a,d:+r.d||0,c:+r.c||0}));const r=check(cs,lines);T.res.push({code:cs.code,ok:okRes(r),situation:cs.situation,sol:solText(cs)});T.i++;S.rows=[{},{}];vTest(co)};
+}
+function finishTest(){
+  const T=S.test,ok=T.res.filter(x=>x.ok).length,sc=Math.round(ok*100/T.res.length);
+  if(!T.done){T.done=true;T.restart=false;const t=P.tests[T.co]=P.tests[T.co]||{best:0,att:[]};t.att.push({s:sc,d:new Date().toISOString().slice(0,10)});t.best=Math.max(t.best,sc);t.date=t.date&&t.best>sc?t.date:new Date().toISOString().slice(0,10);saveP()}
+  const pass=sc>=PASS;
+  $("#app").innerHTML='<div class="card"><div class="row sp"><h1 style="font-size:28px">نتيجة الاختبار</h1><span class="chip '+(pass?"ok":"bad")+'">'+(pass?"ناجح":"لم تنجح")+'</span></div><div class="grid g3" style="margin:14px 0"><div class="kpi">النتيجة<b>'+sc+'%</b></div><div class="kpi">الصحيح<b>'+ok+' / '+T.res.length+'</b></div><div class="kpi">حد النجاح<b>'+PASS+'%</b></div></div>'+
+   '<h3>مراجعة الإجابات</h3>'+T.res.map(x=>'<div class="sit"><div class="row sp"><b>'+x.code+'</b><span class="chip '+(x.ok?"ok":"bad")+'">'+(x.ok?"صحيح":"خطأ")+'</span></div><div>'+esc(x.situation)+'</div>'+(x.ok?"":'<div class="mut small" style="margin-top:6px">الصحيح: '+esc(x.sol)+'</div>')+'</div>').join("")+
+   '<div class="row" style="margin-top:12px"><a class="btn pri" href="#/test/'+T.co+'" id="again">محاولة جديدة</a><a class="btn" href="#/tests">الاختبارات</a>'+(pass?'<a class="btn" href="#/cert/'+T.co+'">الشهادة</a>':"")+'</div></div>';
+  $("#again").onclick=e=>{e.preventDefault();S.test=null;vTest(T.co)};
+}
+function vCert(co){
+  const t=P.tests[co];if(!DATA[co]){vNotFound();return}
+  if(!t||t.best<PASS){$("#app").innerHTML='<div class="card"><h2>الشهادة غير متاحة بعد</h2><p class="mut" style="margin:6px 0 12px">تحصل عليها بعد النجاح في اختبار '+esc(DATA[co].name)+' بنسبة '+PASS+'% أو أكثر.</p><a class="btn pri" href="#/test/'+co+'">ابدأ الاختبار</a></div>';return}
+  $("#app").innerHTML='<div class="cert" id="cert"><div class="mut">'+esc(brand())+'</div><h2>شهادة إتمام</h2><p>تشهد المنصة بأن</p><div class="nm">'+esc(P.user?P.user.name:"المتدرب")+'</div><p>أتمّ بنجاح اختبار «محاسبة '+esc(DATA[co].name)+'» بنتيجة <b>'+t.best+'%</b></p><p class="mut small" style="margin-top:10px">التاريخ: '+esc(t.date||"")+' · شهادة تجريبية للمراجعة</p></div><div class="row" style="margin-top:14px"><button class="btn pri" id="pr">طباعة</button><a class="btn" href="#/tests">رجوع</a></div>';
+  $("#pr").onclick=()=>{try{window.print()}catch(e){}};
+}
+
+/* ===== الأسعار ===== */
+function vPlans(){
+  const row=(a,b,c)=>'<tr><td>'+a+'</td><td>'+b+'</td><td>'+c+'</td></tr>';
+  $("#app").innerHTML='<h1 style="font-size:30px">الأسعار</h1><p class="mut" style="margin:6px 0 16px">الأرقام تجريبية للمراجعة. الدفع غير مفعّل في هذه النسخة.</p><div class="grid g3">'+
+  '<div class="card" style="display:grid;gap:8px;align-content:start"><h3>مجاني</h3><div class="num">0 ر.س</div><p class="mut small">للتجربة والبداية.</p><ul class="small" style="padding-inline-start:18px;margin:0"><li>دورة الأساسيات كاملة</li><li>الدرس الأول من كل دورة</li><li>حالات الشركة التجارية</li></ul><button class="btn" data-pl="free">'+(P.plan==="free"?"باقتك الحالية":"التحويل لمجانية (تجريبي)")+'</button></div>'+
+  '<div class="card" style="display:grid;gap:8px;align-content:start;border-color:var(--acc)"><div class="row sp"><h3>اشتراك المنصة</h3><span class="chip gold">الأنسب</span></div><div class="num">49 ر.س / شهر</div><p class="mut small">كل التدريب والاختبارات.</p><ul class="small" style="padding-inline-start:18px;margin:0"><li>كل الأنشطة الثمانية وكل المستويات</li><li>اختبارات وشهادات</li><li>المالية لغير الماليين</li><li>كل دروس الدورات</li></ul><button class="btn pri" data-pl="pro">'+(P.plan==="pro"?"باقتك الحالية":"فعّل الاشتراك (تجريبي)")+'</button></div>'+
+  '<div class="card" style="display:grid;gap:8px;align-content:start"><h3>دورة منفردة</h3><div class="num">149 – 249 ر.س</div><p class="mut small">تشتري دورة واحدة وتبقى لك.</p><ul class="small" style="padding-inline-start:18px;margin:0"><li>كل دروس الدورة وفيديوهاتها</li><li>حالاتها العملية</li><li>شهادة النشاط</li></ul><a class="btn" href="#/courses">استعرض الدورات</a></div></div>'+
+  '<div class="msg warn small">الضغط على أزرار الباقة هنا يبدّل وضع المعاينة فقط ليظهر لك القفل أو الفتح. لا يتم أي دفع.</div>';
+  document.querySelectorAll("[data-pl]").forEach(b=>b.onclick=()=>{P.plan=b.dataset.pl;saveP();vPlans()});
+}
+
+/* ===== لوحة المحتوى ===== */
+function vAdmin(){
+  const rows=Object.entries(DATA).map(([k,v])=>{const n=l=>v.cases.filter(c=>c.level===l).length;return'<tr><td>'+esc(v.name)+'</td><td class="n">'+n("beginner")+'</td><td class="n">'+n("intermediate")+'</td><td class="n">'+n("advanced")+'</td><td class="n">'+v.cases.length+'</td><td class="n">'+Object.keys(v.chart).length+'</td></tr>'}).join("");
+  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">لوحة المحتوى</h1><span class="chip">للمشرف · تجريبية</span></div>'+
+  '<div class="grid g2" style="margin-top:14px"><div class="card"><h3>اسم المنصة</h3><div class="row" style="margin-top:8px"><input type="text" id="bn" aria-label="اسم المنصة" value="'+esc(brand())+'"><button class="btn pri" id="bs">حفظ</button></div></div>'+
+  '<div class="card"><h3>المستخدمون</h3><p class="mut small" style="margin-top:6px">المستخدم الحالي: '+esc(P.user?P.user.name:"لا يوجد")+'. قائمة المستخدمين والاشتراكات تظهر هنا بعد ربط الخادم.</p></div></div>'+
+  '<div class="card" style="margin-top:16px"><h3>مكتبة الحالات</h3><div class="tblw"><table class="tbl"><tr><th>النشاط</th><th class="n">مبتدئ</th><th class="n">متوسط</th><th class="n">متقدم</th><th class="n">الحالات</th><th class="n">الحسابات</th></tr>'+rows+'</table></div></div>'+
+  '<div class="card" style="margin-top:16px"><h3>الدورات والأسعار</h3><div class="tblw"><table class="tbl"><tr><th>الدورة</th><th class="n">الدروس</th><th>السعر (ر.س)</th><th>منشورة</th></tr>'+CONTENT.courses.map(c=>'<tr><td>'+esc(c.title)+'</td><td class="n">'+c.lessons.length+'</td><td><input type="text" class="amt" aria-label="سعر '+esc(c.title)+'" data-pr="'+c.id+'" value="'+price(c)+'"></td><td><input type="checkbox" aria-label="نشر '+esc(c.title)+'" data-pub="'+c.id+'"'+(hidden(c)?"":" checked")+'></td></tr>').join("")+'</table></div></div>'+
+  '<div class="card" style="margin-top:16px"><h3>تصفح الحالات</h3><div class="row" style="margin:8px 0"><select id="ac" aria-label="النشاط">'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'">'+esc(v.name)+'</option>').join("")+'</select><input type="text" id="aq" aria-label="بحث" placeholder="ابحث في الموقف أو الرمز"></div><div class="tblw" id="at"></div></div>'+
+  '<div class="card" style="margin-top:16px"><h3>نسخة بيانات التقدم</h3><p class="mut small">انسخ النص لحفظه أو الصقه في متصفح آخر ثم اضغط استيراد.</p><textarea id="ex" aria-label="بيانات التقدم">'+esc(JSON.stringify(P))+'</textarea><div class="row" style="margin-top:8px"><button class="btn" id="im">استيراد</button><span id="ims" class="small"></span></div></div>';
+  $("#bs").onclick=()=>{P.ov.brand=$("#bn").value.trim();saveP();renderNav()};
+  document.querySelectorAll("[data-pr]").forEach(x=>x.onchange=()=>{P.ov.price[x.dataset.pr]=+x.value||0;saveP()});
+  document.querySelectorAll("[data-pub]").forEach(x=>x.onchange=()=>{if(x.checked)delete P.ov.hide[x.dataset.pub];else P.ov.hide[x.dataset.pub]=1;saveP()});
+  const at=()=>{const v=DATA[$("#ac").value],q=$("#aq").value.trim();const cs=v.cases.filter(c=>!q||c.code.includes(q)||c.situation.includes(q));$("#at").innerHTML='<table class="tbl"><tr><th>الرمز</th><th>المستوى</th><th>الموقف</th><th>الشاشة</th></tr>'+cs.slice(0,60).map(c=>'<tr><td>'+c.code+'</td><td>'+LV[c.level]+'</td><td>'+esc(c.situation)+'</td><td>'+esc(c.screen)+'</td></tr>').join("")+'</table>'+(cs.length>60?'<p class="mut small">يعرض أول 60 من '+cs.length+'.</p>':"")};
+  $("#ac").onchange=at;$("#aq").oninput=at;at();
+  $("#im").onclick=()=>{try{const x=JSON.parse($("#ex").value);if(typeof x!=="object"||!x)throw 0;Object.assign(P,x);saveP();$("#ims").textContent="تم الاستيراد";$("#ims").className="small";renderNav()}catch(e){$("#ims").textContent="النص غير صالح";$("#ims").className="small"}};
+}
+
+/* ===== الإعدادات ===== */
+function vSettings(){
+  $("#app").innerHTML='<h1 style="font-size:30px">الإعدادات</h1><div class="card" style="margin-top:14px;max-width:640px"><div class="fld"><label for="sn">الاسم</label><input type="text" id="sn" value="'+esc(P.user?P.user.name:"")+'"></div><div class="fld"><label for="se">البريد</label><input type="email" id="se" value="'+esc(P.user?P.user.email:"")+'"></div>'+
+  '<div class="fld"><label>المظهر</label><span class="seg" id="th"><button data-t="auto">تلقائي</button><button data-t="light">فاتح</button><button data-t="dark">داكن</button></span></div>'+
+  '<div class="fld"><label>الباقة (معاينة)</label><span class="seg" id="pl"><button data-p="free">مجانية</button><button data-p="pro">اشتراك</button></span></div>'+
+  '<div class="row" style="margin-top:12px"><button class="btn pri" id="ss">حفظ</button><button class="btn" id="rs">تصفير كل التقدم</button><a class="btn" href="#/admin">لوحة المحتوى</a></div><div id="sm"></div></div>';
+  const mark=()=>{document.querySelectorAll("#th button").forEach(b=>b.classList.toggle("on",b.dataset.t===P.theme));document.querySelectorAll("#pl button").forEach(b=>b.classList.toggle("on",b.dataset.p===P.plan))};mark();
+  document.querySelectorAll("#th button").forEach(b=>b.onclick=()=>{P.theme=b.dataset.t;saveP();applyTheme();mark()});
+  document.querySelectorAll("#pl button").forEach(b=>b.onclick=()=>{P.plan=b.dataset.p;saveP();mark()});
+  $("#ss").onclick=()=>{P.user=Object.assign(P.user||{since:new Date().toISOString().slice(0,10)},{name:$("#sn").value.trim()||"متدرب",email:$("#se").value.trim()});saveP();renderNav();$("#sm").innerHTML='<div class="msg ok">تم الحفظ</div>'};
+  $("#rs").onclick=()=>{if($("#rs").dataset.sure){P.prog={};P.lessons={};P.tests={};P.nfq={};S.test=null;S.nq=null;saveP();$("#sm").innerHTML='<div class="msg ok">صُفِّر التقدم</div>';$("#rs").textContent="تصفير كل التقدم";delete $("#rs").dataset.sure}else{$("#rs").dataset.sure=1;$("#rs").textContent="اضغط مرة أخرى للتأكيد"}};
+}
+function vNotFound(){$("#app").innerHTML='<div class="card"><h2>الصفحة غير موجودة</h2><a class="btn pri" href="#/">الرئيسية</a></div>'}
+
+/* ===== التنقل والتوجيه ===== */
+const NAV=[["","الرئيسية"],["dash","لوحتي"],["practice","التدريب"],["courses","الدورات"],["finance","المالية لغير الماليين"],["tests","الاختبارات"],["plans","الأسعار"]];
+function renderNav(){
+  $("#brand").textContent=brand();document.title=brand();
+  const r=(location.hash.slice(2).split("/")[0])||"";
+  const grp={course:"courses",lesson:"courses",test:"tests",cert:"tests"};const cur=grp[r]||r;
+  $("#nav").innerHTML=NAV.filter(n=>n[0]!=="dash"||P.user).map(n=>'<a href="#/'+n[0]+'" class="'+(n[0]===cur?"on":"")+'">'+n[1]+'</a>').join("");
+  $("#who").innerHTML=P.user?'<a class="btn" href="#/settings">'+esc(P.user.name)+'</a><button class="btn" id="lo">خروج</button>':'<a class="btn pri" href="#/login">دخول</a>';
+  if($("#lo"))$("#lo").onclick=()=>{P.user=null;saveP();renderNav();location.hash="#/"};
+}
+let lastR=null;
+function route(){
+  const a=location.hash.replace(/^#\/?/,"").split("/").map(decodeURIComponent),r=a[0];
+  if(r==="test"&&lastR!=="test")S.test=null;lastR=r;
+  renderNav();window.scrollTo(0,0);
+  if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
+  switch(r){
+    case"":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"practice":vPractice(a.slice(1));break;
+    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;
+    case"finance":vFinance();break;case"tests":vTests();break;case"test":vTest(a[1]);break;case"cert":vCert(a[1]);break;
+    case"plans":vPlans();break;case"admin":vAdmin();break;case"settings":vSettings();break;default:vNotFound()
+  }
+}
+loadP();applyTheme();
+window.addEventListener("hashchange",route);
+route();
