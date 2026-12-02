@@ -1,0 +1,50 @@
+{
+ "schema_file": "db/schema.sql",
+ "note": "النموذج الأولي لـ PostgreSQL؛ الخلفية الفعلية على SQLite ولم تُنقل بعد",
+ "schema_loads": true,
+ "cases_load": true,
+ "tables": 43,
+ "rls_tables": [
+  "accounts",
+  "companies",
+  "documents",
+  "journal_entries",
+  "journal_lines",
+  "period_balances"
+ ],
+ "company_tables_without_rls": [
+  "ageing_snapshots",
+  "attempts",
+  "branch_movements",
+  "branches",
+  "items",
+  "parties",
+  "stock_moves",
+  "warehouses"
+ ],
+ "no_user_setting_result": "ERROR:  unrecognized configuration parameter \"app.user_id\"",
+ "gap_items_of_B_visible_to_A": "1",
+ "gap_parties_of_B_visible_to_A_count": "0",
+ "gap_line_company_differs_from_entry_company_allowed": true,
+ "force_rls_for_table_owner": false,
+ "tests": {
+  "A_sees_only_own_company": true,
+  "A_sees_only_own_accounts": true,
+  "A_sees_only_own_lines": true,
+  "A_cannot_read_B_entry_by_id": true,
+  "A_cannot_insert_into_B": true,
+  "A_update_on_B_affects_nothing": true,
+  "A_delete_on_B_affects_nothing": true,
+  "A_cannot_take_over_B_company": true,
+  "no_user_setting_fails_closed": true
+ },
+ "summary": {
+  "rls_isolation_tests_passed": 9,
+  "rls_isolation_tests_total": 9,
+  "gaps": [
+   "جداول تحمل company_id بلا RLS: ageing_snapshots,attempts,branch_movements,branches,items,parties,stock_moves,warehouses",
+   "سطر قيد يمكن أن يحمل شركة غير شركة قيده (لا مفتاح مركّب)",
+   "مالك الجداول يتجاوز RLS (لا FORCE ROW LEVEL SECURITY)؛ يجب ألا يتصل التطبيق به"
+  ]
+ }
+}

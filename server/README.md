@@ -8,3 +8,6 @@ Starlette + SQLite عبر طبقة مستودع (`core.py`). تشغيل: `ATP_SE
 - كل مستند يقبل `case` اختياريًا (مثل `T01`) لوسمه بيوم تدريبي؛ `GET /api/companies/{cid}/day-check/{day}` يقارن مستندات اليوم بمهامه وأثرها بقيود الحالات (التقييم يُعرض منفصلًا). الأيام: `GET /api/training-days`.
 - مطابقات: `reports/{stock,grni,ap,cogs,ar}-reconciliation` تُشغَّل تلقائيًا عند كل ترحيل وإلغاء وتُرفض العملية إن فشلت.
 - المقارنة: `python3 -m server.tests.parity_t01_t07` (محرك الترحيل) و`python3 -m server.tests.parity_docs` (منطق المستندات؛ يحتاج playwright وChrome).
+- التقارير من مصدر واحد: `reports/party-balances` و`reports/stock-movements` و`reports/consistency` (يقارن الأستاذ والميزان وأرصدة الأطراف والمخزون وتكلفة المبيعات والاستلام غير المفوتر، ويتحقق أن كل مستند ملغى معكوس ولكل مستند قيد واحد).
+- اختبارات الواجهة (playwright وChrome): `python3 -m server.tests.ui_docs` (أسبوع T01–T07 بالنقر) و`python3 -m server.tests.ui_cycles` (الجزئي والمتبقي والإلغاء والمرتجعات والمصروفات ومنع التكرار).
+- PostgreSQL: `PGHOST=/tmp PGPORT=55432 python3 -m server.tests.pg_rls_prototype` يختبر مخطط `db/schema.sql` (النموذج الأولي) وسياسات RLS فيه؛ الخلفية نفسها ما زالت على SQLite.

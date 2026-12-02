@@ -706,11 +706,11 @@ async function bJournalView(id){
   }catch(x){$("#erpmain").innerHTML='<h2>قيد يومية</h2>'+errBox(x)}
 }
 async function bSubmitJE(){
-  const f=E.f;
+  const f=E.f;if(f._busy)return;f._busy=true;                    // منع التكرار
   const lines=(f.rows||[]).filter(r=>r.a).map(r=>({account:r.a,debit:String(+r.d||0),credit:String(+r.c||0)}));
   $("#fmsg").innerHTML='<p class="mut small">جارٍ الترحيل في الخادم…</p>';
   try{const e=await API.req("POST",API.co("/journal-entries"),{date:f.date,memo:f.memo||"قيد يومية",lines,case:curDay()?curDay().id:undefined});E.f=null;location.hash="#/erp/journal-entry/"+e.id}
-  catch(e){$("#fmsg").innerHTML=errBox(e)}
+  catch(e){f._busy=false;$("#fmsg").innerHTML=errBox(e)}
 }
 
 /* ---- دفتر الأستاذ وميزان المراجعة من الخادم ---- */
@@ -779,8 +779,8 @@ const BMAP={"sales-order":"sales-orders","sales-invoice":"sales-invoices","purch
 const BMODS=[
  {k:"selling",ar:"المبيعات",links:[["customers","العملاء"],["bd/sales-orders","أوامر البيع"],["bd/deliveries","التسليمات"],["bd/sales-invoices","فواتير المبيعات"],["bd/receipt-vouchers","سندات القبض"],["bd/sales-returns","مرتجعات المبيعات"]]},
  {k:"buying",ar:"المشتريات",links:[["suppliers","الموردون"],["bd/purchase-orders","أوامر الشراء"],["bd/receipts","الاستلامات"],["bd/purchase-invoices","فواتير المشتريات"],["bd/payments","سندات الصرف"],["bd/purchase-returns","مرتجعات المشتريات"]]},
- {k:"stock",ar:"المخزون",links:[["items","الأصناف"],["bd/transfer","التحويلات المخزنية"],["bd/stock","رصيد المخزون"]]},
- {k:"accounts",ar:"الحسابات",links:[["journal-entry","قيود اليومية"],["coa","دليل الحسابات"],["gl","دفتر الأستاذ"],["tb","ميزان المراجعة"],["bd/checks","المطابقات"],["backend","الربط بالخلفية"],["compare","مقارنة المحركين"]]}];
+ {k:"stock",ar:"المخزون",links:[["items","الأصناف"],["bd/transfer","التحويلات المخزنية"],["bd/count","الجرد والتسويات"],["bd/stock","رصيد المخزون"],["bd/moves","حركة المخزون"]]},
+ {k:"accounts",ar:"الحسابات",links:[["journal-entry","قيود اليومية"],["coa","دليل الحسابات"],["gl","دفتر الأستاذ"],["tb","ميزان المراجعة"],["bd/parties","أرصدة العملاء والموردين"],["bd/checks","المطابقات والتناسق"],["backend","الربط بالخلفية"],["compare","مقارنة المحركين"]]}];
 const BM={cid:null};
 async function bMaster(){
   if(BM.cid===API.cfg().cid&&BM.items)return BM;
@@ -801,6 +801,9 @@ function bDocs(a){
   if(k==="transfer")return bTransfer(id);
   if(k==="stock")return bStock();
   if(k==="checks")return bChecks();
+  if(k==="count")return bCount(id);
+  if(k==="moves")return bMoves();
+  if(k==="parties")return bParties();
   if(!BK[k]){eHome();return}
   if(id==="new")return bForm(k);
   if(id)return bView(k,id);
@@ -835,7 +838,7 @@ async function bView(k,id){
     $("#erpmain").innerHTML=h;
     document.querySelectorAll("[data-next]").forEach(b=>b.onclick=()=>{E.bsrc={kind:b.dataset.next,src:+id,party:d.amounts&&d.amounts.party_id};location.hash="#/erp/bd/"+b.dataset.next+"/new"});
     if($("#bc"))$("#bc").onclick=async()=>{const b=$("#bc");if(!b.dataset.s){b.dataset.s=1;b.textContent="اضغط مرة أخرى لتأكيد الإلغاء";return}
-      const dt=$("#bcd").value.trim();try{await API.req("POST",API.co("/docs/"+k+"/"+id+"/cancel"),dt?{date:dt}:{});bView(k,id)}catch(x){$("#bm").innerHTML=errBox(x)}};
+      if(b.disabled)return;b.disabled=true;const dt=$("#bcd").value.trim();try{await API.req("POST",API.co("/docs/"+k+"/"+id+"/cancel"),dt?{date:dt}:{});bView(k,id)}catch(x){b.disabled=false;$("#bm").innerHTML=errBox(x)}};
   }catch(e){$("#erpmain").innerHTML='<h2>'+K.ar+'</h2>'+errBox(e)}
 }
 
@@ -920,6 +923,7 @@ function bWire(){
   $("#bf-go").onclick=bSubmit;
 }
 async function bSubmit(){
+  if(BF.busy)return;                       // منع التكرار: لا يُرسل المستند مرتين بنقرتين
   bRead();const K=BK[BF.k],b={date:BF.date,memo:BF.memo||undefined,case:bCase()};
   const pk=K.p==="c"?"customer":"supplier";
   if(K.t==="order"){b[pk]=BF.party;b.tax_code=BF.tax;b.lines=BF.lines.filter(l=>l.item).map(l=>({item:l.item,qty:l.qty,rate:l.rate}))}
@@ -930,8 +934,8 @@ async function bSubmit(){
     if(K.t==="inv")b.tax_code=BF.tax;
     b.lines=BF.srcLines.filter(l=>l.qty&&+l.qty>0).map(l=>{const x={qty:l.qty};x[K.sk]=l.id;if(l.nrate)x.rate=l.nrate;if(l.nwh)x.warehouse=l.nwh;return x});
   }
-  $("#bf-msg").innerHTML='<p class="mut small">جارٍ الترحيل في الخادم…</p>';
-  try{const d=await API.req("POST",API.co("/docs/"+BF.k),b);location.hash="#/erp/bd/"+BF.k+"/"+d.id}catch(e){$("#bf-msg").innerHTML=errBox(e)}
+  BF.busy=true;$("#bf-go").disabled=true;$("#bf-msg").innerHTML='<p class="mut small">جارٍ الترحيل في الخادم…</p>';
+  try{const d=await API.req("POST",API.co("/docs/"+BF.k),b);location.hash="#/erp/bd/"+BF.k+"/"+d.id}catch(e){BF.busy=false;if($("#bf-go"))$("#bf-go").disabled=false;$("#bf-msg").innerHTML=errBox(e)}
 }
 
 /* ---- التحويل المخزني ورصيد المخزون والمطابقات ---- */
@@ -944,7 +948,7 @@ async function bTransfer(id){
         '<div class="grid g2"><div class="fld"><label for="bt-date">التاريخ</label><input id="bt-date" dir="ltr" value="'+esc(sysDate())+'"></div><div class="fld"><label for="bt-item">الصنف</label>'+bSel("bt-item",items,"","اختر")+'</div>'+
         '<div class="fld"><label for="bt-from">من</label>'+bSel("bt-from",whs,"w0")+'</div><div class="fld"><label for="bt-to">إلى</label>'+bSel("bt-to",whs,"w1")+'</div><div class="fld"><label for="bt-qty">الكمية</label><input id="bt-qty" dir="ltr"></div></div>'+
         '<div class="row"><button class="btn pri" id="bt-go">اعتماد وترحيل في الخادم</button></div><div id="bt-msg" style="margin-top:10px"></div></div>';
-      $("#bt-go").onclick=async()=>{try{const d=await API.req("POST",API.co("/stock-entries"),{type:"transfer",date:$("#bt-date").value.trim(),case:bCase(),lines:[{item:$("#bt-item").value,qty:$("#bt-qty").value.trim(),from:$("#bt-from").value,to:$("#bt-to").value}]});location.hash="#/erp/bd/transfer/"+d.id}catch(e){$("#bt-msg").innerHTML=errBox(e)}};
+      $("#bt-go").onclick=async()=>{const g=$("#bt-go");if(g.disabled)return;g.disabled=true;try{const d=await API.req("POST",API.co("/stock-entries"),{type:"transfer",date:$("#bt-date").value.trim(),case:bCase(),lines:[{item:$("#bt-item").value,qty:$("#bt-qty").value.trim(),from:$("#bt-from").value,to:$("#bt-to").value}]});location.hash="#/erp/bd/transfer/"+d.id}catch(e){g.disabled=false;$("#bt-msg").innerHTML=errBox(e)}};
       return;
     }
     if(id){
@@ -952,7 +956,7 @@ async function bTransfer(id){
       $("#erpmain").innerHTML='<div class="row sp"><h2>تحويل '+esc(d.doc_no)+' <span class="chip gold">الخادم</span></h2><a class="btn" href="#/erp/bd/transfer">القائمة</a></div><div class="card" style="margin-top:12px"><p>'+d.doc_date+' · '+bTag(d.status)+'</p><ul>'+
         (d.data.lines||[]).map(l=>'<li>'+esc(l.item)+': '+esc(l.qty)+' من '+esc(l.from)+' إلى '+esc(l.to)+'</li>').join("")+'</ul>'+(d.journal_entry_id?'<p class="small"><a href="#/erp/journal-entry/'+d.journal_entry_id+'">القيد</a></p>':'<p class="small mut">لا قيد (المستودعان على حساب المخزون نفسه).</p>')+
         (d.status==="submitted"?'<div class="row"><input id="bcd" dir="ltr" placeholder="تاريخ الإلغاء (اختياري)" style="width:170px"><button class="btn" id="bc">إلغاء</button></div>':'')+'<div id="bm" style="margin-top:10px"></div></div>';
-      if($("#bc"))$("#bc").onclick=async()=>{const b=$("#bc");if(!b.dataset.s){b.dataset.s=1;b.textContent="اضغط مرة أخرى لتأكيد الإلغاء";return}const dt=$("#bcd").value.trim();try{await API.req("POST",API.co("/stock-entries/"+id),dt?{date:dt}:{});bTransfer(id)}catch(x){$("#bm").innerHTML=errBox(x)}};
+      if($("#bc"))$("#bc").onclick=async()=>{const b=$("#bc");if(!b.dataset.s){b.dataset.s=1;b.textContent="اضغط مرة أخرى لتأكيد الإلغاء";return}if(b.disabled)return;b.disabled=true;const dt=$("#bcd").value.trim();try{await API.req("POST",API.co("/stock-entries/"+id),dt?{date:dt}:{});(location.hash.includes("/count/")?bCount:bTransfer)(id)}catch(x){b.disabled=false;$("#bm").innerHTML=errBox(x)}};
       return;
     }
     const r=await API.req("GET",API.co("/stock-entries"));
@@ -970,9 +974,11 @@ async function bStock(){
 async function bChecks(){
   bLoading("المطابقات");
   const L=[["stock-reconciliation","المخزون مع الأستاذ"],["grni-reconciliation","بضاعة مستلمة غير مفوترة"],["ap-reconciliation","الموردون"],["cogs-reconciliation","تكلفة المبيعات"],["ar-reconciliation","العملاء"],["opening-reconciliation","الأرصدة الافتتاحية"]];
-  try{const rs=await Promise.all(L.map(x=>API.req("GET",API.co("/reports/"+x[0]))));
+  try{const rs=await Promise.all(L.map(x=>API.req("GET",API.co("/reports/"+x[0]))));const cs=await API.req("GET",API.co("/reports/consistency"));
     $("#erpmain").innerHTML='<h2>المطابقات <span class="chip gold">الخادم</span></h2><div class="card" style="margin-top:12px"><table class="tbl"><tr><th>المطابقة</th><th>النتيجة</th><th>الملاحظات</th></tr>'+
-      L.map((x,i)=>{const r=rs[i];const ok=x[0]==="opening-reconciliation"?r.posting_ok:r.ok;return'<tr><td>'+x[1]+'</td><td>'+(ok?'<span class="chip ok">مطابق</span>':'<span class="chip bad">غير مطابق</span>')+(x[0]==="opening-reconciliation"&&!r.approved?' <span class="chip bad">غير معتمد</span>':'')+'</td><td class="small">'+esc((x[0]==="opening-reconciliation"?r.approval_issues:r.issues||[]).join("؛ "))+'</td></tr>'}).join("")+'</table></div>';
+      L.map((x,i)=>{const r=rs[i];const ok=x[0]==="opening-reconciliation"?r.posting_ok:r.ok;return'<tr><td>'+x[1]+'</td><td>'+(ok?'<span class="chip ok">مطابق</span>':'<span class="chip bad">غير مطابق</span>')+(x[0]==="opening-reconciliation"&&!r.approved?' <span class="chip bad">غير معتمد</span>':'')+'</td><td class="small">'+esc((x[0]==="opening-reconciliation"?r.approval_issues:r.issues||[]).join("؛ "))+'</td></tr>'}).join("")+'</table></div>'+
+      '<div class="card" style="margin-top:12px"><h3>تناسق التقارير (مصدر واحد) '+(cs.ok?'<span class="chip ok" id="cs-ok">متناسق</span>':'<span class="chip bad" id="cs-ok">غير متناسق</span>')+'</h3><table class="tbl" style="margin-top:8px"><tr><th>الفحص</th><th>النتيجة</th><th>القيم</th></tr>'+
+      cs.checks.map(c=>'<tr><td class="small">'+esc(c.check)+'</td><td>'+(c.ok?'<span class="chip ok">✓</span>':'<span class="chip bad">✗</span>')+'</td><td class="small">'+esc(Object.entries(c).filter(([k])=>!["check","ok","issues"].includes(k)).map(([k,v])=>k+": "+v).join(" · "))+'</td></tr>').join("")+'</table></div>';
   }catch(e){$("#erpmain").innerHTML='<h2>المطابقات</h2>'+errBox(e)}
 }
 
@@ -989,6 +995,59 @@ async function bCheckDay(d){
     if(!r.approved)x+='<div class="msg small">أرقام هذه الحالة ('+esc(r.unapproved_case_codes.join("، "))+') مفترضة وغير معتمدة بعد.</div>';
     $("#cres").insertAdjacentHTML("beforeend",'<p class="small mut">فُحص في الخادم.</p>'+x);
   }catch(e){$("#cres").innerHTML=errBox(e)}
+}
+
+/* ---- الجرد والتسويات ---- */
+async function bCount(id){
+  bLoading("الجرد والتسويات");
+  try{
+    await bMaster();const whs=BM.whs.map(x=>[x.code,x.name]);
+    if(id==="new"){
+      const w0=(BF&&BF.cw)||"w0";const bal=await API.req("GET",API.co("/reports/stock-balance?warehouse="+encodeURIComponent(w0)));
+      const cur={};bal.rows.forEach(r=>cur[r.item]=r);
+      $("#erpmain").innerHTML='<h2>جرد وتسوية جديدة <span class="chip gold">الخادم</span></h2><div class="card" style="margin-top:12px">'+(bCase()?'<p class="small mut">سيُربط بملف الحالة '+esc(bCase())+'.</p>':'')+
+        '<p class="small mut">أدخل الكمية المعدودة فعليًا؛ الفرق عن رصيد النظام يُرحَّل عجزًا أو زيادة بالمتوسط المرجح. السعر مطلوب فقط لصنف بلا رصيد.</p>'+
+        '<div class="grid g2"><div class="fld"><label for="bk-date">التاريخ</label><input id="bk-date" dir="ltr" value="'+esc(sysDate())+'"></div><div class="fld"><label for="bk-wh">المستودع</label>'+bSel("bk-wh",whs,w0)+'</div></div>'+
+        '<div class="tblw"><table class="tbl"><tr><th>الصنف</th><th class="n">رصيد النظام</th><th>المعدود</th><th>سعر الوحدة (لصنف بلا رصيد)</th></tr>'+
+        BM.items.map(it=>{const c=cur[it.code];return'<tr><td>'+esc(it.code+" — "+it.name)+'</td><td class="n">'+(c?+c.qty:0)+'</td><td><input class="bk-c" data-item="'+esc(it.code)+'" dir="ltr" style="width:100px"></td><td>'+(c&&+c.qty>0?'<span class="mut small">بالمتوسط</span>':'<input class="bk-r" data-item="'+esc(it.code)+'" dir="ltr" style="width:100px">')+'</td></tr>'}).join("")+'</table></div>'+
+        '<div class="row"><button class="btn pri" id="bk-go">اعتماد الجرد وترحيل الفروق</button></div><div id="bk-msg" style="margin-top:10px"></div></div>';
+      $("#bk-wh").onchange=()=>{BF=BF||{};BF.cw=$("#bk-wh").value;bCount("new")};
+      $("#bk-go").onclick=async()=>{const g=$("#bk-go");if(g.disabled)return;
+        const w=$("#bk-wh").value,rates={};document.querySelectorAll(".bk-r").forEach(e=>{if(e.value.trim())rates[e.dataset.item]=e.value.trim()});
+        const lines=[...document.querySelectorAll(".bk-c")].filter(e=>e.value.trim()!=="").map(e=>Object.assign({item:e.dataset.item,warehouse:w,counted:e.value.trim()},rates[e.dataset.item]?{rate:rates[e.dataset.item]}:{}));
+        if(!lines.length){$("#bk-msg").innerHTML=errBox("أدخل الكمية المعدودة لصنف واحد على الأقل");return}
+        g.disabled=true;try{const d=await API.req("POST",API.co("/stock-entries"),{type:"adjustment",date:$("#bk-date").value.trim(),case:bCase(),lines});location.hash="#/erp/bd/count/"+d.id}catch(e){g.disabled=false;$("#bk-msg").innerHTML=errBox(e)}};
+      return;
+    }
+    if(id){
+      const d=await API.req("GET",API.co("/stock-entries/"+id));
+      $("#erpmain").innerHTML='<div class="row sp"><h2>جرد '+esc(d.doc_no)+' <span class="chip gold">الخادم</span></h2><a class="btn" href="#/erp/bd/count">القائمة</a></div><div class="card" style="margin-top:12px"><p>'+d.doc_date+' · '+bTag(d.status)+'</p><ul>'+
+        (d.data.lines||[]).map(l=>'<li>'+esc(l.item)+' في '+esc(l.warehouse)+': المعدود '+esc(l.counted)+'</li>').join("")+'</ul>'+(d.journal_entry_id?'<p class="small"><a href="#/erp/journal-entry/'+d.journal_entry_id+'">قيد الفروق</a></p>':'<p class="small mut">لا فروق، فلا قيد.</p>')+
+        (d.status==="submitted"?'<div class="row"><input id="bcd" dir="ltr" placeholder="تاريخ الإلغاء (اختياري)" style="width:170px"><button class="btn" id="bc">إلغاء</button></div>':'<p class="small mut">ملغى بتاريخ '+esc(d.cancelled_on||"")+'</p>')+'<div id="bm" style="margin-top:10px"></div></div>';
+      if($("#bc"))$("#bc").onclick=async()=>{const b=$("#bc");if(!b.dataset.s){b.dataset.s=1;b.textContent="اضغط مرة أخرى لتأكيد الإلغاء";return}if(b.disabled)return;b.disabled=true;const dt=$("#bcd").value.trim();try{await API.req("POST",API.co("/stock-entries/"+id),dt?{date:dt}:{});bCount(id)}catch(x){b.disabled=false;$("#bm").innerHTML=errBox(x)}};
+      return;
+    }
+    const r=await API.req("GET",API.co("/stock-entries"));
+    $("#erpmain").innerHTML='<div class="row sp"><h2>الجرد والتسويات <span class="chip gold">الخادم</span></h2><a class="btn pri" href="#/erp/bd/count/new">+ جرد جديد</a></div><div class="card" style="margin-top:12px"><table class="tbl"><tr><th>الرقم</th><th>التاريخ</th><th>الحالة</th></tr>'+
+      (r.rows.filter(x=>x.doc_type==="stock-adjustment").reverse().map(x=>'<tr><td><a href="#/erp/bd/count/'+x.id+'">'+esc(x.doc_no)+'</a></td><td>'+x.doc_date+'</td><td>'+bTag(x.status)+'</td></tr>').join("")||'<tr><td colspan="3" class="mut">لا يوجد جرد بعد.</td></tr>')+'</table></div>';
+  }catch(e){$("#erpmain").innerHTML='<h2>الجرد والتسويات</h2>'+errBox(e)}
+}
+async function bMoves(){
+  bLoading("حركة المخزون");
+  try{await bMaster();const r=await API.req("GET",API.co("/reports/stock-movements"));
+    const typ={opening:"افتتاحي",receipt:"استلام",delivery:"تسليم","sales-return":"مرتجع مبيعات","purchase-return":"مرتجع مشتريات","stock-transfer":"تحويل","stock-adjustment":"جرد"};
+    $("#erpmain").innerHTML='<h2>حركة المخزون <span class="chip gold">الخادم</span></h2><div class="card" style="margin-top:12px"><div class="tblw"><table class="tbl"><tr><th>التاريخ</th><th>المستودع</th><th>الصنف</th><th>المستند</th><th class="n">الكمية</th><th class="n">القيمة</th><th class="n">رصيد الكمية</th><th class="n">رصيد القيمة</th></tr>'+
+      r.rows.map(x=>'<tr><td>'+x.date+'</td><td>'+esc(x.warehouse)+'</td><td>'+esc(x.item)+'</td><td>'+esc((typ[x.type]||x.type)+" "+(x.doc_no||""))+(x.reversal?' <span class="chip bad">عكس إلغاء</span>':'')+'</td><td class="n">'+(+x.qty)+'</td><td class="n">'+money(x.value)+'</td><td class="n">'+(+x.bal_qty)+'</td><td class="n">'+money(x.bal_value)+'</td></tr>').join("")+'</table></div></div>';
+  }catch(e){$("#erpmain").innerHTML='<h2>حركة المخزون</h2>'+errBox(e)}
+}
+async function bParties(){
+  bLoading("أرصدة العملاء والموردين");
+  try{const r=await API.req("GET",API.co("/reports/party-balances"));
+    const tbl=(t,rows,tot)=>'<h3 style="margin-top:12px">'+t+'</h3><table class="tbl"><tr><th>الطرف</th><th class="n">الرصيد</th></tr>'+rows.map(x=>'<tr><td>'+esc(x.code+" — "+x.name)+'</td><td class="n">'+money(x.balance)+'</td></tr>').join("")+
+      Object.entries(tot).map(([a,v])=>'<tr class="tot"><td>الإجمالي على '+a+' — '+esc(accName(a))+'</td><td class="n">'+money(v)+'</td></tr>').join("")+'</table>';
+    $("#erpmain").innerHTML='<h2>أرصدة العملاء والموردين <span class="chip gold">الخادم</span></h2><div class="card" style="margin-top:12px"><p class="small mut">من سطور دفتر الأستاذ الموسومة بالطرف (الافتتاحي والمستندات، والإلغاء بقيوده العكسية).</p>'+
+      tbl("العملاء (مدين)",r.customers,r.customer_totals_by_account)+tbl("الموردون (دائن)",r.suppliers,r.supplier_totals_by_account)+'</div>';
+  }catch(e){$("#erpmain").innerHTML='<h2>أرصدة العملاء والموردين</h2>'+errBox(e)}
 }
 
 /* ===== نظام ERP مصغّر: الشركة التجارية ===== */
