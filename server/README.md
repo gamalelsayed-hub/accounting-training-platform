@@ -15,3 +15,6 @@ Starlette + SQLite عبر طبقة مستودع (`core.py`). تشغيل: `ATP_SE
 
 ## المرحلة 7 (القوائم المالية)
 `reports/income-statement` و`reports/balance-sheet` و`reports/cash-movement` و`reports/cash-flow` (غير مباشرة) من الأستاذ وحده؛ التفاصيل والقواعد في `docs/financial_statements.md`، وفحوصها ضمن `reports/consistency`.
+
+## الحالات التدريبية المفتوحة
+`cases/trade_cases.json` (12 حالة متتابعة بمستندات النظام) و`server/casecheck.py` و`GET /api/training-cases` و`GET /api/companies/{id}/case-check[/{code}]`. دليل كتابة حالة جديدة في `cases/README.md`؛ فاحص المدرّب: `PYTHONPATH=. python3 server/tests/check_cases.py`.

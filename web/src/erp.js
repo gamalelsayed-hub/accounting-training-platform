@@ -74,7 +74,9 @@ function outstanding(inv){
 }
 /* ---- الحالة النشطة والفحص ---- */
 const days=()=>ERP.days;
-const curDay=()=>{const a=eP().active;return days().find(x=>x.id===a)||null};
+const SC={list:[],loaded:false};   /* حالات الخادم المفتوحة (cases/trade_cases.json) */
+const srvDay=c=>({id:c.code,n:c.code,title:c.title,date:c.date,story:c.text,tasks:[],srv:true});
+const curDay=()=>{const a=eP().active;return days().find(x=>x.id===a)||(()=>{const c=SC.list.find(x=>x.code===a);return c?srvDay(c):null})()};
 const sysDate=()=>{const d=curDay();return d?d.date:"2026-01-01"};
 function expectedNet(day){const L=[];day.codes.forEach(c=>{const cs=DATA.trade.cases.find(x=>x.code===c);cs.entries.flat().forEach(l=>L.push({a:l.a,d:l.d||0,c:l.c||0}))});return net(L)}
 function cmpDoc(t,d,day){
@@ -119,7 +121,8 @@ function vErp(a){
   const m=a[0]||"home";
   sysFrame(a);
   const on=API.on();
-  const f={home:sysDash,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:on?bCoa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?bFS:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
+  if(on&&!SC.loaded){SC.loaded=true;API.req("GET","/api/training-cases").then(r=>{SC.list=r.cases;drawPanel()}).catch(()=>{SC.loaded=false})}
+  const f={home:sysDash,cases:on?bCases:eCases,olddays:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:on?bCoa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?bFS:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
   if(f)f(a);else if(DT[m]){if(on&&m==="journal-entry")bJournal(a[1]);else if(on&&BMAP[m])bDocs(["bd",BMAP[m],a[1]&&a[1]!=="new"?undefined:a[1]]);else if(on&&m==="payment-entry")$("#erpmain").innerHTML='<h2>سندات القبض والصرف</h2><div class="msg" style="margin-top:12px">في وضع الخلفية: <a href="#/erp/bd/receipt-vouchers">سندات القبض</a> · <a href="#/erp/bd/payments">سندات الصرف</a></div>';else if(on&&a[1]==="new")$("#erpmain").innerHTML='<h2>'+DT[m].ar+'</h2><div class="msg" style="margin-top:12px">في وضع الخلفية يُنقل إلى الخادم الآن: قيود اليومية ودفتر الأستاذ وميزان المراجعة فقط. هذا المستند لم يُنقل بعد؛ أوقف وضع الخلفية من «الربط بالخلفية» لاستخدامه محليًا.</div>';else eDocs(m,a[1])}else eHome();
   drawPanel();
 }
@@ -145,6 +148,11 @@ function drawPanel(){
   const el=$("#casep"),d=curDay();if(!el)return;
   if(!d){el.innerHTML='';return}
   const done=eP().done[d.id];
+  if(d.srv){
+    el.innerHTML='<div class="card casep"><div class="row sp"><b>الحالة '+esc(d.n)+'</b><span class="chip '+(done?"ok":"gold")+'">'+(done?"منجزة":dstr(d.date))+'</span></div><div style="font-weight:700;margin:6px 0">'+esc(d.title)+'</div><p class="small">'+esc(d.story)+'</p>'+
+      '<div class="row"><button class="btn pri" id="chkd">تحقق من عملي</button><a class="btn small" href="#/erp/cases">كل الحالات</a></div><div id="cres"></div></div>';
+    $("#chkd").onclick=()=>bCheckCase(d);return;
+  }
   el.innerHTML='<div class="card casep"><div class="row sp"><b>ملف الحالة '+d.n+'</b><span class="chip '+(done?"ok":"gold")+'">'+(done?"منجز":dstr(d.date))+'</span></div><div style="font-weight:700;margin:6px 0">'+esc(d.title)+'</div><p class="small mut">'+esc(d.story)+'</p>'+
    '<ol class="small" style="padding-inline-start:18px;margin:10px 0">'+d.tasks.map((t,i)=>{const r=E.res&&E.res.tasks[i];return'<li>'+esc(t.text)+(t.opt?' <span class="mut">(اختياري)</span>':"")+(r?(r.ok?' <span class="chip ok">تم</span>':t.opt&&r.msgs[0]==="لم تُنشأ بعد."?"":' <span class="chip bad">ناقص</span>'):"")+'</li>'}).join("")+'</ol>'+
    '<div class="row"><button class="btn pri" id="chkd">تحقق من عملي</button><a class="btn small" href="#/erp/file/'+d.id+'">الملف كاملًا</a></div><div id="cres">'+(E.res?resHTML(E.res,d):"")+'</div></div>';

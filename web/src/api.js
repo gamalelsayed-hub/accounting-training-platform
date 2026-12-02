@@ -156,6 +156,37 @@ async function bCoa(){
       r.rows.map(x=>'<tr><td>'+esc(x.code)+'</td><td>'+esc(x.name)+(x.unapproved?' <span class="chip bad">غير معتمد</span>':'')+'</td><td data-cf="'+esc(x.cf_category||"")+'">'+(x.cf_category?esc(CF_AR[x.cf_category]):'<span class="mut">بلا نشاط (حساب غير معتمد)</span>')+'</td></tr>').join("")+'</table></div></div>';
   }catch(e){$("#erpmain").innerHTML='<h2>دليل الحسابات</h2>'+errBox(e)}
 }
+const DOC_AR={"purchase-order":"أمر شراء","receipt":"استلام بضاعة","purchase-invoice":"فاتورة مشتريات","payment-out":"سند صرف","purchase-return":"مرتجع مشتريات","sales-order":"أمر بيع","delivery":"تسليم بضاعة","sales-invoice":"فاتورة بيع","payment-in":"سند قبض","receipt-voucher":"سند قبض","sales-return":"مرتجع مبيعات","stock-transfer":"نقل مخزني","stock-adjustment":"تسوية جرد","journal-entry":"قيد يومية"};
+const LV_AR={beginner:"مبتدئ",intermediate:"متوسط",advanced:"متقدم"};
+async function bCases(){
+  bLoading("ملفات الحالات");
+  try{
+    const [c,k]=await Promise.all([API.req("GET","/api/training-cases"),API.req("GET",API.co("/case-check"))]);
+    SC.list=c.cases;SC.loaded=true;const st={};k.rows.forEach(r=>st[r.code]=r);const act=eP().active;
+    if(!/#\/erp\/cases\/?$/.test(location.hash))return;      /* غادر المستخدم الشاشة أثناء التحميل: لا نمحو ما فتحه */
+    $("#erpmain").innerHTML='<div class="pg-h"><div><div class="crumb">الحالات</div><h2>ملفات الحالات <span class="chip gold">الخادم</span></h2></div><span class="chip '+(k.ok?"ok":"")+'" id="cs-count">'+k.done+' من '+k.total+' مطابقة</span></div>'+
+      '<p class="mut small" style="margin:6px 0 12px">كل حالة سيناريو كامل بمستندات النظام الحقيقية. افتح الحالة، نفّذ مستنداتها بالترتيب، ثم اضغط «تحقق من عملي». الحالات مبنية على بعضها فنفّذها بالتسلسل. <a href="#/erp/olddays">ملفات الأيام السابقة</a></p>'+
+      c.cases.map(x=>{const r=st[x.code]||{};const s=r.ok?'<span class="chip ok">مطابقة</span>':r.started?'<span class="chip gold">قيد العمل</span>':'<span class="chip">لم تبدأ</span>';
+        return'<div class="card" data-case="'+esc(x.code)+'" style="margin-bottom:10px"><div class="row sp"><span><span class="chip">'+esc(x.code)+'</span> <b>'+esc(x.title)+'</b></span><span>'+s+(x.assumed?' <span class="chip bad">غير معتمدة</span>':'')+'</span></div>'+
+          '<div class="small mut" style="margin:6px 0">'+dstr(x.date)+(x.level?' · '+(LV_AR[x.level]||esc(x.level)):'')+(x.needs.length?' · تعتمد على: '+x.needs.map(esc).join("، "):'')+'</div>'+
+          '<details><summary class="small">نص الحالة والمستندات المطلوبة</summary><p class="small" style="margin:8px 0">'+esc(x.text)+'</p><div class="small mut">المستندات: '+x.steps.map(t=>esc(DOC_AR[t.doc]||t.doc)).join(" ← ")+'</div></details>'+
+          '<div class="row" style="margin-top:8px"><button class="btn small'+(act===x.code?" pri":"")+'" data-start="'+esc(x.code)+'">'+(act===x.code?"الحالة الحالية":"ابدأ هذه الحالة")+'</button></div></div>'}).join("");
+    document.querySelectorAll("[data-start]").forEach(b=>b.onclick=()=>{eP().active=b.dataset.start;E.res=null;saveP();document.body.classList.toggle("cp-open",!!SYS().cp&&!!curDay());bCases();drawPanel()});
+  }catch(e){$("#erpmain").innerHTML='<h2>ملفات الحالات</h2>'+errBox(e)}
+}
+async function bCheckCase(d){
+  $("#cres").innerHTML='<p class="mut small">جارٍ الفحص في الخادم…</p>';
+  try{
+    const r=await API.req("GET",API.co("/case-check/"+encodeURIComponent(d.id)));
+    if(r.ok){eP().done[d.id]=1;saveP()}
+    let h=r.ok?'<div class="msg ok small" id="cs-ok">الحالة مطابقة: المستندات مكتملة والقيود تطابق المتوقع.</div>':'';
+    if(!r.started)h+='<div class="msg small">لم تُنشأ أي مستندات بعد لهذه الحالة.</div>';
+    if(r.missing_docs.length)h+='<div class="msg bad small">مستندات ناقصة:<ul>'+r.missing_docs.map(m=>'<li>'+esc(DOC_AR[m.doc_type]||m.doc_type)+': مطلوب '+m.required+' ومنفَّذ '+m.done+'</li>').join("")+'</ul></div>';
+    if(r.started&&r.diffs.length)h+='<div class="msg bad small">فروق عن القيود المتوقعة (مدين − دائن):<table class="tbl"><tr><th>الحساب</th><th class="n">المتوقع</th><th class="n">الفعلي</th></tr>'+r.diffs.map(x=>'<tr><td>'+x.account+' — '+esc(accName(x.account))+'</td><td class="n">'+money(x.expected)+'</td><td class="n">'+money(x.actual)+'</td></tr>').join("")+'</table></div>';
+    $("#cres").innerHTML=h;
+    const b=document.querySelector("#casep .chip");if(b&&r.ok){b.className="chip ok";b.textContent="منجزة"}
+  }catch(e){$("#cres").innerHTML=errBox(e)}
+}
 async function bTB(){
   bLoading("ميزان المراجعة");
   try{

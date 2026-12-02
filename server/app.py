@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import statements, core, ledger, stock, purchase, sales, daycheck, reports
+from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, casecheck
 from .core import Err, Scope
 from .db import RetryError
 
@@ -294,6 +294,19 @@ def make_app(db_path=None):
         return reports.consistency(scope(req))
 
     @h
+    async def case_list(req):
+        user(req); return {"cases": casecheck.list_cases()}
+
+    @h
+    async def case_check(req):
+        s = scope(req); return casecheck.check_case(s, casecheck.find(req.path_params["code"]))
+
+    @h
+    async def case_check_all(req):
+        s = scope(req); rows = [casecheck.check_case(s, c) for c in casecheck.load()["cases"]]
+        return {"rows": rows, "ok": all(r["ok"] for r in rows), "done": sum(1 for r in rows if r["ok"]), "total": len(rows)}
+
+    @h
     async def day_list(req):
         user(req); return {"days": daycheck.days_list()}
 
@@ -324,6 +337,9 @@ def make_app(db_path=None):
         Route("/api/companies/{cid}/reports/cogs-reconciliation", cogs_rec),
         Route("/api/companies/{cid}/reports/ar-reconciliation", ar_rec),
         Route("/api/training-days", day_list),
+        Route("/api/training-cases", case_list),
+        Route("/api/companies/{cid}/case-check", case_check_all),
+        Route("/api/companies/{cid}/case-check/{code}", case_check),
         Route("/api/companies/{cid}/reports/party-balances", party_bal),
         Route("/api/companies/{cid}/reports/stock-movements", stock_mv),
         Route("/api/companies/{cid}/reports/consistency", consist),

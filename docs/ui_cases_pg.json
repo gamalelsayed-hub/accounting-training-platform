@@ -1,0 +1,11 @@
+{
+ "lists_all_cases_from_server": true,
+ "starts_at_zero": true,
+ "empty_case_reported": true,
+ "tc01_matches_via_ui": true,
+ "partial_case_reports_missing_docs": true,
+ "tc06_cash_sale_matches_via_ui": true,
+ "count_reflects_progress": true,
+ "old_days_still_reachable": true,
+ "page_errors": []
+}
