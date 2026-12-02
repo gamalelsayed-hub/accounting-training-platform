@@ -14,4 +14,4 @@ Starlette + SQLite عبر طبقة مستودع (`core.py`). تشغيل: `ATP_SE
 - PostgreSQL (المرحلة 6): التفاصيل في `docs/pg_migration.md`. تشغيل الخادم على PostgreSQL: `ATP_SERVE=1 ATP_DB="pg:host=… dbname=… user=atp_app" uvicorn server.app:app` بعد إنشاء المخطط بصلاحية `atp_owner` من `python3 -m server.pg_schema`. الترحيل: `python3 -m server.migrate`.
 
 ## المرحلة 7 (القوائم المالية)
-`reports/income-statement` و`reports/balance-sheet` و`reports/cash-movement` من الأستاذ وحده؛ التفاصيل والقواعد في `docs/financial_statements.md`، وفحوصها ضمن `reports/consistency`.
+`reports/income-statement` و`reports/balance-sheet` و`reports/cash-movement` و`reports/cash-flow` (غير مباشرة) من الأستاذ وحده؛ التفاصيل والقواعد في `docs/financial_statements.md`، وفحوصها ضمن `reports/consistency`.

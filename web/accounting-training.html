@@ -851,8 +851,24 @@ async function bFS(){
         '<tr><th colspan="2">حقوق الملكية</th></tr>'+fsRows(r.equity)+'<tr><td>صافي دخل الفترة (تراكمي)</td><td class="n">'+money(r.net_income)+'</td></tr>'+fsTot("إجمالي حقوق الملكية",r.total_equity)+
         fsTot("الخصوم وحقوق الملكية",r.total_liabilities_and_equity)+'</table><p class="small" style="margin-top:8px">'+(r.balanced?'<span class="chip ok" id="fs-ok">الأصول = الخصوم + حقوق الملكية</span>':'<span class="chip bad" id="fs-ok">غير متوازن، الفرق '+money(r.equation_diff)+'</span>')+'</p>';
     }else if(t==="cf"){
+      const r=await API.req("GET",API.co("/reports/cash-flow?x=1"+qs()));bar=dateBar("fs");
+      const sub=l=>'<tr><td colspan="2" class="mut small" style="padding-top:10px"><b>'+l+'</b></td></tr>';
+      const o=r.operating;
+      body=(r.complete?'':'<div class="msg bad" style="margin-bottom:10px">القائمة غير مكتملة: حسابات عليها حركة بلا نشاط تدفق صالح — '+r.unclassified.concat(r.invalid).map(x=>x.account+' ('+money(x.movement)+')').join("، ")+'. لا يُوزَّع مبلغها على نشاط بالتخمين.</div>')+
+        '<table class="tbl" id="fs-cf"><tr class="tot"><td>رصيد النقدية وما في حكمها أول المدة</td><td class="n">'+money(r.opening_cash)+'</td></tr><tr><th colspan="2">الأنشطة التشغيلية</th></tr>'+
+        '<tr><td>صافي الدخل</td><td class="n">'+money(o.net_income)+'</td></tr>'+
+        (o.noncash_adjustments.length?sub("تسويات بنود غير نقدية")+fsRows(o.noncash_adjustments):"")+
+        (o.non_operating_income_adjustments.length?sub("استبعاد بنود دخل غير تشغيلية (تظهر في نشاطها)")+fsRows(o.non_operating_income_adjustments):"")+
+        (o.working_capital_changes.length?sub("التغيرات في الحسابات التشغيلية (رأس المال العامل)")+fsRows(o.working_capital_changes):"")+
+        fsTot("صافي التدفق من الأنشطة التشغيلية",o.total)+
+        '<tr><th colspan="2">الأنشطة الاستثمارية</th></tr>'+fsRows(r.investing.lines)+fsTot("صافي التدفق من الأنشطة الاستثمارية",r.investing.total)+
+        '<tr><th colspan="2">الأنشطة التمويلية</th></tr>'+fsRows(r.financing.lines)+fsTot("صافي التدفق من الأنشطة التمويلية",r.financing.total)+
+        fsTot("صافي التغير في النقدية",r.net_change)+fsTot("رصيد النقدية وما في حكمها آخر المدة",r.closing_cash)+
+        '</table><p class="small" style="margin-top:8px">'+(r.reconciled?'<span class="chip ok" id="fs-cf-ok">مجموع الأنشطة = التغير في النقدية، والرصيد يطابق الأستاذ</span>':'<span class="chip bad" id="fs-cf-ok">لا تطابق: الأنشطة '+money(r.net_change)+' والتغير الفعلي '+money(r.cash_net_change)+'</span>')+'</p>'+
+        '<div class="msg small" style="margin-top:12px">'+esc(r.method)+'. الحسابات «النقدية»: '+r.cash_accounts.join("، ")+' (تُؤخذ رصيدًا أول المدة فقط ولا تدخل نشاطًا).</div>';
+    }else if(t==="cm"){
       const r=await API.req("GET",API.co("/reports/cash-movement?x=1"+qs()));bar=dateBar("fs");
-      body='<table class="tbl" id="fs-cf"><tr class="tot"><td>رصيد النقد والبنك أول المدة</td><td class="n">'+money(r.opening_balance)+'</td></tr><tr><th colspan="2">المقبوضات (حسب الحساب المقابل)</th></tr>'+fsRows(r.inflows)+fsTot("إجمالي المقبوضات",r.total_inflows)+
+      body='<table class="tbl" id="fs-cm"><tr class="tot"><td>رصيد النقد والبنك أول المدة</td><td class="n">'+money(r.opening_balance)+'</td></tr><tr><th colspan="2">المقبوضات (حسب الحساب المقابل)</th></tr>'+fsRows(r.inflows)+fsTot("إجمالي المقبوضات",r.total_inflows)+
         '<tr><th colspan="2">المدفوعات (حسب الحساب المقابل)</th></tr>'+fsRows(r.outflows)+fsTot("إجمالي المدفوعات",r.total_outflows)+fsTot("صافي التغير في النقد",r.net_change)+fsTot("رصيد النقد والبنك آخر المدة",r.closing_balance)+
         '</table><div class="msg small" style="margin-top:12px">'+esc(r.note)+' الحسابات المشمولة: '+r.cash_accounts.join("، ")+'.</div>';
     }else{
@@ -860,13 +876,22 @@ async function bFS(){
       body=fsWarn(r)+'<table class="tbl" id="fs-is"><tr><th colspan="2">الإيرادات</th></tr>'+fsRows(r.revenue)+fsTot("إجمالي الإيرادات",r.total_revenue)+'<tr><th colspan="2">المصروفات</th></tr>'+fsRows(r.expenses)+fsTot("إجمالي المصروفات",r.total_expenses)+fsTot("صافي الدخل",r.net_income)+'</table>';
     }
     $("#erpmain").innerHTML='<div class="pg-h"><div><div class="crumb">الحسابات</div><h2>القوائم المالية <span class="chip gold">الخادم</span></h2></div><button class="btn" id="fsprint">طباعة</button></div>'+
-      '<div class="card"><div class="row sp" style="margin-bottom:12px"><span class="seg" id="fs-tabs"><button data-t="is" class="'+(t==="is"?"on":"")+'">قائمة الدخل</button><button data-t="bs" class="'+(t==="bs"?"on":"")+'">المركز المالي</button><button data-t="cf" class="'+(t==="cf"?"on":"")+'">حركة النقد</button></span>'+bar+'</div><div class="tblw">'+body+'</div></div>';
+      '<div class="card"><div class="row sp" style="margin-bottom:12px"><span class="seg" id="fs-tabs"><button data-t="is" class="'+(t==="is"?"on":"")+'">قائمة الدخل</button><button data-t="bs" class="'+(t==="bs"?"on":"")+'">المركز المالي</button><button data-t="cf" class="'+(t==="cf"?"on":"")+'">التدفقات النقدية</button><button data-t="cm" class="'+(t==="cm"?"on":"")+'">حركة النقد</button></span>'+bar+'</div><div class="tblw">'+body+'</div></div>';
     document.querySelectorAll("#fs-tabs button").forEach(b=>b.onclick=()=>{FSV.tab=b.dataset.t;bFS()});
     if($("#fsprint"))$("#fsprint").onclick=()=>window.print();
     if($("#fsgo"))$("#fsgo").onclick=()=>{if(t==="bs")B.to=$("#fst").value.trim();else{B.from=$("#fsf").value.trim();B.to=$("#fst").value.trim()}bFS()};
   }catch(e){$("#erpmain").innerHTML='<h2>القوائم المالية</h2>'+errBox(e)}
 }
 
+const CF_AR={operating:"تشغيلي",investing:"استثماري",financing:"تمويلي",noncash:"غير نقدي (تسوية)",cash:"نقدية وما في حكمها"};
+async function bCoa(){
+  bLoading("دليل الحسابات");
+  try{
+    const r=await API.req("GET",API.co("/accounts"));
+    $("#erpmain").innerHTML='<h2>دليل الحسابات <span class="chip gold">الخادم</span></h2><div class="card" style="margin-top:12px"><p class="small mut">«نشاط التدفق» يحدد موضع الحساب في قائمة التدفقات النقدية. يُعيَّن من القالب ومقفل: لا يعدّله المتدرب.</p><div class="tblw"><table class="tbl" id="coa-srv"><tr><th>الرمز</th><th>الحساب</th><th>نشاط التدفق</th></tr>'+
+      r.rows.map(x=>'<tr><td>'+esc(x.code)+'</td><td>'+esc(x.name)+(x.unapproved?' <span class="chip bad">غير معتمد</span>':'')+'</td><td data-cf="'+esc(x.cf_category||"")+'">'+(x.cf_category?esc(CF_AR[x.cf_category]):'<span class="mut">بلا نشاط (حساب غير معتمد)</span>')+'</td></tr>').join("")+'</table></div></div>';
+  }catch(e){$("#erpmain").innerHTML='<h2>دليل الحسابات</h2>'+errBox(e)}
+}
 async function bTB(){
   bLoading("ميزان المراجعة");
   try{
@@ -1489,7 +1514,7 @@ function vErp(a){
   const m=a[0]||"home";
   sysFrame(a);
   const on=API.on();
-  const f={home:sysDash,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?bFS:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
+  const f={home:sysDash,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:on?bCoa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?bFS:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
   if(f)f(a);else if(DT[m]){if(on&&m==="journal-entry")bJournal(a[1]);else if(on&&BMAP[m])bDocs(["bd",BMAP[m],a[1]&&a[1]!=="new"?undefined:a[1]]);else if(on&&m==="payment-entry")$("#erpmain").innerHTML='<h2>سندات القبض والصرف</h2><div class="msg" style="margin-top:12px">في وضع الخلفية: <a href="#/erp/bd/receipt-vouchers">سندات القبض</a> · <a href="#/erp/bd/payments">سندات الصرف</a></div>';else if(on&&a[1]==="new")$("#erpmain").innerHTML='<h2>'+DT[m].ar+'</h2><div class="msg" style="margin-top:12px">في وضع الخلفية يُنقل إلى الخادم الآن: قيود اليومية ودفتر الأستاذ وميزان المراجعة فقط. هذا المستند لم يُنقل بعد؛ أوقف وضع الخلفية من «الربط بالخلفية» لاستخدامه محليًا.</div>';else eDocs(m,a[1])}else eHome();
   drawPanel();
 }

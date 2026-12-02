@@ -97,7 +97,16 @@ def main():
             rep["extra"]["fs_balance_sheet_balanced_in_ui"] = "الأصول = الخصوم" in pg.inner_text("#fs-ok")
             rep["extra"]["fs_balance_sheet_total_matches_api"] = pg.locator("#fs-bs tr.tot").last.locator("td.n").inner_text().strip() == money(("/reports/balance-sheet", "total_liabilities_and_equity"))
             pg.click('#fs-tabs button[data-t="cf"]'); pg.wait_for_selector("#fs-cf")
-            rep["extra"]["fs_cash_closing_matches_api"] = last("#fs-cf") == money(("/reports/cash-movement", "closing_balance"))
+            rep["extra"]["fs_cashflow_closing_matches_api"] = last("#fs-cf") == money(("/reports/cash-flow", "closing_cash"))
+            rep["extra"]["fs_cashflow_sections_match_api"] = all(money(("/reports/cash-flow", k)) in pg.inner_text("#fs-cf") for k in ("net_change", "closing_cash", "opening_cash")) and "مجموع الأنشطة = التغير في النقدية" in pg.inner_text("#fs-cf-ok")
+            rep["extra"]["fs_cashflow_has_indirect_sections"] = all(x in pg.inner_text("#fs-cf") for x in ("صافي الدخل", "الأنشطة التشغيلية", "الأنشطة الاستثمارية", "الأنشطة التمويلية"))
+            pg.click('#fs-tabs button[data-t="cm"]'); pg.wait_for_selector("#fs-cm")
+            rep["extra"]["fs_cash_closing_matches_api"] = last("#fs-cm") == money(("/reports/cash-movement", "closing_balance"))
+            go("coa"); pg.wait_for_selector("#coa-srv")
+            cats = pg.evaluate("[...document.querySelectorAll('#coa-srv tr')].slice(1).map(r=>[r.cells[0].innerText.trim(),r.cells[2].dataset.cf])")
+            api_cats = pg.evaluate("API.req('GET',API.co('/accounts')).then(r=>r.rows.map(x=>[x.code,x.cf_category||'']))")
+            rep["extra"]["coa_shows_cf_category_from_server"] = cats == api_cats and len(cats) == 84 and dict(cats)["1111"] == "cash" and dict(cats)["3990"] == ""
+            rep["extra"]["coa_cf_column_read_only"] = pg.locator("#coa-srv select, #coa-srv input").count() == 0
             # إيقاف الوضع يعيد المحرك المحلي وشاشاته كما كانت
             go("backend"); pg.wait_for_selector("#b-on"); pg.uncheck("#b-on"); go("sales-invoice"); pg.wait_for_selector("#erpmain h2")
             rep["extra"]["local_engine_back_when_off"] = "الخادم" not in pg.inner_text("#erpmain h2")
