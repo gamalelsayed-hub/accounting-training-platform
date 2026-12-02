@@ -192,7 +192,7 @@ def list_docs(s):
     return [dict(r) for r in s.db.execute("SELECT id,doc_type,doc_no,doc_date,status FROM documents WHERE company_id=? ORDER BY doc_date,id", (s.cid,))]
 
 
-def cancel_stock_entry(s, did, date=None):
+def cancel_stock_entry(s, did, date=None, extra=None):
     db = s.db; s.warnings = []
     try:
         db.execute("BEGIN IMMEDIATE")
@@ -201,7 +201,7 @@ def cancel_stock_entry(s, did, date=None):
             raise Err(404, "المستند غير موجود")
         if d["status"] == "cancelled":
             raise Err(409, "المستند ملغى مسبقًا")
-        if not (d["doc_type"].startswith("stock-") or d["doc_type"] == "receipt"):
+        if not (d["doc_type"].startswith("stock-") or d["doc_type"] in ("receipt", "delivery")):
             raise Err(409, "هذا النوع لا يُلغى من هنا")
         moves = db.execute("SELECT * FROM stock_moves WHERE company_id=? AND voucher_type=? AND voucher_id=? AND reverses_id IS NULL ORDER BY id", (s.cid, d["doc_type"], did)).fetchall()
         for k in {(m["warehouse_id"], m["item_id"]) for m in moves}:
@@ -217,6 +217,8 @@ def cancel_stock_entry(s, did, date=None):
             ledger._cancel_inner(s, d["journal_entry_id"], date, allow_doc=True)
         db.execute("UPDATE documents SET status='cancelled' WHERE id=?", (did,))
         check_reconciliation(s, raise_on_fail=True)
+        if extra:
+            extra(s)
         audit(db, s.cid, s.user["id"], "stock.cancel", {"doc": did})
         db.commit()
     except sqlite3.DatabaseError as e:

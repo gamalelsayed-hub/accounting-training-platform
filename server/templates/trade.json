@@ -408,7 +408,10 @@
   "purchase_variance": "5365",
   "payable": "2100",
   "cash": "1100",
-  "bank": "1110"
+  "bank": "1110",
+  "receivable": "1200",
+  "sales": "4100",
+  "cogs": "5100"
  },
  "unapproved_accounts": [
   "3990"

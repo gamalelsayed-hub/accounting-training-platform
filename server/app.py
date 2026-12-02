@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import core, ledger, stock, purchase
+from . import core, ledger, stock, purchase, sales
 from .core import Err, Scope
 
 DB_PATH = os.environ.get("ATP_DB", os.path.join(os.path.dirname(__file__), "atp.sqlite3"))
@@ -216,6 +216,22 @@ def make_app(db_path=None):
         return purchase.check_ap(scope(req))
 
     @h
+    async def sales_status(req):
+        return sales.status_report(scope(req))
+
+    @h
+    async def cogs_rec(req):
+        return sales.check_cogs(scope(req))
+
+    @h
+    async def ar_rec(req):
+        return sales.check_ar(scope(req))
+
+    @h
+    async def receivable_acct(req):
+        b = await body(req); return sales.set_receivable_account(scope(req), b.get("customer"), b.get("account"))
+
+    @h
     async def payable_acct(req):
         b = await body(req); return purchase.set_payable_account(scope(req), b.get("supplier"), b.get("account"))
 
@@ -233,6 +249,10 @@ def make_app(db_path=None):
         Route("/api/companies/{cid}/docs/{kind}/{did}", doc_one),
         Route("/api/companies/{cid}/docs/{kind}/{did}/cancel", doc_cancel, methods=["POST"]),
         Route("/api/companies/{cid}/supplier-payable-account", payable_acct, methods=["POST"]),
+        Route("/api/companies/{cid}/customer-receivable-account", receivable_acct, methods=["POST"]),
+        Route("/api/companies/{cid}/reports/sales-status", sales_status),
+        Route("/api/companies/{cid}/reports/cogs-reconciliation", cogs_rec),
+        Route("/api/companies/{cid}/reports/ar-reconciliation", ar_rec),
         Route("/api/companies/{cid}/reports/purchase-status", purchase_status),
         Route("/api/companies/{cid}/reports/grni-reconciliation", grni_rec),
         Route("/api/companies/{cid}/reports/ap-reconciliation", ap_rec),
