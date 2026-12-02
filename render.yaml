@@ -1,0 +1,17 @@
+# Render Blueprint — نسخة تجريبية: الخادم يخدم الواجهة والـAPI من رابط واحد.
+# قاعدة SQLite على قرص مؤقت: تُمسح البيانات عند كل إعادة تشغيل أو نشر (للعرض والتجربة فقط).
+services:
+  - type: web
+    name: atp-platform
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn server.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.0
+      - key: ATP_SERVE
+        value: "1"
+      - key: ATP_DB
+        value: /tmp/atp.sqlite3
