@@ -5,7 +5,7 @@ here = pathlib.Path(__file__).parent
 j = lambda p: json.dumps(json.load(open(p, encoding="utf-8")), ensure_ascii=False, separators=(",",":")).replace("</","<\\/")
 t = (here/"template.html").read_text(encoding="utf-8")
 t = t.replace("/*CSS*/", (here/"styles.css").read_text(encoding="utf-8"))
-t = t.replace("/*DATA*/null", j(here.parent/"data.json")).replace("/*CONTENT*/null", j(here/"content.json"))
-t = t.replace("/*JS*/", (here/"app.js").read_text(encoding="utf-8"))
+t = t.replace("/*DATA*/null", j(here.parent/"data.json")).replace("/*CONTENT*/null", j(here/"content.json")).replace("/*ERP*/null", j(here/"erp_trade.json"))
+t = t.replace("/*JS*/", (here/"app.js").read_text(encoding="utf-8").replace("/*ERPJS*/", (here/"erp.js").read_text(encoding="utf-8")))
 out = here.parent/"accounting-training.html"
 out.write_text(t, encoding="utf-8"); print("ok", len(t))

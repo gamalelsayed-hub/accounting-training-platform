@@ -151,3 +151,21 @@ body::before{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none
 .badge{transition:transform .25s}a.card:hover .badge{transform:rotate(-6deg) scale(1.08)}
 @media(prefers-reduced-motion:reduce){body::before,.orb,.ledger,.rise{animation:none}}
 .item .chip{align-self:flex-start;flex:none}
+/* نظام ERP */
+.erp-top{margin-bottom:16px}
+.erp{display:grid;grid-template-columns:220px 1fr 330px;gap:18px;align-items:start}
+@media(max-width:1180px){.erp{grid-template-columns:200px 1fr}#casep{grid-column:1/-1;order:-1}}
+@media(max-width:760px){.erp{grid-template-columns:1fr}.erp-side{display:flex!important;overflow-x:auto;gap:4px!important;padding:8px!important}.erp-side .mod{display:none}.erp-side a{white-space:nowrap}}
+.erp-side{display:grid;gap:2px;padding:10px;position:sticky;top:84px}
+.erp-side a{padding:7px 12px;border-radius:9px;text-decoration:none;color:var(--ink);font-size:14.5px}
+.erp-side a:hover{background:var(--paper)}.erp-side a.on{background:var(--acc-soft);color:var(--acc);font-weight:700}
+.erp-side .mod{margin:12px 12px 4px;font-size:12px;font-weight:800;color:var(--gold);font-family:var(--fd)}
+.casep{position:sticky;top:84px;border-top:4px solid var(--gold-hi)}
+.folder{text-decoration:none;color:inherit}
+.paper{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:34px 38px;box-shadow:var(--shadow);max-width:760px;position:relative}
+.paper::before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:linear-gradient(var(--gold-hi),var(--acc))}
+.paper .ph{display:flex;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:10px}
+.paper h3{margin:18px 0 6px;color:var(--gold)}
+.paper .att{border:1px dashed var(--line);border-radius:8px;padding:10px 16px;margin:12px 0;background:var(--paper)}
+.paper .att ul{margin:6px 0 0;padding-inline-start:20px}
+.paper ol{padding-inline-start:22px}

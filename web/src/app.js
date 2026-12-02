@@ -210,7 +210,7 @@ function vHome(){
   const ent=c0.entries[0];
   const secs=Object.entries(DATA).map(([k,v])=>'<a class="card" style="text-decoration:none;color:inherit" href="#/practice/'+k+'"><div class="row sp"><span class="badge">'+CO_ICON[k]+'</span><span class="chip">'+v.cases.length+' حالة</span></div><h3 style="margin-top:14px">'+esc(v.name)+'</h3><p class="mut small" style="margin-top:4px">شركة افتراضية بدليل حسابات ورصيد افتتاحي وسيناريو ربع سنة.</p></a>').join("");
   $("#band").innerHTML='<div class="band"><i class="orb a"></i><i class="orb b"></i><canvas id="fx" aria-hidden="true"></canvas><div class="wrap"><section class="hero"><div><span class="chip gold">'+totalCases()+' حالة تدريبية في '+pc+' أنشطة</span><h1>تدرّب على <em>نظام حقيقي</em>، ثم افهم الأرقام</h1><p class="lead">أنشئ القيود على شاشات تشبه شاشات النظام المحاسبي، وقارنها بالقيد الصحيح، ثم شاهد الميزان والقوائم تتكوّن من عملك.</p>'+
-   '<div class="row"><a class="btn gold big" href="#/practice/trade/C-S-01">جرّب أول حالة الآن</a><a class="btn big" href="#/courses">استعرض الدورات</a></div></div>'+
+   '<div class="row"><a class="btn gold big" href="#/erp/cases">ابدأ أول يوم عمل</a><a class="btn big" href="#/courses">استعرض الدورات</a></div></div>'+
    '<div class="ledger" aria-label="مثال قيد"><div class="mut small" style="padding-top:14px">مثال: '+esc(c0.situation)+'</div><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+ent.map(l=>'<tr><td>'+l.a+" — "+esc(DATA.trade.chart[l.a]||l.a)+'</td><td class="n">'+(l.d?fmt(l.d):"")+'</td><td class="n">'+(l.c?fmt(l.c):"")+'</td></tr>').join("")+'<tr class="tot"><td>الإجمالي</td><td class="n">1,150</td><td class="n">1,150</td></tr></table></div></section>'+
    '<div class="stats"><div><b>'+totalCases()+'</b><span>حالة تدريبية</span></div><div><b>'+pc+'</b><span>أنشطة وشركات</span></div><div><b>'+CONTENT.courses.length+'</b><span>دورات</span></div><div><b>3</b><span>مستويات</span></div></div></div></div>';
   startFx();
@@ -435,8 +435,9 @@ function vSettings(){
 }
 function vNotFound(){$("#app").innerHTML='<div class="card"><h2>الصفحة غير موجودة</h2><a class="btn pri" href="#/">الرئيسية</a></div>'}
 
+/*ERPJS*/
 /* ===== التنقل والتوجيه ===== */
-const NAV=[["","الرئيسية"],["dash","لوحتي"],["practice","التدريب"],["courses","الدورات"],["finance","المالية لغير الماليين"],["tests","الاختبارات"],["plans","الأسعار"]];
+const NAV=[["","الرئيسية"],["dash","لوحتي"],["erp","النظام"],["practice","قيود سريعة"],["courses","الدورات"],["finance","المالية لغير الماليين"],["tests","الاختبارات"],["plans","الأسعار"]];
 function renderNav(){
   $("#brand").textContent=brand();document.title=brand();
   const r=(location.hash.slice(2).split("/")[0])||"";
@@ -452,7 +453,7 @@ function route(){
   $("#band").innerHTML="";renderNav();window.scrollTo(0,0);
   if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
   switch(r){
-    case"":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"practice":vPractice(a.slice(1));break;
+    case"":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
     case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;
     case"finance":vFinance();break;case"tests":vTests();break;case"test":vTest(a[1]);break;case"cert":vCert(a[1]);break;
     case"plans":vPlans();break;case"admin":vAdmin();break;case"settings":vSettings();break;default:vNotFound()
