@@ -155,39 +155,63 @@ def list_entries(s):
     return [dict(r) for r in s.db.execute("SELECT id,entry_no,entry_date,memo,status,source_type FROM journal_entries WHERE company_id=? ORDER BY entry_date,id", (s.cid,))]
 
 
+def _sum_before(db, cid, where, params):
+    return db.execute(f"SELECT COALESCE(SUM(l.debit),0),COALESCE(SUM(l.credit),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.company_id=? AND e.status IN('posted','reversed') {where}", [cid] + params).fetchone()
+
+
 def trial_balance(s, date_from=None, date_to=None):
-    q = ["SELECT a.code,a.name,COALESCE(SUM(l.debit),0) d,COALESCE(SUM(l.credit),0) c FROM accounts a LEFT JOIN journal_lines l ON l.company_id=a.company_id AND l.account_code=a.code "
-         "LEFT JOIN journal_entries e ON e.id=l.entry_id WHERE a.company_id=? AND (e.id IS NULL OR e.status IN('posted','reversed'))"]
-    p = [s.cid]
-    if date_from:
-        q.append("AND (e.id IS NULL OR e.entry_date>=?)"); p.append(_date_ok(date_from))
-    if date_to:
-        q.append("AND (e.id IS NULL OR e.entry_date<=?)"); p.append(_date_ok(date_to))
-    q.append("GROUP BY a.code,a.name ORDER BY a.code")
-    rows, td, tc = [], 0, 0
-    for r in s.db.execute(" ".join(q), p):
-        if r["d"] == 0 and r["c"] == 0:
+    """لكل حساب: رصيد أول المدة (كل ما قبل date_from)، حركة الفترة، ورصيد الإقفال. الأرصدة صافٍ بالإشارة (مدين موجب)."""
+    f = _date_ok(date_from) if date_from else None
+    t = _date_ok(date_to) if date_to else None
+    rows, tot = [], {"od": 0, "oc": 0, "d": 0, "c": 0}
+    for a in s.db.execute("SELECT code,name FROM accounts WHERE company_id=? ORDER BY code", (s.cid,)).fetchall():
+        od = oc = 0
+        if f:
+            od, oc = _sum_before(s.db, s.cid, "AND l.account_code=? AND e.entry_date<?", [a["code"], f])
+        w, p = "AND l.account_code=?", [a["code"]]
+        if f: w += " AND e.entry_date>=?"; p.append(f)
+        if t: w += " AND e.entry_date<=?"; p.append(t)
+        d, c = _sum_before(s.db, s.cid, w, p)
+        if od == oc == d == c == 0:
             continue
-        net = r["d"] - r["c"]
-        rows.append({"account": r["code"], "name": r["name"], "debit": fmt(r["d"]), "credit": fmt(r["c"]), "balance_debit": fmt(max(net, 0)), "balance_credit": fmt(max(-net, 0))})
-        td += r["d"]; tc += r["c"]
-    return {"rows": rows, "total_debit": fmt(td), "total_credit": fmt(tc), "balanced": td == tc}
+        op, cl = od - oc, od - oc + d - c
+        rows.append({"account": a["code"], "name": a["name"], "opening": fmt(op), "debit": fmt(d), "credit": fmt(c), "closing": fmt(cl),
+                     "balance_debit": fmt(max(cl, 0)), "balance_credit": fmt(max(-cl, 0))})
+        tot["od"] += od; tot["oc"] += oc; tot["d"] += d; tot["c"] += c
+    cl_d = sum(max(int(Decimal(r["closing"]) * MINOR), 0) for r in rows); cl_c = sum(max(-int(Decimal(r["closing"]) * MINOR), 0) for r in rows)
+    return {"rows": rows, "opening_net": fmt(tot["od"] - tot["oc"]), "total_debit": fmt(tot["d"]), "total_credit": fmt(tot["c"]),
+            "closing_total_debit": fmt(cl_d), "closing_total_credit": fmt(cl_c), "balanced": tot["d"] == tot["c"] and cl_d == cl_c and tot["od"] == tot["oc"]}
 
 
 def account_ledger(s, code, date_from=None, date_to=None):
     if not s.db.execute("SELECT 1 FROM accounts WHERE company_id=? AND code=?", (s.cid, code)).fetchone():
         raise Err(404, "الحساب غير موجود")
-    q = "SELECT e.entry_no,e.entry_date,e.memo,l.debit,l.credit,l.party_id FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.company_id=? AND l.account_code=?"
+    f = _date_ok(date_from) if date_from else None
+    run = 0
+    if f:
+        od, oc = _sum_before(s.db, s.cid, "AND l.account_code=? AND e.entry_date<?", [code, f]); run = od - oc
+    opening = run
+    q = "SELECT e.entry_no,e.entry_date,e.memo,l.debit,l.credit,l.party_id FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.company_id=? AND l.account_code=? AND e.status IN('posted','reversed')"
     p = [s.cid, code]
-    if date_from:
-        q += " AND e.entry_date>=?"; p.append(_date_ok(date_from))
+    if f:
+        q += " AND e.entry_date>=?"; p.append(f)
     if date_to:
         q += " AND e.entry_date<=?"; p.append(_date_ok(date_to))
-    run, out = 0, []
+    out = []
     for r in s.db.execute(q + " ORDER BY e.entry_date,e.id,l.line_no", p):
         run += r["debit"] - r["credit"]
         out.append({"entry_no": r["entry_no"], "date": r["entry_date"], "memo": r["memo"], "debit": fmt(r["debit"]), "credit": fmt(r["credit"]), "party_id": r["party_id"], "running": fmt(run)})
-    return {"account": code, "rows": out, "balance": fmt(run)}
+    return {"account": code, "opening_balance": fmt(opening), "rows": out, "balance": fmt(run)}
+
+
+def strict_bool(body, key, default=None):
+    if key not in body:
+        if default is None:
+            raise Err(422, f"الحقل {key} مطلوب")
+        return default
+    if not isinstance(body[key], bool):
+        raise Err(422, f"الحقل {key} يجب أن يكون true أو false فقط")
+    return body[key]
 
 
 def set_period(s, code, closed):

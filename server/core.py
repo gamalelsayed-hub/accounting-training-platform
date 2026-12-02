@@ -189,10 +189,11 @@ class Scope:
             if body["negative_stock"] not in ("block", "warn"):
                 raise Err(422, "سياسة المخزون السالب: block أو warn")
             upd["negative_stock"] = body["negative_stock"]
+        from .ledger import strict_bool
         if "exam_mode" in body:
-            upd["exam_mode"] = 1 if body["exam_mode"] else 0
+            upd["exam_mode"] = 1 if strict_bool(body, "exam_mode") else 0
         if "allow_manual_control" in body:
-            upd["allow_manual_control"] = 1 if body["allow_manual_control"] else 0
+            upd["allow_manual_control"] = 1 if strict_bool(body, "allow_manual_control") else 0
         if "default_tax_code" in body:
             if not self.db.execute("SELECT 1 FROM tax_templates WHERE company_id=? AND code=? AND active=1", (self.cid, body["default_tax_code"])).fetchone():
                 raise Err(422, "قالب ضريبة غير موجود أو غير فعال")
@@ -215,7 +216,7 @@ class Scope:
             if a and not self.db.execute("SELECT 1 FROM accounts WHERE company_id=? AND code=?", (self.cid, a)).fetchone():
                 raise Err(422, f"حساب غير موجود: {a}")
         self.db.execute("INSERT INTO tax_templates VALUES(?,?,?,?,?,?,?) ON CONFLICT(company_id,code) DO UPDATE SET name=excluded.name,rate=excluded.rate,output_account=excluded.output_account,input_account=excluded.input_account,active=excluded.active",
-                        (self.cid, code, body["name"].strip(), str(rate), body.get("output_account"), body.get("input_account"), 0 if body.get("active") is False else 1))
+                        (self.cid, code, body["name"].strip(), str(rate), body.get("output_account"), body.get("input_account"), 1 if body.get("active", True) is True else 0 if body.get("active") is False else (_ for _ in ()).throw(Err(422, "الحقل active يجب أن يكون true أو false فقط"))))
         audit(self.db, self.cid, self.user["id"], "tax.upsert", {"code": code, "rate": str(rate)}); self.db.commit()
         return self.rows("tax_templates")
 

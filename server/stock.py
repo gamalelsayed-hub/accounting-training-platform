@@ -4,6 +4,7 @@ import json, sqlite3
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from .core import Err, audit
 from . import ledger
+from .core import _load_template as core_template
 
 QM = 1000
 
@@ -302,3 +303,34 @@ def load_opening(s, t):
         db.rollback(); raise Err(422, str(e))
     except Exception:
         db.rollback(); raise
+
+
+def opening_reconciliation(s):
+    """يقارن القيد الافتتاحي المرحَّل بأرقام القالب الأصلية حرفيًا، حسابًا بحساب، دون أي رقم من عندنا."""
+    t = core_template(s.company["template"])
+    db, cid = s.db, s.cid
+    doc = db.execute("SELECT id,journal_entry_id FROM documents WHERE company_id=? AND doc_type='opening' ORDER BY id LIMIT 1", (cid,)).fetchone()
+    if not doc:
+        return {"ok": False, "issues": ["لا يوجد قيد افتتاحي"], "rows": []}
+    exp = {}
+    for l in t["opening_balances"]:
+        exp[l["account"]] = exp.get(l["account"], 0) + ledger.to_minor(l["debit"]) - ledger.to_minor(l["credit"])
+    got = {r["account_code"]: r["n"] for r in db.execute("SELECT account_code,SUM(debit-credit) n FROM journal_lines WHERE entry_id=? GROUP BY account_code", (doc["journal_entry_id"],))}
+    rows, issues = [], []
+    for a in sorted(set(exp) | set(got)):
+        e, g = exp.get(a, 0), got.get(a, 0)
+        rows.append({"account": a, "template": ledger.fmt(e) if e >= 0 else "-" + ledger.fmt(-e), "posted": ledger.fmt(g) if g >= 0 else "-" + ledger.fmt(-g), "ok": e == g})
+        if e != g:
+            issues.append(f"الحساب {a}: القالب {e} والمرحَّل {g}")
+    parties = {r["code"]: r for r in db.execute("SELECT id,code,opening FROM parties WHERE company_id=? AND opening<>'0'", (cid,))}
+    for r in db.execute("SELECT party_id,SUM(debit-credit) n FROM journal_lines WHERE entry_id=? AND party_id IS NOT NULL GROUP BY party_id", (doc["journal_entry_id"],)):
+        p = [x for x in parties.values() if x["id"] == r["party_id"]]
+        if not p or ledger.to_minor(p[0]["opening"]) != r["n"]:
+            issues.append(f"رصيد الطرف {r['party_id']} الافتتاحي لا يطابق القالب")
+    for p in parties.values():
+        if db.execute("SELECT 1 FROM journal_lines WHERE entry_id=? AND party_id=?", (doc["journal_entry_id"], p["id"])).fetchone() is None:
+            issues.append(f"الطرف {p['code']} بلا سطر افتتاحي")
+    tot = db.execute("SELECT SUM(debit),SUM(credit) FROM journal_lines WHERE entry_id=?", (doc["journal_entry_id"],)).fetchone()
+    if tot[0] != tot[1]:
+        issues.append("القيد الافتتاحي غير متوازن")
+    return {"ok": not issues, "rows": rows, "issues": issues, "total_debit": ledger.fmt(tot[0]), "total_credit": ledger.fmt(tot[1])}

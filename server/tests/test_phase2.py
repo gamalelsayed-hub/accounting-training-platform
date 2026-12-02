@@ -85,7 +85,7 @@ class T(unittest.TestCase):
         self.assertEqual(r["cancelled"]["status"], "reversed"); rv = r["reversal"]
         self.assertEqual((rv["reverses_id"], rv["lines"][0]["credit"], rv["lines"][1]["debit"]), (e["id"], "250.00", "250.00"))
         tb = self.a.call("GET", self.u + "/reports/trial-balance?from=2026-01-02")[1]
-        self.assertTrue(tb["balanced"]); self.assertTrue(all(x["balance_debit"] == x["balance_credit"] == "0.00" for x in tb["rows"]))
+        self.assertTrue(tb["balanced"]); self.assertTrue(all(Decimal(x["closing"]) == Decimal(x["opening"]) for x in tb["rows"]))
         self.assertEqual(self.a.call("POST", f"{self.u}/journal-entries/{e['id']}", {})[0], 409)       # مرتين
         self.assertEqual(self.a.call("POST", f"{self.u}/journal-entries/{rv['id']}", {})[0], 409)      # عكس العكس
         self.assertEqual(self.b.call("POST", f"{self.u}/journal-entries/{e['id']}", {})[0], 404)       # شركة غيري
@@ -100,7 +100,7 @@ class T(unittest.TestCase):
     def test_ledger_running_balance_and_tb(self):
         self.je([L("1100", "100"), L("4100", "0", "100")]); self.je([L("1100", "0", "30.50"), L("5100", "30.50")], date="2026-01-09")
         g = self.a.call("GET", self.u + "/reports/ledger?account=1100&from=2026-01-02")[1]
-        self.assertEqual([r["running"] for r in g["rows"]], ["100.00", "69.50"]); self.assertEqual(g["balance"], "69.50")
+        self.assertEqual(g["opening_balance"], "30000.00"); self.assertEqual([r["running"] for r in g["rows"]], ["30100.00", "30069.50"]); self.assertEqual(g["balance"], "30069.50")
         self.assertEqual(self.a.call("GET", self.u + "/reports/ledger?account=1100&from=2026-01-08")[1]["rows"][0]["debit"], "0.00")
         tb = self.a.call("GET", self.u + "/reports/trial-balance?from=2026-01-02")[1]; self.assertTrue(tb["balanced"]); self.assertEqual(tb["total_debit"], "130.50")
         self.assertEqual(self.a.call("GET", self.u + "/reports/ledger?account=0000")[0], 404)
@@ -108,7 +108,7 @@ class T(unittest.TestCase):
     def test_reports_isolated(self):
         self.je(self.ok())
         self.assertEqual(self.b.call("GET", self.u + "/reports/trial-balance")[0], 404)
-        self.assertEqual(self.b.call("GET", f"/api/companies/{self.cb}/reports/trial-balance?from=2026-01-02")[1]["rows"], [])
+        self.assertTrue(all(r["debit"] == r["credit"] == "0.00" for r in self.b.call("GET", f"/api/companies/{self.cb}/reports/trial-balance?from=2026-01-02")[1]["rows"]))
         self.assertEqual(self.b.call("GET", f"{self.u}/journal-entries/1")[0], 404)
         self.assertEqual(Client(self.app).call("GET", self.u + "/journal-entries", token=None)[0], 401)
 
@@ -131,7 +131,7 @@ class T(unittest.TestCase):
                 for x in g: exp[x["account"]] = exp.get(x["account"], Decimal(0)) + Decimal(str(x["debit"])) - Decimal(str(x["credit"]))
         db.close()
         tb = self.a.call("GET", self.u + "/reports/trial-balance?from=2026-01-02")[1]; self.assertTrue(tb["balanced"])
-        got = {r["account"]: Decimal(r["balance_debit"]) - Decimal(r["balance_credit"]) for r in tb["rows"]}
+        got = {r["account"]: Decimal(r["debit"]) - Decimal(r["credit"]) for r in tb["rows"]}
         for a, v in exp.items():
             self.assertEqual(got.get(a, Decimal(0)), v.quantize(Decimal("0.01")), a)
         self.assertGreater(n, 70)

@@ -10,11 +10,11 @@ CREATE INDEX IF NOT EXISTS ix_company_owner ON companies(owner_user_id);
 CREATE TABLE IF NOT EXISTS tax_templates(company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,code TEXT NOT NULL,name TEXT NOT NULL,rate TEXT NOT NULL,output_account TEXT,input_account TEXT,active INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(company_id,code));
 CREATE TABLE IF NOT EXISTS accounts(company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,code TEXT NOT NULL,name TEXT NOT NULL,is_control INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(company_id,code));
 CREATE TABLE IF NOT EXISTS branches(id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,code TEXT NOT NULL,name TEXT NOT NULL,UNIQUE(company_id,code),UNIQUE(company_id,id));
-CREATE TABLE IF NOT EXISTS warehouses(id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,branch_id INTEGER NOT NULL REFERENCES branches(id),code TEXT NOT NULL,name TEXT NOT NULL,stock_account TEXT,UNIQUE(company_id,code),UNIQUE(company_id,id),FOREIGN KEY(company_id,branch_id) REFERENCES branches(company_id,id));
+CREATE TABLE IF NOT EXISTS warehouses(id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,branch_id INTEGER NOT NULL,code TEXT NOT NULL,name TEXT NOT NULL,stock_account TEXT,UNIQUE(company_id,code),UNIQUE(company_id,id),UNIQUE(company_id,id,branch_id),FOREIGN KEY(company_id,branch_id) REFERENCES branches(company_id,id));
 CREATE TABLE IF NOT EXISTS parties(id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,kind TEXT NOT NULL CHECK(kind IN('customer','supplier')),code TEXT NOT NULL,name TEXT NOT NULL,city TEXT,opening TEXT NOT NULL DEFAULT '0',UNIQUE(company_id,code),UNIQUE(company_id,id));
 CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,code TEXT NOT NULL,name TEXT NOT NULL,unit TEXT NOT NULL,price TEXT NOT NULL,UNIQUE(company_id,code),UNIQUE(company_id,id));
 -- الرصيد الافتتاحي طبقة تكلفة: لا توجد تكلفة نهائية ثابتة للصنف
-CREATE TABLE IF NOT EXISTS opening_stock(company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),item_id INTEGER NOT NULL REFERENCES items(id),qty TEXT NOT NULL,unit_cost TEXT NOT NULL,PRIMARY KEY(company_id,warehouse_id,item_id));
+CREATE TABLE IF NOT EXISTS opening_stock(company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,warehouse_id INTEGER NOT NULL,item_id INTEGER NOT NULL,qty TEXT NOT NULL,unit_cost TEXT NOT NULL,PRIMARY KEY(company_id,warehouse_id,item_id),FOREIGN KEY(company_id,warehouse_id) REFERENCES warehouses(company_id,id),FOREIGN KEY(company_id,item_id) REFERENCES items(company_id,id));
 CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY,company_id INTEGER,user_id INTEGER,action TEXT NOT NULL,detail TEXT,ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 
 -- ===== المرحلة 2: محرك المحاسبة =====
@@ -55,10 +55,21 @@ BEGIN
  SELECT RAISE(ABORT,'القيد يحتاج سطرين على الأقل') WHERE (SELECT count(*) FROM journal_lines WHERE entry_id=OLD.id)<2;
  SELECT RAISE(ABORT,'القيد غير متوازن') WHERE (SELECT sum(debit)-sum(credit) FROM journal_lines WHERE entry_id=OLD.id)<>0;
  SELECT RAISE(ABORT,'لا توجد فترة محاسبية مفتوحة لهذا التاريخ') WHERE NOT EXISTS(SELECT 1 FROM fiscal_periods WHERE company_id=OLD.company_id AND closed=0 AND OLD.entry_date BETWEEN start_date AND end_date);
+ -- القيد العكسي: الأصل مرحّل وليس عكسياً، وسطوره مرآة دقيقة لسطور الأصل (حساب، طرف، فرع، مستودع، ومبلغ معكوس)
+ SELECT RAISE(ABORT,'القيد العكسي يشير إلى قيد غير مرحّل أو إلى قيد عكسي') WHERE OLD.reverses_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM journal_entries o WHERE o.company_id=OLD.company_id AND o.id=OLD.reverses_id AND o.status='posted' AND o.reverses_id IS NULL);
+ SELECT RAISE(ABORT,'سطور القيد العكسي ليست مرآة سطور الأصل') WHERE OLD.reverses_id IS NOT NULL AND (
+   (SELECT count(*) FROM journal_lines WHERE entry_id=OLD.id)<>(SELECT count(*) FROM journal_lines WHERE entry_id=OLD.reverses_id)
+   OR EXISTS(SELECT 1 FROM journal_lines o WHERE o.entry_id=OLD.reverses_id AND NOT EXISTS(SELECT 1 FROM journal_lines r WHERE r.entry_id=OLD.id AND r.line_no=o.line_no AND r.account_code=o.account_code AND r.debit=o.credit AND r.credit=o.debit AND r.party_id IS o.party_id AND r.branch_id IS o.branch_id AND r.warehouse_id IS o.warehouse_id)));
+END;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_je_one_reversal ON journal_entries(company_id,reverses_id) WHERE reverses_id IS NOT NULL;
+CREATE TRIGGER IF NOT EXISTS je_mark_reversed BEFORE UPDATE OF status ON journal_entries WHEN OLD.status='posted' AND NEW.status='reversed'
+BEGIN
+ SELECT RAISE(ABORT,'القيد لا يُلغى إلا بقيد عكسي مرحّل يشير إليه') WHERE NOT EXISTS(SELECT 1 FROM journal_entries r WHERE r.company_id=OLD.company_id AND r.id=NEW.reversed_by_id AND r.reverses_id=OLD.id AND r.status='posted');
+ SELECT RAISE(ABORT,'لا يُلغى قيد عكسي') WHERE OLD.reverses_id IS NOT NULL;
 END;
 CREATE TRIGGER IF NOT EXISTS je_immutable BEFORE UPDATE ON journal_entries WHEN NOT(OLD.status='posting' AND NEW.status='posted') AND NOT(OLD.status='posted' AND NEW.status='reversed' AND NEW.reversed_by_id IS NOT NULL)
 BEGIN SELECT RAISE(ABORT,'القيد المرحّل غير قابل للتعديل'); END;
-CREATE TRIGGER IF NOT EXISTS je_fields_frozen BEFORE UPDATE ON journal_entries WHEN NEW.entry_no<>OLD.entry_no OR NEW.entry_date<>OLD.entry_date OR NEW.company_id<>OLD.company_id OR IFNULL(NEW.memo,'')<>IFNULL(OLD.memo,'')
+CREATE TRIGGER IF NOT EXISTS je_fields_frozen BEFORE UPDATE ON journal_entries WHEN NEW.entry_no<>OLD.entry_no OR NEW.entry_date<>OLD.entry_date OR NEW.company_id<>OLD.company_id OR IFNULL(NEW.memo,'')<>IFNULL(OLD.memo,'') OR IFNULL(NEW.source_type,'')<>IFNULL(OLD.source_type,'') OR IFNULL(NEW.source_id,-1)<>IFNULL(OLD.source_id,-1) OR IFNULL(NEW.reverses_id,-1)<>IFNULL(OLD.reverses_id,-1) OR IFNULL(NEW.created_by,-1)<>IFNULL(OLD.created_by,-1)
 BEGIN SELECT RAISE(ABORT,'بيانات القيد غير قابلة للتعديل'); END;
 
 -- ===== المرحلة 3: المخزون والتقييم =====
@@ -74,8 +85,8 @@ CREATE TRIGGER IF NOT EXISTS doc_no_delete BEFORE DELETE ON documents BEGIN SELE
 -- الكمية بالألف (3 خانات) والقيمة بالوحدة الصغرى؛ أعداد صحيحة فلا انجراف عشري
 CREATE TABLE IF NOT EXISTS stock_moves(
  id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL,warehouse_id INTEGER NOT NULL,branch_id INTEGER NOT NULL,item_id INTEGER NOT NULL,move_date TEXT NOT NULL,
- voucher_type TEXT NOT NULL,voucher_id INTEGER NOT NULL,qty INTEGER NOT NULL CHECK(qty<>0),value INTEGER NOT NULL,bal_qty INTEGER NOT NULL,bal_value INTEGER NOT NULL,reverses_id INTEGER,
- FOREIGN KEY(company_id,warehouse_id) REFERENCES warehouses(company_id,id),FOREIGN KEY(company_id,branch_id) REFERENCES branches(company_id,id),FOREIGN KEY(company_id,item_id) REFERENCES items(company_id,id));
+ voucher_type TEXT NOT NULL,voucher_id INTEGER NOT NULL,qty INTEGER NOT NULL CHECK(qty<>0),value INTEGER NOT NULL,bal_qty INTEGER NOT NULL,bal_value INTEGER NOT NULL,reverses_id INTEGER,UNIQUE(company_id,id),
+ FOREIGN KEY(company_id,warehouse_id,branch_id) REFERENCES warehouses(company_id,id,branch_id),FOREIGN KEY(company_id,item_id) REFERENCES items(company_id,id),FOREIGN KEY(company_id,reverses_id) REFERENCES stock_moves(company_id,id));
 CREATE INDEX IF NOT EXISTS ix_sm ON stock_moves(company_id,warehouse_id,item_id,id);
 CREATE TRIGGER IF NOT EXISTS sm_no_update BEFORE UPDATE ON stock_moves BEGIN SELECT RAISE(ABORT,'حركات المخزون غير قابلة للتعديل'); END;
 CREATE TRIGGER IF NOT EXISTS sm_no_delete BEFORE DELETE ON stock_moves BEGIN SELECT RAISE(ABORT,'حركات المخزون غير قابلة للحذف') WHERE NOT EXISTS(SELECT 1 FROM reset_guard WHERE company_id=OLD.company_id); END;

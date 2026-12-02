@@ -130,8 +130,12 @@ def make_app(db_path=None):
     async def periods(req):
         s = scope(req)
         if req.method == "POST":
-            b = await body(req); return {"rows": ledger.set_period(s, req.path_params["code"], bool(b.get("closed", True)))}
+            b = await body(req); return {"rows": ledger.set_period(s, req.path_params["code"], ledger.strict_bool(b, "closed"))}
         return {"rows": ledger.periods(s)}
+
+    @h
+    async def opening_rec(req):
+        return stock.opening_reconciliation(scope(req))
 
     @h
     async def stock_entries(req):
@@ -164,6 +168,7 @@ def make_app(db_path=None):
     return Starlette(routes=[
         Route("/api/companies/{cid}/stock-entries", stock_entries, methods=["GET", "POST"]),
         Route("/api/companies/{cid}/stock-entries/{did}", stock_entry, methods=["GET", "POST"]),
+        Route("/api/companies/{cid}/reports/opening-reconciliation", opening_rec),
         Route("/api/companies/{cid}/reports/stock-balance", stock_bal),
         Route("/api/companies/{cid}/reports/stock-ledger", stock_led),
         Route("/api/companies/{cid}/reports/stock-reconciliation", stock_rec),
