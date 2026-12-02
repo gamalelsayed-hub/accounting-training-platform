@@ -134,7 +134,7 @@ def create_company(db, user, template, name=None):
     return cid
 
 
-WIPE_ORDER = ("payment_allocations", "doc_lines", "doc_amounts", "party_accounts", "stock_moves", "stock_bin", "documents", "journal_lines", "journal_entries", "fiscal_periods", "doc_series", "account_roles", "opening_stock", "items", "parties", "warehouses", "branches", "tax_templates", "accounts")
+WIPE_ORDER = ("opening_allocations", "payment_allocations", "doc_lines", "doc_amounts", "party_accounts", "stock_moves", "stock_bin", "documents", "journal_lines", "journal_entries", "fiscal_periods", "doc_series", "account_roles", "opening_stock", "items", "parties", "warehouses", "branches", "tax_templates", "accounts")
 
 
 def wipe(db, cid):

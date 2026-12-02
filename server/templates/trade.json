@@ -411,7 +411,8 @@
   "bank": "1110",
   "receivable": "1200",
   "sales": "4100",
-  "cogs": "5100"
+  "cogs": "5100",
+  "sales_returns": "4110"
  },
  "unapproved_accounts": [
   "3990"

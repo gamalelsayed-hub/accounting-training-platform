@@ -9,7 +9,7 @@ from . import ledger, stock
 from .stock import QM, to_qty, _r, _wh, _item, role, new_doc, _journal, _acct
 
 KINDS = {"purchase-orders": ("purchase-order", "PO"), "receipts": ("receipt", "GRN"),
-         "purchase-invoices": ("purchase-invoice", "PINV"), "payments": ("payment-out", "PAY")}
+         "purchase-invoices": ("purchase-invoice", "PINV"), "payments": ("payment-out", "PAY"), "purchase-returns": ("purchase-return", "PRT")}
 TYPE_KIND = {v[0]: k for k, v in KINDS.items()}
 
 
@@ -179,11 +179,51 @@ def submit_receipt(s, body):
     return _run(s, go)
 
 
+def _expense_invoice(s, body, date, ls, tax):
+    """فاتورة مشتريات غير مخزنية (مصروف): مدين حساب المصروف، ومدين ضريبة المدخلات، ودائن المورد. لا استلام ولا حركة مخزون."""
+    sup = _supplier(s, body.get("supplier"))
+    pay_acct = _payable(s, sup)
+    net, rows = 0, []
+    for i, l in enumerate(ls, 1):
+        code = str(l.get("account") or "")
+        a = s.db.execute("SELECT is_control,unapproved FROM accounts WHERE company_id=? AND code=?", (s.cid, code)).fetchone()
+        if not a:
+            raise Err(422, f"السطر {i}: حساب غير موجود ({code})")
+        if a["is_control"] or a["unapproved"]:
+            raise Err(422, f"السطر {i}: الحساب {code} حساب تحكم أو غير معتمد؛ لا يصلح لمصروف")
+        m = ledger.to_minor(l.get("amount"), f"مبلغ السطر {i}")
+        if m <= 0:
+            raise Err(422, f"السطر {i}: المبلغ يجب أن يكون موجبًا")
+        br = None
+        if l.get("branch"):
+            b = s.db.execute("SELECT id FROM branches WHERE company_id=? AND code=?", (s.cid, l["branch"])).fetchone()
+            if not b:
+                raise Err(422, f"السطر {i}: الفرع غير موجود")
+            br = b["id"]
+        rows.append({"account": code, "debit": ledger.fmt(m), "credit": "0", "branch_id": br, "memo": l.get("memo")}); net += m
+    tx = _r(Decimal(net) * Decimal(tax["rate"]) / 100)
+    if tx and not tax["input_account"]:
+        raise Err(422, "قالب الضريبة بلا حساب مدخلات")
+    did = new_doc(s, "purchase-invoice", "PINV", date, body.get("memo"), {"supplier": sup["code"], "tax_code": tax["code"], "tax_rate": tax["rate"], "payable_account": pay_acct,
+                                                                         "expense": [{"account": r["account"], "amount": r["debit"], "memo": r["memo"]} for r in rows]})
+    if tx:
+        rows.append({"account": tax["input_account"], "debit": ledger.fmt(tx), "credit": "0"})
+    rows.append({"account": pay_acct, "credit": ledger.fmt(net + tx), "debit": "0", "party_id": sup["id"]})
+    _journal(s, date, "فاتورة مصروفات", rows, did)
+    _amounts(s, did, sup["id"], net, tx)
+    audit(s.db, s.cid, s.user["id"], "pinv.expense.submit", {"doc": did})
+    return did
+
+
 def submit_invoice(s, body):
     date = _date(body); ls = _lines_in(body); tax = _tax(s, body.get("tax_code"))
 
     def go():
         _period_open(s, date)
+        if any("account" in l for l in ls):
+            if not all("account" in l and "receipt_line_id" not in l for l in ls):
+                raise Err(422, "لا تُخلط سطور المصروفات بسطور الاستلام في فاتورة واحدة")
+            return _expense_invoice(s, body, date, ls, tax)
         sup, prior, per_line = None, [], []
         for i, l in enumerate(ls, 1):
             r = _src(s, l.get("receipt_line_id"), "receipt", i)
@@ -264,13 +304,92 @@ def submit_payment(s, body):
     return _run(s, go)
 
 
+def _invoice_group(s, r, kind_tax_account):
+    """بيانات الفاتورة الأصلية: نسبة ضريبتها المحفوظة وحساب الضريبة وحساب الذمم."""
+    d = json.loads(s.db.execute("SELECT data FROM documents WHERE company_id=? AND id=?", (s.cid, r["doc_id"])).fetchone()[0])
+    t = s.db.execute("SELECT * FROM tax_templates WHERE company_id=? AND code=?", (s.cid, d["tax_code"])).fetchone()
+    acct = t[kind_tax_account] if t else None
+    return d, Decimal(d["tax_rate"]), acct
+
+
+RETURN_TYPES = ("sales-return", "purchase-return")
+
+
+def _return_net(s, r, q):
+    """صافي المرتجع لسطر فاتورة بتراكم دقيق: لا يتجاوز مجموع المرتجعات صافي السطر الأصلي بسبب التقريب."""
+    qb, nb = s.db.execute("""SELECT COALESCE(SUM(n.qty),0),COALESCE(SUM(n.net_minor),0) FROM doc_lines n JOIN documents nd ON nd.company_id=n.company_id AND nd.id=n.doc_id
+        WHERE n.company_id=? AND n.src_line_id=? AND nd.status='submitted' AND nd.doc_type IN('sales-return','purchase-return')""", (s.cid, r["id"])).fetchone()
+    return _r(Decimal(qb + q) * r["unit_minor"] / QM) - nb
+
+
+def _return_tax(s, inv_id, g_net, rate):
+    """ضريبة المرتجع بتراكم دقيق على مستوى الفاتورة: المرتجع الكامل يعيد ضريبة الفاتورة بالقرش. g_net صافي هذا المرتجع على الفاتورة (سطوره أُدخلت ولم يُدخل تخصيصه بعد)."""
+    allocs = s.db.execute("""SELECT COALESCE(SUM(a.amount),0) FROM payment_allocations a JOIN documents p ON p.company_id=a.company_id AND p.id=a.payment_doc_id
+        WHERE a.company_id=? AND a.invoice_doc_id=? AND p.status='submitted' AND p.doc_type IN('sales-return','purchase-return')""", (s.cid, inv_id)).fetchone()[0]
+    nets = s.db.execute("""SELECT COALESCE(SUM(n.net_minor),0) FROM doc_lines n JOIN documents nd ON nd.company_id=n.company_id AND nd.id=n.doc_id JOIN doc_lines i ON i.company_id=n.company_id AND i.id=n.src_line_id
+        WHERE n.company_id=? AND i.doc_id=? AND nd.status='submitted' AND nd.doc_type IN('sales-return','purchase-return')""", (s.cid, inv_id)).fetchone()[0]
+    prior_tax = allocs - (nets - g_net)
+    return _r(Decimal(nets) * rate / 100) - prior_tax
+
+
+def submit_return(s, body):
+    """مرتجع مشتريات: من سطور فاتورة شراء. يخرج المخزون بالمتوسط الحالي ويُخفض ذمة المورد بقيمة الفاتورة، والفرق إلى فروق الأسعار.
+    يُخصَّص تلقائيًا على الفاتورة الأصلية فيُخفض رصيدها المتبقي (لا يُسمح بتجاوزه)."""
+    date = _date(body); ls = _lines_in(body)
+
+    def go():
+        _period_open(s, date)
+        sup, prior, per, groups = None, [], [], {}
+        for i, l in enumerate(ls, 1):
+            r = _src(s, l.get("invoice_line_id"), "purchase-invoice", i)
+            if sup and sup["id"] != r["party_id"]:
+                raise Err(422, f"السطر {i}: الفاتورة لمورد مختلف")
+            sup = sup or dict(s.db.execute("SELECT * FROM parties WHERE company_id=? AND id=?", (s.cid, r["party_id"])).fetchone())
+            prior.append((r["doc_date"], r["doc_no"])); per.append((i, l, r))
+        _not_before(date, prior, "الفاتورة")
+        did = new_doc(s, "purchase-return", "PRT", date, body.get("memo"), {"supplier": sup["code"]})
+        stock_cr, var, net_t, tax_t, allocs = {}, 0, 0, 0, {}
+        for i, l, r in per:
+            q = _qty(l.get("qty"), i)
+            wh = dict(s.db.execute("SELECT * FROM warehouses WHERE company_id=? AND id=?", (s.cid, r["warehouse_id"])).fetchone())
+            v, _ = stock.move_out(s, wh, r["item_id"], date, q, "purchase-return", did)
+            n = _return_net(s, r, q)
+            _ins_line(s, did, i, r["item_id"], wh["id"], q, r["unit_minor"], v, n, r["id"])
+            k = (wh["id"], _acct(wh), wh["branch_id"]); stock_cr[k] = stock_cr.get(k, 0) + v
+            var += n - v
+            g = allocs.setdefault(r["doc_id"], {"net": 0, "data": None}); g["net"] += n
+        lines = []
+        for inv_id, g in allocs.items():
+            d, rate, tacct = _invoice_group(s, {"doc_id": inv_id}, "input_account")
+            tx = _return_tax(s, inv_id, g["net"], rate)
+            if tx and not tacct:
+                raise Err(422, "حساب ضريبة المدخلات للفاتورة الأصلية غير معرّف")
+            g.update(tax=tx, gross=g["net"] + tx)
+            lines.append({"account": d["payable_account"], "debit": ledger.fmt(g["net"] + tx), "credit": "0", "party_id": sup["id"]})
+            if tx:
+                lines.append({"account": tacct, "credit": ledger.fmt(tx), "debit": "0"})
+            net_t += g["net"]; tax_t += tx
+        for (w, acct, br), v in stock_cr.items():
+            if v:
+                lines.append({"account": acct, "credit": ledger.fmt(v), "debit": "0", "warehouse_id": w, "branch_id": br})
+        if var:
+            lines.append({"account": role(s.db, s.cid, "purchase_variance"), "credit": ledger.fmt(var) if var > 0 else "0", "debit": ledger.fmt(-var) if var < 0 else "0"})
+        _journal(s, date, "مرتجع مشتريات", lines, did)
+        _amounts(s, did, sup["id"], net_t, tax_t)
+        for inv_id, g in allocs.items():
+            s.db.execute("INSERT INTO payment_allocations(company_id,payment_doc_id,invoice_doc_id,amount) VALUES(?,?,?,?)", (s.cid, did, inv_id, g["gross"]))
+        audit(s.db, s.cid, s.user["id"], "purchase-return.submit", {"doc": did})
+        return did
+    return _run(s, go)
+
+
 def cancel(s, did, date=None):
     d = s.db.execute("SELECT * FROM documents WHERE company_id=? AND id=?", (s.cid, did)).fetchone()
     if not d or d["doc_type"] not in TYPE_KIND:
         raise Err(404, "المستند غير موجود")
     if d["status"] == "cancelled":
         raise Err(409, "المستند ملغى مسبقًا")
-    if d["doc_type"] in ("receipt", "delivery"):
+    if d["doc_type"] in stock.STOCK_DOCS:
         try:
             stock.cancel_stock_entry(s, did, date, extra=run_checks)
         except sqlite3.DatabaseError as e:
@@ -331,7 +450,7 @@ def check_ap(s, raise_on_fail=False):
     for p in db.execute("SELECT id,code FROM parties WHERE company_id=? AND kind='supplier' ORDER BY id", (cid,)).fetchall():
         if accts:
             qs = ",".join("?" * len(accts))
-            gl = db.execute(f"SELECT COALESCE(SUM(l.credit-l.debit),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.company_id=? AND l.party_id=? AND l.account_code IN({qs}) AND e.status IN('posted','reversed') AND (e.source_type='document' AND e.source_id IN(SELECT id FROM documents WHERE company_id=e.company_id AND doc_type IN('purchase-invoice','payment-out')) OR e.source_type='reversal' AND e.source_id IN(SELECT x.id FROM journal_entries x JOIN documents dd ON dd.company_id=x.company_id AND dd.id=x.source_id AND x.source_type='document' WHERE x.company_id=e.company_id AND dd.doc_type IN('purchase-invoice','payment-out')))", [cid, p["id"], *sorted(accts)]).fetchone()[0]
+            gl = db.execute(f"SELECT COALESCE(SUM(l.credit-l.debit),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.company_id=? AND l.party_id=? AND l.account_code IN({qs}) AND e.status IN('posted','reversed') AND (e.source_type='document' AND e.source_id IN(SELECT id FROM documents WHERE company_id=e.company_id AND doc_type IN('purchase-invoice','payment-out','purchase-return')) OR e.source_type='reversal' AND e.source_id IN(SELECT x.id FROM journal_entries x JOIN documents dd ON dd.company_id=x.company_id AND dd.id=x.source_id AND x.source_type='document' WHERE x.company_id=e.company_id AND dd.doc_type IN('purchase-invoice','payment-out','purchase-return')))", [cid, p["id"], *sorted(accts)]).fetchone()[0]
         else:
             gl = 0
         inv = db.execute("SELECT COALESCE(SUM(x.gross),0) FROM doc_amounts x JOIN documents d ON d.company_id=x.company_id AND d.id=x.doc_id WHERE x.company_id=? AND x.party_id=? AND d.doc_type='purchase-invoice' AND d.status='submitted'", (cid, p["id"])).fetchone()[0]
@@ -366,4 +485,4 @@ def set_payable_account(s, party_code, account):
 
 
 CHECKS.extend([check_grni, check_ap])
-SUBMIT = {"purchase-orders": submit_order, "receipts": submit_receipt, "purchase-invoices": submit_invoice, "payments": submit_payment}
+SUBMIT = {"purchase-orders": submit_order, "receipts": submit_receipt, "purchase-invoices": submit_invoice, "payments": submit_payment, "purchase-returns": submit_return}

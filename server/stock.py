@@ -7,6 +7,7 @@ from . import ledger
 from .core import _load_template as core_template
 
 QM = 1000
+STOCK_DOCS = ("receipt", "delivery", "sales-return", "purchase-return")   # مستندات تحرّك المخزون وتُلغى بعكس حركاتها
 
 
 def to_qty(v, what="الكمية"):
@@ -200,7 +201,7 @@ def cancel_stock_entry(s, did, date=None, extra=None):
             raise Err(404, "المستند غير موجود")
         if d["status"] == "cancelled":
             raise Err(409, "المستند ملغى مسبقًا")
-        if not (d["doc_type"].startswith("stock-") or d["doc_type"] in ("receipt", "delivery")):
+        if not (d["doc_type"].startswith("stock-") or d["doc_type"] in STOCK_DOCS):
             raise Err(409, "هذا النوع لا يُلغى من هنا")
         cdate = ledger._date_ok(date) if date else d["doc_date"]
         if cdate < d["doc_date"]:
