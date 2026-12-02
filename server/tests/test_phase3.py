@@ -40,7 +40,7 @@ class Opening(Base):
         self.assertEqual((by["1320"]["stock_value"], by["1320"]["gl_balance"]), ("3200.00", "3200.00"))
         self.assertEqual(by["1321"]["stock_value"], "0.00")
         tb = self.a.call("GET", self.u + "/reports/trial-balance")[1]
-        self.assertTrue(tb["balanced"]); self.assertEqual(tb["total_debit"], "963200.00")
+        self.assertTrue(tb["balanced"]); self.assertEqual(tb["total_debit"], "1023200.00")      # الافتتاحي المعتمد 2026-12-02
 
     def test_opening_customer_balances_by_party(self):
         parties = {p["id"]: p for p in self.a.call("GET", self.u + "/parties")[1]["rows"]}

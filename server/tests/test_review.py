@@ -33,7 +33,7 @@ class OpeningBalances(B):
         self.assertTrue(r["posting_ok"], r["posting_issues"]); self.assertEqual(r["total_debit"], r["total_credit"])
         self.assertEqual({x["account"] for x in r["rows"]}, {l["account"] for l in TPL["opening_balances"]})
         self.assertTrue(all(x["posted_matches_template"] for x in r["rows"]))
-        self.assertFalse(r["ok"]); self.assertFalse(r["approved"])
+        self.assertTrue(r["ok"]); self.assertTrue(r["approved"])        # بعد اعتماد المالك للأرصدة الافتتاحية (2026-12-02)
 
     def test_trial_balance_at_opening_date_equals_template(self):
         tb = self.a.call("GET", self.u + "/reports/trial-balance?to=2026-01-01")[1]; self.assertTrue(tb["balanced"])
@@ -57,7 +57,7 @@ class OpeningBalances(B):
     def test_reset_reloads_identical_opening(self):
         self.je([L("1100", "5"), L("4100", "0", "5")]); self.a.call("POST", self.u + "/reset", {})
         self.assertTrue(self.a.call("GET", self.u + "/reports/opening-reconciliation")[1]["posting_ok"])
-        self.assertEqual(self.a.call("GET", self.u + "/reports/trial-balance?to=2026-12-31")[1]["total_debit"], "963200.00")
+        self.assertEqual(self.a.call("GET", self.u + "/reports/trial-balance?to=2026-12-31")[1]["total_debit"], "1023200.00")
 
     def test_opening_report_isolated(self):
         self.assertEqual(self.b.call("GET", self.u + "/reports/opening-reconciliation")[0], 404)
@@ -203,20 +203,19 @@ if __name__ == "__main__":
 
 
 class UnapprovedOpeningDiff(B):
-    def test_capital_not_used_and_suspense_holds_traced_amount(self):
+    def test_approved_capital_replaces_suspense(self):
         tb = self.a.call("GET", self.u + "/reports/trial-balance?to=2026-01-01")[1]
         by = {r["account"]: r for r in tb["rows"]}
-        self.assertNotIn("3100", by)
-        self.assertEqual((by["3990"]["closing"], by["3990"]["unapproved"]), ("-935200.00", True))
-        self.assertEqual(tb["unapproved_balance"], "-935200.00"); self.assertTrue(tb["unapproved_note"])
-        self.assertFalse(any(r["unapproved"] for a, r in by.items() if a != "3990"))
+        self.assertNotIn("3990", by)                                      # الحساب المؤقت بلا رصيد
+        self.assertEqual((by["3100"]["closing"], by["3300"]["closing"], by["1820"]["closing"]), ("-960000.00", "-35200.00", "60000.00"))
+        self.assertIsNone(tb["unapproved_note"]); self.assertFalse(any(r["unapproved"] for r in by.values()))
 
     def test_provenance_separates_spec_derived_balancing(self):
         r = self.a.call("GET", self.u + "/reports/opening-reconciliation")[1]; g = r["provenance_groups"]
-        self.assertEqual(sorted(g["spec"]), ["1100", "1110", "1200"]); self.assertEqual(g["balancing"], ["3990"])
+        self.assertEqual(sorted(g["spec"]), ["1100", "1110", "1200"]); self.assertEqual(g["balancing"], [])
+        self.assertEqual(sorted(g["approved_assumption"]), ["1820", "3100", "3300"])
         row = {x["account"]: x for x in r["rows"]}
-        self.assertEqual((row["1300"]["provenance"], row["1300"]["spec_value"]), ("derived", "400000.00"))
-        self.assertEqual(row["3990"]["traced_from"], "3100")
+        self.assertEqual((row["1300"]["provenance"], row["1300"]["spec_value"], row["1300"]["status"]), ("derived", "400000.00", "approved_differs_from_spec"))
 
     def test_suspense_cannot_be_moved_by_anyone(self):
         for lines in ([L("3990", "100"), L("3100", "0", "100")], [L("3100", "100"), L("3990", "0", "100")], [L("3990", "1"), L("1100", "0", "1")]):

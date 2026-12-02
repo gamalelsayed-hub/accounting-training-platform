@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-02 14:57",
+ "generated": "2026-12-02 15:06",
  "days": [
   {
    "day": "T01",
@@ -16,13 +16,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "side_accounts_zero": true,
    "reconciliations": {
     "stock-reconciliation": true,
@@ -46,13 +40,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "side_accounts_zero": true,
    "reconciliations": {
     "stock-reconciliation": true,
@@ -80,13 +68,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "side_accounts_zero": true,
    "reconciliations": {
     "stock-reconciliation": true,
@@ -110,13 +92,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "side_accounts_zero": true,
    "reconciliations": {
     "stock-reconciliation": true,
@@ -148,13 +124,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "side_accounts_zero": true,
    "reconciliations": {
     "stock-reconciliation": true,
@@ -178,13 +148,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "side_accounts_zero": true,
    "reconciliations": {
     "stock-reconciliation": true,
@@ -208,13 +172,7 @@
    ],
    "tb_balanced": true,
    "diffs": [],
-   "known_differences": [
-    {
-     "local_account": "3100",
-     "server_account": "3990",
-     "amount": "-935200.00"
-    }
-   ],
+   "known_differences": [],
    "side_accounts_zero": true,
    "reconciliations": {
     "stock-reconciliation": true,
@@ -228,9 +186,7 @@
    "independent_wac_cogs_of_day": "0"
   }
  ],
- "known_mapping": {
-  "3100": "3990"
- },
+ "known_mapping": {},
  "valuation_divergence_probe": {
   "static_cost_case_text": "600",
   "backend_wac_cogs": "681.82",

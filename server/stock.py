@@ -335,14 +335,18 @@ def opening_status(s):
     for l in t["opening_balances"]:
         a, pv = l["account"], l.get("provenance", "unknown")
         g = got.get(a, 0)
-        r = {"account": a, "provenance": pv, "posted": _sfmt(g), "approved": pv == "spec"}
+        ok_ = pv == "spec" or l.get("approved") is True
+        r = {"account": a, "provenance": pv, "posted": _sfmt(g), "approved": ok_}
+        if l.get("approved") is True:
+            r.update(approved_on=l.get("approved_on"), approved_by=l.get("approved_by"))
         if "spec_value" in l:
             sv = ledger.to_minor(l["spec_value"]) * (1 if g >= 0 else -1)
             r.update(spec_value=_sfmt(sv), spec_diff=_sfmt(g - sv), matches_spec=g == sv)
         for k in ("traced_from", "note"):
             if k in l:
                 r[k] = l[k]
-        r["status"] = ("approved" if pv == "spec" else "derived_spec_mismatch" if r.get("matches_spec") is False
+        r["status"] = ("approved" if pv == "spec" else "approved_differs_from_spec" if ok_ and r.get("matches_spec") is False else "approved_by_owner" if ok_
+                       else "derived_spec_mismatch" if r.get("matches_spec") is False
                        else "derived_unapproved" if pv == "derived" else "balancing_unapproved" if pv == "balancing" else "unknown_unapproved")
         out[a] = r
     return out
@@ -384,12 +388,12 @@ def opening_reconciliation(s):
     tot = db.execute("SELECT SUM(debit),SUM(credit) FROM journal_lines WHERE entry_id=?", (doc["journal_entry_id"],)).fetchone()
     if tot[0] != tot[1]:
         posting_issues.append("القيد الافتتاحي غير متوازن")
-    spec_diffs = [{"account": r["account"], "posted": r["posted"], "spec_value": r["spec_value"], "diff": r["spec_diff"]} for r in rows if r.get("matches_spec") is False]
-    approval_issues = [f"الحساب {d['account']}: المرحَّل {d['posted']} والمواصفات الأصلية {d['spec_value']}، الفرق {d['diff']} غير معتمد" for d in spec_diffs]
+    spec_diffs = [{"account": r["account"], "posted": r["posted"], "spec_value": r["spec_value"], "diff": r["spec_diff"], "approved": r["approved"]} for r in rows if r.get("matches_spec") is False]
+    approval_issues = [f"الحساب {r['account']}: المرحَّل {r['posted']} والمواصفات الأصلية {r['spec_value']}، الفرق {r['spec_diff']} غير معتمد" for r in rows if r.get("matches_spec") is False and not r["approved"]]
     approval_issues += [f"الحساب {r['account']}: رصيد {'موازن مؤقت' if r['provenance'] == 'balancing' else 'مشتق'} غير معتمد ({r['posted']})" for r in rows if not r["approved"] and r.get("matches_spec") is not False]
-    groups = {k: [r["account"] for r in rows if r.get("provenance") == k] for k in ("spec", "derived", "balancing")}
+    groups = {k: [r["account"] for r in rows if r.get("provenance") == k] for k in ("spec", "derived", "balancing", "approved_assumption")}
     return {"ok": not posting_issues and not approval_issues, "posting_ok": not posting_issues, "approved": not approval_issues,
             "rows": rows, "issues": posting_issues + approval_issues, "posting_issues": posting_issues, "approval_issues": approval_issues,
             "spec_differences": spec_diffs, "provenance_groups": groups,
-            "legend": {"spec": "مطابق لمواصفات الحالات الأصلية", "derived": "محسوب بالمحرك القديم (غير معتمد)", "balancing": "موازن مؤقت غير معتمد"},
+            "legend": {"spec": "مطابق لمواصفات الحالات الأصلية", "derived": "محسوب بالمحرك القديم (معتمد إن حمل approved)", "balancing": "موازن مؤقت غير معتمد", "approved_assumption": "افتراض اعتمده المالك"},
             "total_debit": ledger.fmt(tot[0]), "total_credit": ledger.fmt(tot[1])}
