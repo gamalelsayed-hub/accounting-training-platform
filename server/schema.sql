@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE NOT NU
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS companies(id INTEGER PRIMARY KEY,owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,template TEXT NOT NULL,country TEXT NOT NULL,currency TEXT NOT NULL,
  valuation_method TEXT NOT NULL DEFAULT 'wac' CHECK(valuation_method IN('wac','fifo')),
- negative_stock TEXT NOT NULL DEFAULT 'block' CHECK(negative_stock IN('block','warn')),
+ negative_stock TEXT NOT NULL DEFAULT 'block' CHECK(negative_stock IN('block')),
  exam_mode INTEGER NOT NULL DEFAULT 0 CHECK(exam_mode IN(0,1)),allow_manual_control INTEGER NOT NULL DEFAULT 0 CHECK(allow_manual_control IN(0,1)),
  default_tax_code TEXT,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS ix_company_owner ON companies(owner_user_id);
@@ -104,6 +104,9 @@ CREATE TRIGGER IF NOT EXISTS acct_unapproved_frozen BEFORE UPDATE OF unapproved 
 BEGIN SELECT RAISE(ABORT,'اعتماد الرصيد لا يتم بتعديل مباشر'); END;
 
 -- ===== إصلاحات المراجعة =====
+-- المخزون السالب ممنوع منعًا تامًا (قرار معتمد: المنع فقط لكل الشركات وكل الأوضاع)
+CREATE TRIGGER IF NOT EXISTS bin_no_negative_i BEFORE INSERT ON stock_bin WHEN NEW.qty<0 BEGIN SELECT RAISE(ABORT,'المخزون السالب ممنوع'); END;
+CREATE TRIGGER IF NOT EXISTS bin_no_negative_u BEFORE UPDATE ON stock_bin WHEN NEW.qty<0 BEGIN SELECT RAISE(ABORT,'المخزون السالب ممنوع'); END;
 -- لا قيمة متبقية لصنف كميته صفر في أي مستودع
 CREATE TRIGGER IF NOT EXISTS bin_zero_qty_zero_value_i BEFORE INSERT ON stock_bin WHEN NEW.qty=0 AND NEW.value<>0 BEGIN SELECT RAISE(ABORT,'كمية الصنف صفر ولا يجوز أن تبقى له قيمة'); END;
 CREATE TRIGGER IF NOT EXISTS bin_zero_qty_zero_value_u BEFORE UPDATE ON stock_bin WHEN NEW.qty=0 AND NEW.value<>0 BEGIN SELECT RAISE(ABORT,'كمية الصنف صفر ولا يجوز أن تبقى له قيمة'); END;

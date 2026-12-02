@@ -134,81 +134,50 @@ class CancelDate(B):
         self.assertEqual(self.a.call("GET", f"{self.u}/stock-entries/{d['id']}")[1]["status"], "submitted")
 
 
-# ---------- (3) المخزون السالب وإعادة التوريد ----------
+# ---------- (3) المخزون السالب: ممنوع منعًا تامًا ----------
 class NegativeStock(B):
-    """w1 يبدأ بالصنف i6: 128 وحدة × 25 = 3,200 (رصيد موجب)."""
-    def setUp(self):
-        super().setUp(); self.a.call("PATCH", self.u + "/settings", {"negative_stock": "warn"})
-
+    """w1 يبدأ بالصنف i6: 128 وحدة × 25 = 3,200."""
     def bin(self, w="w1", i="i6"):
         db = self.raw(); wid = db.execute("SELECT id FROM warehouses WHERE company_id=? AND code=?", (self.ca, w)).fetchone()[0]
         iid = db.execute("SELECT id FROM items WHERE company_id=? AND code=?", (self.ca, i)).fetchone()[0]
         r = db.execute("SELECT qty,value FROM stock_bin WHERE company_id=? AND warehouse_id=? AND item_id=?", (self.ca, wid, iid)).fetchone(); db.close(); return r
 
-    def test_issue_beyond_balance_then_restock_at_different_cost_through_zero_to_positive(self):
-        c0 = self.tbv("5100")
-        # صرف يتجاوز الرصيد: 150 من 128 ⇒ −22 بتكلفة تقديرية 25 (آخر متوسط)
-        d = self.tx([{"item": "i6", "qty": "150", "from": "w1", "to": "w2"}]); self.assertTrue(d["warnings"])
-        self.assertEqual(self.bin(), (-22000, -55000)); self.ok()
-        # وارد بتكلفة 30 يغطي العجز بالضبط ⇒ كمية صفر وقيمة صفر، والفرق 22 × (30−25) = 110 إلى حساب الفرق
-        r = self.adj([{"item": "i6", "warehouse": "w1", "counted": "0", "rate": "30"}])
-        self.assertEqual(self.bin(), (0, 0))
-        self.assertEqual(self.tbv("5100") - c0, Decimal("110"))
-        lines = {(l["account"], l["debit"], l["credit"]) for l in self.je(r["journal_entry_id"])["lines"]}
-        self.assertEqual(lines, {("1320", "550.00", "0.00"), ("5100", "110.00", "0.00"), ("4150", "0.00", "660.00")}); self.ok()
-        # وارد لاحق يجعل الرصيد موجبًا: 40 × 31 — بلا فرق لأن الرصيد صفر
-        self.adj([{"item": "i6", "warehouse": "w1", "counted": "40", "rate": "31"}], date="2026-01-13")
-        self.assertEqual(self.bin(), (40000, 124000)); self.assertEqual(self.tbv("5100") - c0, Decimal("110")); self.ok()
-
-    def test_single_receipt_crossing_from_negative_to_positive(self):
-        self.tx([{"item": "i6", "qty": "150", "from": "w1", "to": "w2"}])            # −22 بقيمة −550
-        r = self.adj([{"item": "i6", "warehouse": "w1", "counted": "30", "rate": "30"}])   # وارد 52 × 30 = 1,560
-        self.assertEqual(self.bin(), (30000, 90000))            # الباقي بسعر الوارد تمامًا: 30 × 30
-        self.assertEqual(self.tbv("5100"), Decimal("110"))      # 22 × 5
-        self.assertEqual(self.tbv("1320"), Decimal("900")); self.ok()
-
-    def test_cheaper_restock_credits_variance(self):
-        self.tx([{"item": "i6", "qty": "150", "from": "w1", "to": "w2"}])
-        self.adj([{"item": "i6", "warehouse": "w1", "counted": "0", "rate": "20"}])
-        self.assertEqual(self.bin(), (0, 0)); self.assertEqual(self.tbv("5100"), Decimal("-110")); self.ok()
-
-    def test_partial_cover_keeps_remaining_deficit_at_its_cost(self):
-        self.tx([{"item": "i6", "qty": "150", "from": "w1", "to": "w2"}])            # −22 @ 25
-        st, r = self.a.call("POST", self.u + "/stock-entries", {"type": "transfer", "date": "2026-01-11", "lines": [{"item": "i6", "qty": "10", "from": "w0", "to": "w1"}]}); self.assertEqual(st, 200, r)
-        self.assertEqual(self.bin(), (-12000, -30000))           # الباقي −12 بسعر 25
-        self.assertEqual(self.tbv("5100"), Decimal(0)); self.ok()   # المصدر w0 متوسطه 25 فلا فرق
-
-    def test_transfer_in_at_different_cost_covers_deficit_with_variance(self):
-        self.tx([{"item": "i6", "qty": "150", "from": "w1", "to": "w2"}])            # w1 −22 @25
-        self.adj([{"item": "i6", "warehouse": "w0", "counted": "850", "rate": "1"}], date="2026-01-10")  # w0 ما زال 800@25 + 50 بمتوسط 25 (رصيد موجب ⇒ يأخذ المتوسط)
-        self.adj([{"item": "i6", "warehouse": "w2", "counted": "0"}], date="2026-01-11")   # w2 يُفرَّغ
-        self.adj([{"item": "i6", "warehouse": "w2", "counted": "22", "rate": "40"}], date="2026-01-12")  # w2: 22 @ 40
-        r = self.tx([{"item": "i6", "qty": "22", "from": "w2", "to": "w1"}], date="2026-01-13")
-        self.assertEqual(self.bin(), (0, 0)); self.assertEqual(self.tbv("5100"), Decimal("330"))      # 22 × (40−25)
-        accts = {l["account"] for l in self.je(r["journal_entry_id"])["lines"]}; self.assertEqual(accts, {"1321", "1320", "5100"}); self.ok()
-
-    def test_cancel_crossing_document_restores_negative_balance_exactly(self):
-        self.tx([{"item": "i6", "qty": "150", "from": "w1", "to": "w2"}])
-        r = self.adj([{"item": "i6", "warehouse": "w1", "counted": "30", "rate": "30"}])
-        self.cancel(r["id"]); self.assertEqual(self.bin(), (-22000, -55000)); self.assertEqual(self.tbv("5100"), Decimal(0)); self.ok()
-
-    def test_block_policy_and_exam_mode_still_block(self):
-        self.a.call("PATCH", self.u + "/settings", {"negative_stock": "block"})
-        self.tx([{"item": "i6", "qty": "150", "from": "w1", "to": "w2"}], expect=422)
-        self.a.call("PATCH", self.u + "/settings", {"negative_stock": "warn", "exam_mode": True})
-        self.tx([{"item": "i6", "qty": "150", "from": "w1", "to": "w2"}], expect=422)
-
-    def test_zero_quantity_with_value_is_rejected_by_db(self):
+    def test_warn_policy_no_longer_exists(self):
+        self.assertEqual(self.a.call("PATCH", self.u + "/settings", {"negative_stock": "warn"})[0], 422)
+        s = self.a.call("GET", self.u + "/settings")[1]; self.assertEqual((s["negative_stock"], s["effective_negative_stock"]), ("block", "block"))
         db = self.raw()
-        with self.assertRaises(sqlite3.DatabaseError):
-            db.execute("UPDATE stock_bin SET qty=0,value=5 WHERE company_id=?", (self.ca,))
+        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE companies SET negative_stock='warn' WHERE id=?", (self.ca,))
         db.close()
 
-    def test_missing_variance_role_fails_instead_of_silently_dropping(self):
-        db = self.raw(); db.execute("DELETE FROM account_roles WHERE company_id=? AND role='negative_stock_variance'", (self.ca,)); db.commit(); db.close()
-        self.tx([{"item": "i6", "qty": "150", "from": "w1", "to": "w2"}])
-        st, r = self.a.call("POST", self.u + "/stock-entries", {"type": "adjustment", "date": "2026-01-12", "lines": [{"item": "i6", "warehouse": "w1", "counted": "0", "rate": "30"}]})
-        self.assertEqual(st, 422); self.assertIn("negative_stock_variance", r["error"]); self.assertEqual(self.bin(), (-22000, -55000)); self.ok()
+    def test_issue_beyond_balance_rejected_with_no_trace(self):
+        before = (self.bin(), self.bal("w2", "i6"), self.tbv("1320"), self.tbv("1321"))
+        n = len(self.a.call("GET", self.u + "/stock-entries")[1]["rows"])
+        st, r = self.tr([{"item": "i6", "qty": "128.001", "from": "w1", "to": "w2"}]); self.assertEqual(st, 422); self.assertIn("المتاح 128.000", r["error"])
+        self.assertEqual((self.bin(), self.bal("w2", "i6"), self.tbv("1320"), self.tbv("1321")), before)
+        self.assertEqual(len(self.a.call("GET", self.u + "/stock-entries")[1]["rows"]), n); self.ok()
+
+    def test_issue_exactly_whole_balance_leaves_zero_qty_and_zero_value(self):
+        self.tx([{"item": "i6", "qty": "128", "from": "w1", "to": "w2"}])
+        self.assertEqual(self.bin(), (0, 0)); self.ok()
+        # وارد لاحق بتكلفة مختلفة يبدأ من صفر نظيف: لا أثر للتكلفة السابقة
+        self.adj([{"item": "i6", "warehouse": "w1", "counted": "40", "rate": "31"}], date="2026-01-13")
+        self.assertEqual(self.bin(), (40000, 124000)); self.ok()
+
+    def test_repeated_partial_issues_drain_value_exactly(self):
+        self.adj([{"item": "i4", "warehouse": "w1", "counted": "3", "rate": "3.33"}])     # 3 × 3.33 = 9.99
+        for d in ("2026-01-13", "2026-01-14", "2026-01-15"):
+            self.tx([{"item": "i4", "qty": "1", "from": "w1", "to": "w2"}], date=d)
+        self.assertEqual(self.bin(i="i4"), (0, 0)); self.ok()
+
+    def test_exam_mode_also_blocks(self):
+        self.a.call("PATCH", self.u + "/settings", {"exam_mode": True})
+        self.tx([{"item": "i6", "qty": "129", "from": "w1", "to": "w2"}], expect=422)
+
+    def test_db_rejects_negative_or_zero_qty_with_value(self):
+        db = self.raw()
+        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE stock_bin SET qty=-1 WHERE company_id=?", (self.ca,))
+        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE stock_bin SET qty=0,value=5 WHERE company_id=?", (self.ca,))
+        db.close()
 
 
 # ---------- (5) حركة بلا رصيد ----------

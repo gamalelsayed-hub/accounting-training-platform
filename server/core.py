@@ -175,7 +175,7 @@ class Scope:
         c = self.company
         return {"valuation_method": c["valuation_method"], "negative_stock": c["negative_stock"], "exam_mode": bool(c["exam_mode"]),
                 "default_tax_code": c["default_tax_code"], "fifo_available": False, "allow_manual_control": bool(c["allow_manual_control"]),
-                "effective_negative_stock": "block" if c["exam_mode"] else c["negative_stock"]}
+                "effective_negative_stock": "block"}
 
     def update_settings(self, body):
         c, upd = self.company, {}
@@ -186,8 +186,8 @@ class Scope:
                 raise Err(422, "طريقة تقييم غير معروفة")
             upd["valuation_method"] = "wac"
         if "negative_stock" in body:
-            if body["negative_stock"] not in ("block", "warn"):
-                raise Err(422, "سياسة المخزون السالب: block أو warn")
+            if body["negative_stock"] != "block":
+                raise Err(422, "المخزون السالب ممنوع في كل الشركات؛ السياسة الوحيدة المتاحة block")
             upd["negative_stock"] = body["negative_stock"]
         from .ledger import strict_bool
         if "exam_mode" in body:

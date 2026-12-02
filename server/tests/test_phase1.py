@@ -103,8 +103,9 @@ class T(unittest.TestCase):
     def test_negative_stock_policy(self):
         u = f"/api/companies/{self.ca}/settings"
         self.assertEqual(self.a.call("GET", u)[1]["effective_negative_stock"], "block")
-        self.assertEqual(self.a.call("PATCH", u, {"negative_stock": "warn"})[1]["effective_negative_stock"], "warn")
+        self.assertEqual(self.a.call("PATCH", u, {"negative_stock": "warn"})[0], 422)          # المنع فقط (قرار معتمد)
         self.assertEqual(self.a.call("PATCH", u, {"exam_mode": True})[1]["effective_negative_stock"], "block")
+        self.assertEqual(self.a.call("PATCH", u, {"exam_mode": False})[1]["effective_negative_stock"], "block")
         self.assertEqual(self.a.call("PATCH", u, {"negative_stock": "allow"})[0], 422)
 
     def test_branch_warehouse_hierarchy(self):
@@ -119,7 +120,7 @@ class T(unittest.TestCase):
 
     def test_reset_restores_template(self):
         u = f"/api/companies/{self.ca}"
-        self.a.call("POST", u + "/branches", {"code": "B9", "name": "x"}); self.a.call("PATCH", u + "/settings", {"negative_stock": "warn", "exam_mode": True})
+        self.a.call("POST", u + "/branches", {"code": "B9", "name": "x"}); self.a.call("PATCH", u + "/settings", {"exam_mode": True})
         self.assertEqual(self.a.call("POST", u + "/reset", {})[0], 200)
         self.assertEqual(len(self.a.call("GET", u + "/branches")[1]["rows"]), 3)
         s = self.a.call("GET", u + "/settings")[1]; self.assertEqual((s["negative_stock"], s["exam_mode"]), ("block", False))

@@ -82,12 +82,12 @@ class Transfers(Base):
         self.assertEqual(self.bal("w0", "i6")[0], Decimal(800)); self.assertTrue(self.rec()["ok"])
         n = self.tr([{"item": "i6", "qty": "1", "from": "w0", "to": "w1"}])[1]["doc_no"]; self.assertEqual(n, "STE-2026-00001")   # لم يُستهلك رقم
 
-    def test_warn_policy_and_exam_mode(self):
-        self.a.call("PATCH", self.u + "/settings", {"negative_stock": "warn"})
-        s, d = self.tr([{"item": "i6", "qty": "810", "from": "w0", "to": "w1"}]); self.assertEqual(s, 200, d); self.assertTrue(d["warnings"])
-        self.assertEqual(self.bal("w0", "i6")[0], Decimal(-10)); self.assertTrue(self.rec()["ok"])
-        self.a.call("PATCH", self.u + "/settings", {"exam_mode": True})
-        self.assertEqual(self.tr([{"item": "i6", "qty": "5", "from": "w0", "to": "w1"}], date="2026-01-11")[0], 422)
+    def test_negative_stock_always_blocked(self):
+        self.assertEqual(self.a.call("PATCH", self.u + "/settings", {"negative_stock": "warn"})[0], 422)
+        for exam in (False, True):
+            self.a.call("PATCH", self.u + "/settings", {"exam_mode": exam})
+            s, d = self.tr([{"item": "i6", "qty": "810", "from": "w0", "to": "w1"}]); self.assertEqual(s, 422, d); self.assertIn("لا يكفي", d["error"])
+        self.assertEqual(self.bal("w0", "i6")[0], Decimal(800)); self.assertTrue(self.rec()["ok"])
 
     def test_backdating_blocked(self):
         self.tr([{"item": "i6", "qty": "1", "from": "w0", "to": "w1"}], date="2026-02-01")

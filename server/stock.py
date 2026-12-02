@@ -52,33 +52,11 @@ def _write(s, wh, item, date, qty, value, vtype, vid, reverses=None):
 
 
 def move_in(s, wh, item, date, qty, value, vtype, vid):
-    """دخول بكمية موجبة وقيمة معلومة (استلام، تحويل وارد، تسوية، افتتاحي). يعيد فرق تكلفة المخزون السالب (بالوحدة الصغرى).
-
-    إذا كان الرصيد سالبًا فالوحدات التي تغطي العجز سبق صرفها بتكلفة تقديرية (آخر متوسط). عند وصول الوارد:
-    - الرصيد الجديد صفر ⇒ قيمته صفر تمامًا.
-    - الرصيد الجديد موجب ⇒ قيمته = الكمية الباقية × سعر الوارد (لا يبقى أثر للتكلفة التقديرية في المخزون).
-    - الرصيد ما زال سالبًا ⇒ يبقى بسعر العجز السابق نفسه.
-    الفرق بين قيمة الوارد وما دخل المخزون فعلًا يعاد إلى المستند ليُقيَّد على حساب الدور «negative_stock_variance»؛ لا يُترك في المخزون ولا يُهمل."""
+    """دخول بكمية موجبة وقيمة معلومة (استلام، تحويل وارد، تسوية، افتتاحي). المخزون السالب ممنوع، فلا يدخل الوارد على رصيد سالب أبدًا."""
     if qty <= 0 or value < 0:
         raise Err(422, "كمية الدخول يجب أن تكون موجبة والقيمة غير سالبة")
     _backdate(s, wh["id"], item, date)
-    bq, bv, _ = _bin(s.db, s.cid, wh["id"], item)
-    if bq >= 0:
-        _write(s, wh, item, date, qty, value, vtype, vid)
-        return 0
-    nq = bq + qty
-    nv = 0 if nq == 0 else _r(Decimal(value) * nq / qty) if nq > 0 else _r(Decimal(bv) * nq / bq)
-    inv_change = nv - bv
-    _write(s, wh, item, date, qty, inv_change, vtype, vid)
-    return value - inv_change
-
-
-def variance_line(s, var, wh):
-    """سطر قيد فرق تكلفة المخزون السالب: مدين إن كانت التكلفة الفعلية أعلى من التقديرية، ودائن إن كانت أقل."""
-    if not var:
-        return []
-    return [{"account": role(s.db, s.cid, "negative_stock_variance"), "debit": ledger.fmt(var) if var > 0 else "0", "credit": ledger.fmt(-var) if var < 0 else "0",
-             "warehouse_id": wh["id"], "branch_id": wh["branch_id"], "memo": "فرق تكلفة مخزون سالب"}]
+    return _write(s, wh, item, date, qty, value, vtype, vid)
 
 
 def move_out(s, wh, item, date, qty, vtype, vid):
@@ -88,17 +66,8 @@ def move_out(s, wh, item, date, qty, vtype, vid):
     _backdate(s, wh["id"], item, date)
     bq, bv, lr = _bin(s.db, s.cid, wh["id"], item)
     if bq - qty < 0:
-        if s.settings()["effective_negative_stock"] == "block":
-            raise Err(422, f"المخزون لا يكفي في «{wh['name']}»: المتاح {fq(max(bq, 0))} والمطلوب {fq(qty)}")
-        s.warnings.append(f"تحذير: مخزون سالب في «{wh['name']}» للصنف {item}")
-    if bq > 0 and qty < bq:
-        v = _r(Decimal(qty) * Decimal(bv) / Decimal(bq))
-    elif bq > 0:
-        v = bv + (_r(Decimal(qty - bq) / QM * Decimal(lr)) if qty > bq else 0)
-    else:
-        if lr is None:
-            raise Err(422, "لا توجد تكلفة معروفة للصنف لإصدار مخزون سالب")
-        v = _r(Decimal(qty) / QM * Decimal(lr))
+        raise Err(422, f"المخزون لا يكفي في «{wh['name']}»: المتاح {fq(max(bq, 0))} والمطلوب {fq(qty)}")
+    v = bv if qty == bq else _r(Decimal(qty) * Decimal(bv) / Decimal(bq))      # صرف الرصيد كله يأخذ قيمته كاملة فلا تبقى قيمة لكمية صفر
     return v, _write(s, wh, item, date, -qty, -v, vtype, vid)
 
 
@@ -152,7 +121,7 @@ def submit_stock_entry(s, body):
     try:
         db.execute("BEGIN IMMEDIATE")
         did = new_doc(s, "stock-" + kind, "STE", date, body.get("memo"), body)
-        jl, net, var_lines = [], {}, []
+        jl, net = [], {}
         for i, l in enumerate(lines_in, 1):
             if not isinstance(l, dict):
                 raise Err(422, f"السطر {i} غير صالح")
@@ -163,10 +132,9 @@ def submit_stock_entry(s, body):
                     raise Err(422, f"السطر {i}: المصدر والوجهة متطابقان")
                 q = to_qty(l.get("qty"))
                 v, _ = move_out(s, a, item, date, q, "stock-transfer", did)
-                var = move_in(s, b, item, date, q, v, "stock-transfer", did)
+                move_in(s, b, item, date, q, v, "stock-transfer", did)
                 ka, kb = (_acct(a), a["id"], a["branch_id"]), (_acct(b), b["id"], b["branch_id"])
-                net[ka] = net.get(ka, 0) - v; net[kb] = net.get(kb, 0) + v - var
-                var_lines += variance_line(s, var, b)
+                net[ka] = net.get(ka, 0) - v; net[kb] = net.get(kb, 0) + v
             else:
                 w = _wh(s, l.get("warehouse")); counted = to_qty(l.get("counted"), "الكمية المعدودة")
                 bq, bv, lr = _bin(db, s.cid, w["id"], item); diff = counted - bq
@@ -184,20 +152,18 @@ def submit_stock_entry(s, body):
                         if rate <= 0:
                             raise Err(422, f"السطر {i}: أدخل سعر الوحدة (لا رصيد سابق لتحديد التكلفة)")
                         v = _r(Decimal(diff) / QM * rate)
-                    var = move_in(s, w, item, date, diff, v, "stock-adjustment", did)
-                    if v - var:
-                        jl.append({"account": _acct(w), "debit": ledger.fmt(v - var) if v - var > 0 else "0", "credit": ledger.fmt(var - v) if v - var < 0 else "0", "warehouse_id": w["id"], "branch_id": w["branch_id"]})
-                    jl += [{"account": role(db, s.cid, "stock_gain"), "credit": ledger.fmt(v), "debit": "0", "branch_id": w["branch_id"]}] + variance_line(s, var, w)
+                    move_in(s, w, item, date, diff, v, "stock-adjustment", did)
+                    jl += [{"account": _acct(w), "debit": ledger.fmt(v), "credit": "0", "warehouse_id": w["id"], "branch_id": w["branch_id"]},
+                           {"account": role(db, s.cid, "stock_gain"), "credit": ledger.fmt(v), "debit": "0", "branch_id": w["branch_id"]}]
         # التحويل: صافي كل حساب مخزون؛ الحساب الذي يتعادل صافيه (تحويل داخل الحساب نفسه بلا فرق) لا يُقيَّد كما كان
         by_acct = {}
         for (acct, w, br), v in net.items():
             by_acct[acct] = by_acct.get(acct, 0) + v
         for (acct, w, br), v in net.items():
-            if by_acct[acct] == 0 and not var_lines:
+            if by_acct[acct] == 0:
                 continue
             if v:
                 jl.append({"account": acct, "debit": ledger.fmt(v) if v > 0 else "0", "credit": ledger.fmt(-v) if v < 0 else "0", "warehouse_id": w, "branch_id": br})
-        jl += var_lines
         _journal(s, date, f"{kind} مخزني", jl, did)
         check_reconciliation(s, raise_on_fail=True)
         audit(db, s.cid, s.user["id"], "stock.submit", {"doc": did, "type": kind})
