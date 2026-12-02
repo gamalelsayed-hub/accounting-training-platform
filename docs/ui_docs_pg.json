@@ -46,7 +46,12 @@
   "fs_income_net_matches_api": true,
   "fs_balance_sheet_balanced_in_ui": true,
   "fs_balance_sheet_total_matches_api": true,
+  "fs_cashflow_closing_matches_api": true,
+  "fs_cashflow_sections_match_api": true,
+  "fs_cashflow_has_indirect_sections": true,
   "fs_cash_closing_matches_api": true,
+  "coa_shows_cf_category_from_server": true,
+  "coa_cf_column_read_only": true,
   "local_engine_back_when_off": true
  },
  "page_errors": [],

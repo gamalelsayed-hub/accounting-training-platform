@@ -78,7 +78,8 @@ def balance_sheet(s, as_of=None):
 
 
 def _cash_accounts(s):
-    return sorted({r[0] for r in s.db.execute("SELECT account_code FROM account_roles WHERE company_id=? AND role IN('cash','bank')", (s.cid,))})
+    """حسابات النقدية = الحسابات بنشاط تدفق «نقدي» في دليل الحسابات (مصدر واحد؛ الأدوار cash/bank تُفحص أنها منها)."""
+    return sorted(r[0] for r in s.db.execute("SELECT code FROM accounts WHERE company_id=? AND cf_category='cash'", (s.cid,)))
 
 
 def cash_movement(s, date_from=None, date_to=None):
@@ -114,6 +115,78 @@ def cash_movement(s, date_from=None, date_to=None):
             "note": "طريقة مباشرة حسب الحساب المقابل؛ لم يُصنَّف إلى تشغيلي/استثماري/تمويلي لعدم اعتماد قاعدة التصنيف."}
 
 
+CF_ACTIVITIES = ("operating", "investing", "financing", "noncash", "cash")
+
+
+def cash_flow(s, date_from=None, date_to=None):
+    """قائمة التدفقات النقدية بالطريقة غير المباشرة، تقرأ نشاط كل حساب من دليل الحسابات (cf_category) بلا أي افتراض:
+    التشغيلي = صافي الدخل + استبعاد بنود الدخل غير التشغيلية + التسويات غير النقدية + تغيرات الحسابات التشغيلية.
+    الاستثماري والتمويلي = أثر حركة حسابات كل نشاط (بما فيها حسابات الدخل المصنفة بهما). «نقدي» لا يدخل نشاطًا: يُؤخذ رصيدًا أول المدة فقط.
+    أثر الحساب في النقد = −(مدين − دائن) في المدة، دون القيد الافتتاحي (يدخل رصيد أول المدة). حساب بحركة بلا نشاط صالح لا يُوزَّع بالتخمين:
+    يظهر في unclassified/invalid وتصبح القائمة غير مكتملة."""
+    f = ledger._date_ok(date_from) if date_from else None
+    t = ledger._date_ok(date_to) if date_to else None
+    db, cid = s.db, s.cid
+    acc = {r["code"]: (r["name"], r["cf_category"]) for r in db.execute("SELECT code,name,cf_category FROM accounts WHERE company_id=?", (cid,))}
+    cash = sorted(a for a, (_, c) in acc.items() if c == "cash")
+    if not cash:
+        raise Err(422, "لا حساب بنشاط تدفق «نقدي» في دليل الحسابات")
+    OPN = "SELECT journal_entry_id FROM documents WHERE company_id=? AND doc_type='opening' AND journal_entry_id IS NOT NULL"
+    q = f"""SELECT l.account_code a,SUM(l.debit-l.credit) n FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id
+            WHERE l.company_id=? AND e.status IN('posted','reversed') AND e.id NOT IN({OPN})"""
+    p = [cid, cid]
+    if f:
+        q += " AND e.entry_date>=?"; p.append(f)
+    if t:
+        q += " AND e.entry_date<=?"; p.append(t)
+    mv = {r["a"]: int(r["n"]) for r in db.execute(q + " GROUP BY l.account_code", p) if int(r["n"]) != 0}
+    ph = ",".join("?" * len(cash))
+    oq = f"""SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id
+             WHERE l.company_id=? AND l.account_code IN({ph}) AND e.status IN('posted','reversed') AND (e.id IN({OPN})"""
+    op = [cid, *cash, cid]
+    if f:
+        oq += " OR e.entry_date<?"; op.append(f)
+    opening = int(db.execute(oq + ")", op).fetchone()[0])
+    lq = f"SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.company_id=? AND l.account_code IN({ph}) AND e.status IN('posted','reversed')"
+    lp = [cid, *cash]
+    if t:
+        lq += " AND e.entry_date<=?"; lp.append(t)
+    gl_closing = int(db.execute(lq, lp).fetchone()[0])
+
+    def line(a, v): return {"account": a, "name": acc[a][0], "amount": _f(v)}
+    unclassified, invalid = [], []
+    adj, noncash, wc, inv, fin = [], [], [], [], []
+    cash_change = sum(v for a, v in mv.items() if a in cash)
+    for a, n in sorted(mv.items()):
+        if a in cash:
+            continue
+        c = acc[a][1]; pl = a[:1] in ("4", "5")
+        if c is None:
+            unclassified.append({"account": a, "name": acc[a][0], "movement": _f(n)}); continue
+        if c == "cash" or (pl and c == "noncash"):
+            invalid.append({"account": a, "name": acc[a][0], "activity": c, "movement": _f(n)}); continue
+        if c == "operating":
+            if not pl:
+                wc.append(line(a, -n))
+        elif c == "noncash":
+            noncash.append(line(a, -n))
+        else:
+            (inv if c == "investing" else fin).append(line(a, -n))
+            if pl:
+                adj.append(line(a, n))                                  # تُستبعد من صافي الدخل التشغيلي وتظهر في نشاطها
+    ni = -sum(n for a, n in mv.items() if a[:1] in ("4", "5"))
+    tot = lambda L: sum(_m(x["amount"]) for x in L)
+    cfo = ni + tot(adj) + tot(noncash) + tot(wc); cfi, cff = tot(inv), tot(fin)
+    net = cfo + cfi + cff
+    return {"from": date_from, "to": date_to, "cash_accounts": cash, "opening_cash": _f(opening),
+            "operating": {"net_income": _f(ni), "non_operating_income_adjustments": adj, "noncash_adjustments": noncash, "working_capital_changes": wc, "total": _f(cfo)},
+            "investing": {"lines": inv, "total": _f(cfi)}, "financing": {"lines": fin, "total": _f(cff)},
+            "net_change": _f(net), "cash_net_change": _f(cash_change), "closing_cash": _f(opening + net), "closing_per_ledger": _f(gl_closing),
+            "reconciled": net == cash_change and opening + net == gl_closing,
+            "unclassified": unclassified, "invalid": invalid, "complete": not unclassified and not invalid,
+            "method": "غير مباشرة؛ النشاط من cf_category في دليل الحسابات (مقفل ولا يعدّله المتدرب)"}
+
+
 def checks(s):
     """فحوصات الربط بين القوائم والأستاذ؛ تدخل في reports.consistency. كل فحص يعرض قيمتيه."""
     out = []
@@ -128,4 +201,10 @@ def checks(s):
     out.append({"check": "إجمالي الأصول في المركز المالي = مجموع أرصدة حسابات 1xxx في الميزان", "balance_sheet": _f(sa), "trial_balance": _f(sum(v for a, v in by_acct.items() if a[:1] == "1")), "ok": sa == sum(v for a, v in by_acct.items() if a[:1] == "1")})
     un = bs["unclassified"]
     out.append({"check": "لا حساب برصيد خارج فئات القوائم (1–5)", "unclassified": un, "ok": not un})
+    cf = cash_flow(s)
+    out.append({"check": "التدفقات: مجموع الأنشطة (تشغيلي + استثماري + تمويلي) = التغير في حسابات النقدية", "cash_flow": cf["net_change"], "cash_change": cf["cash_net_change"], "ok": _m(cf["net_change"]) == _m(cf["cash_net_change"])})
+    out.append({"check": "التدفقات: رصيد النقدية أول المدة + صافي التدفق = رصيد النقدية في الأستاذ", "closing_cash": cf["closing_cash"], "ledger": cf["closing_per_ledger"], "ok": cf["reconciled"]})
+    out.append({"check": "التدفقات: كل حساب عليه حركة له نشاط تدفق صالح", "unclassified": cf["unclassified"], "invalid": cf["invalid"], "ok": cf["complete"]})
+    roles = [r[0] for r in s.db.execute("SELECT r.account_code FROM account_roles r JOIN accounts a ON a.company_id=r.company_id AND a.code=r.account_code WHERE r.company_id=? AND r.role IN('cash','bank') AND (a.cf_category IS NULL OR a.cf_category<>'cash')", (s.cid,))]
+    out.append({"check": "حسابات دورَي النقدية والبنك كلها بنشاط تدفق «نقدي»", "not_cash_category": roles, "ok": not roles})
     return out

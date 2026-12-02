@@ -18,7 +18,32 @@ def connect(target):
     """SQLite: اتصال واحد بالمخطط. PostgreSQL: مجمع اتصالات (المخطط يُنشأ مسبقًا بأداة الترحيل بصلاحية المالك، لا بصلاحية التطبيق)."""
     if dbm.is_pg(target):
         return dbm.PgPool(dbm.pg_conninfo(target))
-    return dbm.SqliteDB(target, open(os.path.join(HERE, "schema.sql"), encoding="utf-8").read())
+    db = dbm.SqliteDB(target)
+    _pre_upgrade_sqlite(db)                                   # قبل المخطط: الـtrigger الجديد يشير إلى عمود قد لا يوجد في قاعدة قديمة
+    db.c.executescript(open(os.path.join(HERE, "schema.sql"), encoding="utf-8").read())
+    backfill_cf(db)
+    return db
+
+
+CF_CHECK = "CHECK(cf_category IN('operating','investing','financing','noncash','cash'))"
+
+
+def _pre_upgrade_sqlite(db):
+    """قاعدة SQLite قديمة بلا عمود نشاط التدفق: يُضاف تلقائيًا (PostgreSQL يأخذه من pg_schema.UPGRADES)."""
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='accounts'").fetchone():
+        if "cf_category" not in [r[1] for r in db.execute("PRAGMA table_info(accounts)").fetchall()]:
+            db.execute("ALTER TABLE accounts ADD COLUMN cf_category TEXT " + CF_CHECK); db.commit()
+
+
+def backfill_cf(db):
+    """يملأ نشاط التدفق من القالب للحسابات التي لا نشاط لها بعد (شركات أُنشئت قبل المرحلة 7ب). لا يُغيّر نشاطًا موجودًا
+    (يمنع ذلك trigger القفل)، ولا يمس الحسابات غير المعتمدة. يعيد عدد الحسابات المحدّثة؛ وآمن التكرار."""
+    n = 0
+    for r in db.execute("SELECT DISTINCT a.company_id cid,c.template tpl FROM accounts a JOIN companies c ON c.id=a.company_id WHERE a.cf_category IS NULL AND a.unapproved=0").fetchall():
+        for code, v in _load_template(r["tpl"]).get("cash_flow_categories", {}).items():
+            n += db.execute("UPDATE accounts SET cf_category=? WHERE company_id=? AND code=? AND cf_category IS NULL", (v, r["cid"], code)).rowcount
+    db.commit()
+    return n
 
 
 def ins(db, sql, params):
@@ -111,7 +136,8 @@ def _dec(x, what):
 def _fill(db, cid, t):
     ctl, una = set(t.get("control_accounts", [])), set(t.get("unapproved_accounts", []))
     for code, nm in t["accounts"].items():
-        db.execute("INSERT INTO accounts(company_id,code,name,is_control,unapproved) VALUES(?,?,?,?,?)", (cid, code, nm, 1 if code in ctl else 0, 1 if code in una else 0))
+        db.execute("INSERT INTO accounts(company_id,code,name,is_control,unapproved,cf_category) VALUES(?,?,?,?,?,?)",
+                   (cid, code, nm, 1 if code in ctl else 0, 1 if code in una else 0, t.get("cash_flow_categories", {}).get(code)))
     for r, a in t.get("account_roles", {}).items():
         db.execute("INSERT INTO account_roles VALUES(?,?,?)", (cid, r, a))
     for x in t["tax_templates"]:

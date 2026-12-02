@@ -286,6 +286,10 @@ def make_app(db_path=None):
         q = req.query_params; return statements.cash_movement(scope(req), q.get("from"), q.get("to"))
 
     @h
+    async def cash_fl(req):
+        q = req.query_params; return statements.cash_flow(scope(req), q.get("from"), q.get("to"))
+
+    @h
     async def consist(req):
         return reports.consistency(scope(req))
 
@@ -326,6 +330,7 @@ def make_app(db_path=None):
         Route("/api/companies/{cid}/reports/income-statement", inc_stmt),
         Route("/api/companies/{cid}/reports/balance-sheet", bal_sheet),
         Route("/api/companies/{cid}/reports/cash-movement", cash_mv),
+        Route("/api/companies/{cid}/reports/cash-flow", cash_fl),
         Route("/api/companies/{cid}/day-check/{day}", day_check),
         Route("/api/companies/{cid}/reports/purchase-status", purchase_status),
         Route("/api/companies/{cid}/reports/grni-reconciliation", grni_rec),

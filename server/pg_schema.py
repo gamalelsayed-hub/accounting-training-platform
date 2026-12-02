@@ -32,6 +32,9 @@ def _table(stmt):
     return s
 
 
+# أعمدة أُضيفت بعد إنشاء الجدول أول مرة: تُنفَّذ بعد CREATE TABLE مباشرة (قبل الـtriggers)، فتُرقّي قاعدة PostgreSQL قديمة وهي no-op في الجديدة
+UPGRADES = {"accounts": ["ALTER TABLE accounts ADD COLUMN IF NOT EXISTS cf_category TEXT CHECK(cf_category IN('operating','investing','financing','noncash','cash'));"]}
+
 _TRG = re.compile(r"CREATE TRIGGER IF NOT EXISTS (\w+) BEFORE (INSERT|DELETE|UPDATE(?: OF \w+)?) ON (\w+)(.*?)\bBEGIN\b(.*?)\bEND;", re.S | re.I)
 _RAISE = re.compile(r"SELECT RAISE\(ABORT,'((?:[^']|'')*)'\)(?:\s+WHERE\s+(.*?))?;\s*(?=SELECT RAISE|$)", re.S)
 
@@ -79,6 +82,9 @@ def build():
             t = re.match(r"CREATE TABLE IF NOT EXISTS (\w+)\s*\(", st).group(1)
             tables[t] = bool(re.search(r"\bcompany_id\b", st.split("(", 1)[1]))
             st = _table(st)
+            stmts.append(st if st.endswith(";") else st + ";")
+            stmts += UPGRADES.get(t, [])
+            continue
         stmts.append(st if st.endswith(";") else st + ";")
     return "\n".join(stmts), triggers, tables
 

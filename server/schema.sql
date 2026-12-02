@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS companies(id INTEGER PRIMARY KEY,owner_user_id INTEGE
  default_tax_code TEXT,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS ix_company_owner ON companies(owner_user_id);
 CREATE TABLE IF NOT EXISTS tax_templates(company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,code TEXT NOT NULL,name TEXT NOT NULL,rate TEXT NOT NULL,output_account TEXT,input_account TEXT,active INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(company_id,code));
-CREATE TABLE IF NOT EXISTS accounts(company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,code TEXT NOT NULL,name TEXT NOT NULL,is_control INTEGER NOT NULL DEFAULT 0,unapproved INTEGER NOT NULL DEFAULT 0 CHECK(unapproved IN(0,1)),PRIMARY KEY(company_id,code));
+CREATE TABLE IF NOT EXISTS accounts(company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,code TEXT NOT NULL,name TEXT NOT NULL,is_control INTEGER NOT NULL DEFAULT 0,unapproved INTEGER NOT NULL DEFAULT 0 CHECK(unapproved IN(0,1)),
+ cf_category TEXT CHECK(cf_category IN('operating','investing','financing','noncash','cash')),PRIMARY KEY(company_id,code));
 CREATE TABLE IF NOT EXISTS branches(id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,code TEXT NOT NULL,name TEXT NOT NULL,UNIQUE(company_id,code),UNIQUE(company_id,id));
 CREATE TABLE IF NOT EXISTS warehouses(id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,branch_id INTEGER NOT NULL,code TEXT NOT NULL,name TEXT NOT NULL,stock_account TEXT,UNIQUE(company_id,code),UNIQUE(company_id,id),UNIQUE(company_id,id,branch_id),FOREIGN KEY(company_id,branch_id) REFERENCES branches(company_id,id));
 CREATE TABLE IF NOT EXISTS parties(id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,kind TEXT NOT NULL CHECK(kind IN('customer','supplier')),code TEXT NOT NULL,name TEXT NOT NULL,city TEXT,opening TEXT NOT NULL DEFAULT '0',UNIQUE(company_id,code),UNIQUE(company_id,id));
@@ -100,6 +101,9 @@ WHEN (SELECT unapproved FROM accounts WHERE company_id=NEW.company_id AND code=N
  AND NOT EXISTS(SELECT 1 FROM journal_entries e JOIN documents d ON d.company_id=e.company_id AND d.id=e.source_id
                 WHERE e.id=NEW.entry_id AND e.source_type='document' AND d.doc_type='opening')
 BEGIN SELECT RAISE(ABORT,'حساب فروق أرصدة افتتاحية غير معتمدة: لا يُرحَّل إليه ولا منه حتى اعتماد الرصيد الصحيح'); END;
+-- نشاط التدفق النقدي يُعيَّن من القالب مرة واحدة (من لا شيء إلى قيمة) ثم يُقفل: لا يغيّره المتدرب ولا التطبيق
+CREATE TRIGGER IF NOT EXISTS acct_cf_frozen BEFORE UPDATE OF cf_category ON accounts WHEN OLD.cf_category IS NOT NULL AND NEW.cf_category IS NOT OLD.cf_category
+BEGIN SELECT RAISE(ABORT,'نشاط التدفق النقدي للحساب مقفل ولا يُعدَّل'); END;
 CREATE TRIGGER IF NOT EXISTS acct_unapproved_frozen BEFORE UPDATE OF unapproved ON accounts WHEN OLD.unapproved=1 AND NEW.unapproved=0
 BEGIN SELECT RAISE(ABORT,'اعتماد الرصيد لا يتم بتعديل مباشر'); END;
 
