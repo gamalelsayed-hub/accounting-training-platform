@@ -207,19 +207,39 @@ function vFs(){
 function vHome(){
   const c0=DATA.trade.cases[0],pc=Object.keys(DATA).length;
   S.co="trade";
-  const ent=c0.entries[0].map(l=>({a:l.a,d:l.d,c:l.c}));
-  const secs=Object.entries(DATA).map(([k,v])=>'<a class="card" style="text-decoration:none;color:inherit" href="#/practice/'+k+'"><div class="row sp"><span class="num">'+CO_ICON[k]+'</span><span class="chip">'+v.cases.length+' حالة</span></div><h3 style="margin-top:6px">'+esc(v.name)+'</h3><p class="mut small">شركة افتراضية بدليل حسابات ورصيد افتتاحي وسيناريو ربع سنة.</p></a>').join("");
+  const ent=c0.entries[0];
+  const secs=Object.entries(DATA).map(([k,v])=>'<a class="card" style="text-decoration:none;color:inherit" href="#/practice/'+k+'"><div class="row sp"><span class="badge">'+CO_ICON[k]+'</span><span class="chip">'+v.cases.length+' حالة</span></div><h3 style="margin-top:14px">'+esc(v.name)+'</h3><p class="mut small" style="margin-top:4px">شركة افتراضية بدليل حسابات ورصيد افتتاحي وسيناريو ربع سنة.</p></a>').join("");
+  $("#band").innerHTML='<div class="band"><i class="orb a"></i><i class="orb b"></i><canvas id="fx" aria-hidden="true"></canvas><div class="wrap"><section class="hero"><div><span class="chip gold">'+totalCases()+' حالة تدريبية في '+pc+' أنشطة</span><h1>تدرّب على <em>نظام حقيقي</em>، ثم افهم الأرقام</h1><p class="lead">أنشئ القيود على شاشات تشبه شاشات النظام المحاسبي، وقارنها بالقيد الصحيح، ثم شاهد الميزان والقوائم تتكوّن من عملك.</p>'+
+   '<div class="row"><a class="btn gold big" href="#/practice/trade/C-S-01">جرّب أول حالة الآن</a><a class="btn big" href="#/courses">استعرض الدورات</a></div></div>'+
+   '<div class="ledger" aria-label="مثال قيد"><div class="mut small" style="padding-top:14px">مثال: '+esc(c0.situation)+'</div><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+ent.map(l=>'<tr><td>'+l.a+" — "+esc(DATA.trade.chart[l.a]||l.a)+'</td><td class="n">'+(l.d?fmt(l.d):"")+'</td><td class="n">'+(l.c?fmt(l.c):"")+'</td></tr>').join("")+'<tr class="tot"><td>الإجمالي</td><td class="n">1,150</td><td class="n">1,150</td></tr></table></div></section>'+
+   '<div class="stats"><div><b>'+totalCases()+'</b><span>حالة تدريبية</span></div><div><b>'+pc+'</b><span>أنشطة وشركات</span></div><div><b>'+CONTENT.courses.length+'</b><span>دورات</span></div><div><b>3</b><span>مستويات</span></div></div></div></div>';
+  startFx();
   $("#app").innerHTML=
-  '<section class="hero"><div><span class="chip gold">'+totalCases()+' حالة تدريبية في '+pc+' أنشطة</span><h1 style="margin-top:12px">'+esc(CONTENT.tagline)+'</h1><p class="lead">أنشئ القيود على شاشات تشبه شاشات النظام المحاسبي، وقارنها بالقيد الصحيح، ثم شاهد الميزان والقوائم تتكوّن من عملك.</p>'+
-   '<div class="row"><a class="btn pri big" href="#/practice/trade/C-S-01">جرّب أول حالة الآن</a><a class="btn big" href="#/courses">استعرض الدورات</a></div></div>'+
-   '<div class="ledger" aria-label="مثال قيد"><div class="mut small" style="padding-top:12px">مثال: '+esc(c0.situation)+'</div><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+ent.map(l=>'<tr><td>'+l.a+" — "+esc(DATA.trade.chart[l.a]||l.a)+'</td><td class="n">'+(l.d?fmt(l.d):"")+'</td><td class="n">'+(l.c?fmt(l.c):"")+'</td></tr>').join("")+'<tr class="tot"><td>الإجمالي</td><td class="n">1,150</td><td class="n">1,150</td></tr></table></div></section>'+
-  '<section style="margin-top:36px"><h2>ثلاث طرق للتعلم على نفس الأرقام</h2><div class="grid g3" style="margin-top:14px">'+
-   '<div class="card pill3"><span class="num">١</span><h3>تدرّب على نظام حقيقي</h3><p class="mut">شركة لكل نشاط بدليل حسابات وشاشات مستندات. يولّد النظام القيد من المستند ويقارنه بالصحيح ويشرح الفرق.</p></div>'+
-   '<div class="card pill3"><span class="num">٢</span><h3>دورات يشرحها محاسب</h3><p class="mut">كل درس مرتبط بحالات عملية تنفذها فور مشاهدته. اشترك في المنصة أو اشترِ الدورة التي تحتاجها.</p></div>'+
-   '<div class="card pill3"><span class="num">٣</span><h3>المالية لغير الماليين</h3><p class="mut">لمن يقرأ التقارير ولا يكتب القيود: قائمة الدخل والمركز المالي والنسب، على أرقام الشركة نفسها.</p></div></div></section>'+
-  '<section style="margin-top:36px"><div class="row sp"><h2>اختر نشاطك</h2><a href="#/practice">كل الأنشطة</a></div><div class="grid g4" style="margin-top:14px">'+secs+'</div></section>'+
-  '<section style="margin-top:36px"><h2>كيف تعمل الحالة الواحدة</h2><div class="grid g4" style="margin-top:14px">'+[["اقرأ الموقف","موقف عملي بمبالغ واضحة، مثل بيع آجل مع ضريبة."],["افتح الشاشة","فاتورة أو سند أو قيد يومية حسب الحالة."],["رحّل","النظام يقارن قيدك بالصحيح، ولو أخطأت يقول أين."],["شاهد الأثر","القيد يدخل الميزان والقوائم مباشرة."]].map((x,i)=>'<div class="card"><span class="num">'+(i+1)+'</span><h3>'+x[0]+'</h3><p class="mut small">'+x[1]+'</p></div>').join("")+'</div></section>'+
-  '<section class="card" style="margin-top:36px"><div class="row sp"><div><h2>ابدأ مجانًا</h2><p class="mut">دورة الأساسيات وحالات الشركة التجارية للمبتدئين مفتوحة. الاشتراك يفتح بقية الأنشطة والاختبارات والشهادات.</p></div><div class="row"><a class="btn pri big" href="#/login">إنشاء حساب تجريبي</a><a class="btn big" href="#/plans">الأسعار</a></div></div></section>';
+  '<section class="sec" style="margin-top:8px"><h2>ثلاث طرق للتعلم على نفس الأرقام</h2><p class="sub">تدريب عملي ودورات وفهم مالي للقراء غير المحاسبين، كلها على بيانات الشركة نفسها.</p><div class="grid g3">'+
+   '<div class="card pill3 rise"><span class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg></span><h3>تدرّب على نظام حقيقي</h3><p class="mut">شركة لكل نشاط بدليل حسابات وشاشات مستندات. يولّد النظام القيد من المستند ويقارنه بالصحيح ويشرح الفرق.</p></div>'+
+   '<div class="card pill3 rise"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M10 9.5v4l4-2z"/><path d="M8 20h8"/></svg></span><h3>دورات يشرحها محاسب</h3><p class="mut">كل درس مرتبط بحالات عملية تنفذها فور مشاهدته. اشترك في المنصة أو اشترِ الدورة التي تحتاجها.</p></div>'+
+   '<div class="card pill3 rise"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><h3>المالية لغير الماليين</h3><p class="mut">لمن يقرأ التقارير ولا يكتب القيود: قائمة الدخل والمركز المالي والنسب، على أرقام الشركة نفسها.</p></div></div></section>'+
+  '<section class="sec"><div class="row sp"><h2>اختر نشاطك</h2><a href="#/practice">كل الأنشطة</a></div><div class="grid g4" style="margin-top:16px">'+secs+'</div></section>'+
+  '<section class="sec"><h2>كيف تعمل الحالة الواحدة</h2><div class="grid g4" style="margin-top:16px">'+[["اقرأ الموقف","موقف عملي بمبالغ واضحة، مثل بيع آجل مع ضريبة."],["افتح الشاشة","فاتورة أو سند أو قيد يومية حسب الحالة."],["رحّل","النظام يقارن قيدك بالصحيح، ولو أخطأت يقول أين."],["شاهد الأثر","القيد يدخل الميزان والقوائم مباشرة."]].map((x,i)=>'<div class="card"><span class="badge">'+(i+1)+'</span><h3 style="margin-top:12px">'+x[0]+'</h3><p class="mut small" style="margin-top:4px">'+x[1]+'</p></div>').join("")+'</div></section>'+
+  '<section class="card cta sec"><div class="row sp"><div><h2>ابدأ مجانًا</h2><p style="margin-top:6px">دورة الأساسيات وحالات الشركة التجارية للمبتدئين مفتوحة. الاشتراك يفتح بقية الأنشطة والاختبارات والشهادات.</p></div><div class="row"><a class="btn gold big" href="#/login">إنشاء حساب تجريبي</a><a class="btn big" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.25)" href="#/plans">الأسعار</a></div></div></section>';
+}
+
+
+/* ===== رسوم الخلفية: رموز محاسبية تطفو ببطء ===== */
+function startFx(){
+  const cv=$("#fx");if(!cv)return;const ctx=cv.getContext("2d");
+  const G=["1,150","%","﷼","+","=","15%","٣٠٠","Dr","Cr","2,400","±","Σ","٩٠"];
+  let w=0,h=0,ps=[];const dpr=Math.min(devicePixelRatio||1,2);
+  const size=()=>{const r=cv.getBoundingClientRect();w=r.width;h=r.height;cv.width=w*dpr;cv.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);const n=Math.round(w/45);ps=Array.from({length:n},()=>mk(true))};
+  const mk=init=>({x:Math.random()*w,y:init?Math.random()*h:h+20,g:G[Math.floor(Math.random()*G.length)],s:12+Math.random()*16,v:.12+Math.random()*.3,a:.06+Math.random()*.16,d:Math.random()*6.28});
+  const still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  function draw(t){
+    if(!cv.isConnected)return;
+    ctx.clearRect(0,0,w,h);
+    for(const p of ps){ctx.font="600 "+p.s+"px Cairo,sans-serif";ctx.fillStyle="rgba(227,194,119,"+p.a+")";ctx.fillText(p.g,p.x+Math.sin(t/1800+p.d)*10,p.y);if(!still){p.y-=p.v;if(p.y<-20)Object.assign(p,mk(false),{x:Math.random()*w})}}
+    if(!still)requestAnimationFrame(draw)
+  }
+  size();addEventListener("resize",size);requestAnimationFrame(draw);
 }
 
 /* ===== الدخول ===== */
@@ -429,7 +449,7 @@ let lastR=null;
 function route(){
   const a=location.hash.replace(/^#\/?/,"").split("/").map(decodeURIComponent),r=a[0];
   if(r==="test"&&lastR!=="test")S.test=null;lastR=r;
-  renderNav();window.scrollTo(0,0);
+  $("#band").innerHTML="";renderNav();window.scrollTo(0,0);
   if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
   switch(r){
     case"":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"practice":vPractice(a.slice(1));break;
