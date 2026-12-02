@@ -200,7 +200,7 @@ def cancel_stock_entry(s, did, date=None):
             raise Err(404, "المستند غير موجود")
         if d["status"] == "cancelled":
             raise Err(409, "المستند ملغى مسبقًا")
-        if not d["doc_type"].startswith("stock-"):
+        if not (d["doc_type"].startswith("stock-") or d["doc_type"] == "receipt"):
             raise Err(409, "هذا النوع لا يُلغى من هنا")
         cdate = ledger._date_ok(date) if date else d["doc_date"]
         if cdate < d["doc_date"]:

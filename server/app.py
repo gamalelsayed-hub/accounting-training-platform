@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import core, ledger, stock
+from . import core, ledger, stock, purchase
 from .core import Err, Scope
 
 DB_PATH = os.environ.get("ATP_DB", os.path.join(os.path.dirname(__file__), "atp.sqlite3"))
@@ -167,6 +167,58 @@ def make_app(db_path=None):
     async def stock_rec(req):
         return stock.check_reconciliation(scope(req))
 
+    def kind_of(req):
+        k = req.path_params["kind"]
+        if k not in purchase.KINDS:
+            raise Err(404, "نوع مستند غير موجود")
+        return k
+
+    @h
+    async def docs(req):
+        s = scope(req); k = kind_of(req)
+        return purchase.SUBMIT[k](s, await body(req)) if req.method == "POST" else {"rows": purchase.list_kind(s, k)}
+
+    @h
+    async def doc_one(req):
+        s = scope(req); kind_of(req)
+        try:
+            did = int(req.path_params["did"])
+        except ValueError:
+            raise Err(404, "المستند غير موجود")
+        d = purchase.doc_detail(s, did)
+        if d["doc_type"] != purchase.KINDS[kind_of(req)][0]:
+            raise Err(404, "المستند غير موجود")
+        return d
+
+    @h
+    async def doc_cancel(req):
+        s = scope(req); kind_of(req)
+        try:
+            did = int(req.path_params["did"])
+        except ValueError:
+            raise Err(404, "المستند غير موجود")
+        k = kind_of(req)
+        row = s.db.execute("SELECT doc_type FROM documents WHERE company_id=? AND id=?", (s.cid, did)).fetchone()
+        if not row or row["doc_type"] != purchase.KINDS[k][0]:
+            raise Err(404, "المستند غير موجود")
+        return purchase.cancel(s, did, (await body(req)).get("date"))
+
+    @h
+    async def purchase_status(req):
+        return purchase.status_report(scope(req))
+
+    @h
+    async def grni_rec(req):
+        return purchase.check_grni(scope(req))
+
+    @h
+    async def ap_rec(req):
+        return purchase.check_ap(scope(req))
+
+    @h
+    async def payable_acct(req):
+        b = await body(req); return purchase.set_payable_account(scope(req), b.get("supplier"), b.get("account"))
+
     page_path = os.path.join(os.path.dirname(__file__), "..", "web", "accounting-training.html")
 
     async def page(req):
@@ -177,6 +229,13 @@ def make_app(db_path=None):
 
     return Starlette(middleware=mw, routes=[
         Route("/", page),
+        Route("/api/companies/{cid}/docs/{kind}", docs, methods=["GET", "POST"]),
+        Route("/api/companies/{cid}/docs/{kind}/{did}", doc_one),
+        Route("/api/companies/{cid}/docs/{kind}/{did}/cancel", doc_cancel, methods=["POST"]),
+        Route("/api/companies/{cid}/supplier-payable-account", payable_acct, methods=["POST"]),
+        Route("/api/companies/{cid}/reports/purchase-status", purchase_status),
+        Route("/api/companies/{cid}/reports/grni-reconciliation", grni_rec),
+        Route("/api/companies/{cid}/reports/ap-reconciliation", ap_rec),
         Route("/api/companies/{cid}/stock-entries", stock_entries, methods=["GET", "POST"]),
         Route("/api/companies/{cid}/stock-entries/{did}", stock_entry, methods=["GET", "POST"]),
         Route("/api/companies/{cid}/reports/opening-reconciliation", opening_rec),
