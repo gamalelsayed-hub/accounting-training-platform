@@ -105,6 +105,8 @@ def _fill(db, cid, t):
     wb = {w: b["code"] for b in t["branches"] for w in b["warehouses"]}
     for w in t["master"]["warehouses"]:
         wmap[w["id"]] = db.execute("INSERT INTO warehouses(company_id,branch_id,code,name,stock_account) VALUES(?,?,?,?,?)", (cid, bid[wb[w["id"]]], w["id"], w["name"], w["acct"])).lastrowid
+    from .ledger import ensure_periods
+    ensure_periods(db, cid, int(t.get("fiscal_year", 2026)))
     imap = {}
     for i in t["master"]["items"]:
         imap[i["id"]] = (db.execute("INSERT INTO items(company_id,code,name,unit,price) VALUES(?,?,?,?,?)", (cid, i["id"], i["name"], i["unit"], str(i["price"]))).lastrowid, str(i["cost"]))
@@ -217,11 +219,13 @@ class Scope:
     def reset(self):
         """إعادة الشركة إلى القالب: يُحذف كل ما تحتها ثم يُنسخ القالب من جديد."""
         t = _load_template(self.company["template"])
-        for tb in ("opening_stock", "items", "parties", "warehouses", "branches", "tax_templates", "accounts"):
+        self.db.execute("INSERT OR REPLACE INTO reset_guard VALUES(?)", (self.cid,))
+        for tb in ("journal_lines", "journal_entries", "fiscal_periods", "doc_series", "opening_stock", "items", "parties", "warehouses", "branches", "tax_templates", "accounts"):
             self.db.execute(f"DELETE FROM {tb} WHERE company_id=?", (self.cid,))
         d = t["defaults"]
         self.db.execute("UPDATE companies SET valuation_method=?,negative_stock=?,exam_mode=0,default_tax_code=? WHERE id=?", (d["valuation_method"], d["negative_stock"], d["tax_template"], self.cid))
         _fill(self.db, self.cid, t)
+        self.db.execute("DELETE FROM reset_guard WHERE company_id=?", (self.cid,))
         audit(self.db, self.cid, self.user["id"], "company.reset"); self.db.commit()
         self.company = dict(self.db.execute("SELECT * FROM companies WHERE id=?", (self.cid,)).fetchone())
 

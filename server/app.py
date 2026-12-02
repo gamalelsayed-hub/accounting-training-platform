@@ -3,7 +3,7 @@ import os, json
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
-from . import core
+from . import core, ledger
 from .core import Err, Scope
 
 DB_PATH = os.environ.get("ATP_DB", os.path.join(os.path.dirname(__file__), "atp.sqlite3"))
@@ -98,7 +98,48 @@ def make_app(db_path=None):
     async def reset(req):
         scope(req).reset(); return {"ok": True}
 
+    @h
+    async def journal(req):
+        s = scope(req)
+        if req.method == "POST":
+            b = await body(req)
+            return ledger.post_entry(s, b.get("date"), b.get("memo"), b.get("lines"), ("manual", None))
+        return {"rows": ledger.list_entries(s)}
+
+    @h
+    async def journal_one(req):
+        s = scope(req)
+        try:
+            eid = int(req.path_params["eid"])
+        except ValueError:
+            raise Err(404, "القيد غير موجود")
+        if req.method == "POST":
+            b = await body(req)
+            return ledger.cancel_entry(s, eid, b.get("date"))
+        return ledger.get_entry(s, eid)
+
+    @h
+    async def tb(req):
+        q = req.query_params; return ledger.trial_balance(scope(req), q.get("from"), q.get("to"))
+
+    @h
+    async def gl(req):
+        q = req.query_params; return ledger.account_ledger(scope(req), q.get("account", ""), q.get("from"), q.get("to"))
+
+    @h
+    async def periods(req):
+        s = scope(req)
+        if req.method == "POST":
+            b = await body(req); return {"rows": ledger.set_period(s, req.path_params["code"], bool(b.get("closed", True)))}
+        return {"rows": ledger.periods(s)}
+
     return Starlette(routes=[
+        Route("/api/companies/{cid}/journal-entries", journal, methods=["GET", "POST"]),
+        Route("/api/companies/{cid}/journal-entries/{eid}", journal_one, methods=["GET", "POST"]),
+        Route("/api/companies/{cid}/reports/trial-balance", tb),
+        Route("/api/companies/{cid}/reports/ledger", gl),
+        Route("/api/companies/{cid}/periods", periods),
+        Route("/api/companies/{cid}/periods/{code}", periods, methods=["POST"]),
         Route("/api/register", register, methods=["POST"]),
         Route("/api/login", login, methods=["POST"]),
         Route("/api/logout", logout, methods=["POST"]),

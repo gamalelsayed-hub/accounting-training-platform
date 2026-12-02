@@ -11,7 +11,8 @@ class Client:
         t = self.tok if token == "default" else token
         data = json.dumps(body).encode() if body is not None else b""
         hdr = [(b"content-type", b"application/json")] + ([(b"authorization", ("Bearer " + t).encode())] if t else [])
-        scope = {"type": "http", "method": method, "path": path, "raw_path": path.encode(), "query_string": b"", "headers": hdr, "server": ("t", 80), "scheme": "http", "http_version": "1.1", "client": ("c", 1), "root_path": ""}
+        path, _, qs = path.partition("?")
+        scope = {"type": "http", "method": method, "path": path, "raw_path": path.encode(), "query_string": qs.encode(), "headers": hdr, "server": ("t", 80), "scheme": "http", "http_version": "1.1", "client": ("c", 1), "root_path": ""}
         out = {"b": b"", "s": 0}; sent = [False]
 
         async def receive():
