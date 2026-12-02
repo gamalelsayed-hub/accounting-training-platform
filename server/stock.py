@@ -312,14 +312,15 @@ def opening_reconciliation(s):
     doc = db.execute("SELECT id,journal_entry_id FROM documents WHERE company_id=? AND doc_type='opening' ORDER BY id LIMIT 1", (cid,)).fetchone()
     if not doc:
         return {"ok": False, "issues": ["لا يوجد قيد افتتاحي"], "rows": []}
-    exp = {}
+    exp, prov = {}, {}
     for l in t["opening_balances"]:
+        prov[l["account"]] = {k: l[k] for k in ("provenance", "spec_value", "traced_from", "note") if k in l}
         exp[l["account"]] = exp.get(l["account"], 0) + ledger.to_minor(l["debit"]) - ledger.to_minor(l["credit"])
     got = {r["account_code"]: r["n"] for r in db.execute("SELECT account_code,SUM(debit-credit) n FROM journal_lines WHERE entry_id=? GROUP BY account_code", (doc["journal_entry_id"],))}
     rows, issues = [], []
     for a in sorted(set(exp) | set(got)):
         e, g = exp.get(a, 0), got.get(a, 0)
-        rows.append({"account": a, "template": ledger.fmt(e) if e >= 0 else "-" + ledger.fmt(-e), "posted": ledger.fmt(g) if g >= 0 else "-" + ledger.fmt(-g), "ok": e == g})
+        rows.append({"account": a, "template": ledger.fmt(e) if e >= 0 else "-" + ledger.fmt(-e), "posted": ledger.fmt(g) if g >= 0 else "-" + ledger.fmt(-g), "ok": e == g, **prov.get(a, {"provenance": "unknown"})})
         if e != g:
             issues.append(f"الحساب {a}: القالب {e} والمرحَّل {g}")
     parties = {r["code"]: r for r in db.execute("SELECT id,code,opening FROM parties WHERE company_id=? AND opening<>'0'", (cid,))}
@@ -333,4 +334,6 @@ def opening_reconciliation(s):
     tot = db.execute("SELECT SUM(debit),SUM(credit) FROM journal_lines WHERE entry_id=?", (doc["journal_entry_id"],)).fetchone()
     if tot[0] != tot[1]:
         issues.append("القيد الافتتاحي غير متوازن")
-    return {"ok": not issues, "rows": rows, "issues": issues, "total_debit": ledger.fmt(tot[0]), "total_credit": ledger.fmt(tot[1])}
+    groups = {k: [r["account"] for r in rows if r.get("provenance") == k] for k in ("spec", "derived", "balancing")}
+    return {"ok": not issues, "rows": rows, "issues": issues, "provenance_groups": groups,
+            "legend": {"spec": "مطابق لمواصفات الحالات الأصلية", "derived": "محسوب بالمحرك القديم (غير معتمد)", "balancing": "موازن مؤقت غير معتمد"}, "total_debit": ledger.fmt(tot[0]), "total_credit": ledger.fmt(tot[1])}

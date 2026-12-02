@@ -198,3 +198,31 @@ class ReversalIntegrity(B):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnapprovedOpeningDiff(B):
+    def test_capital_not_used_and_suspense_holds_traced_amount(self):
+        tb = self.a.call("GET", self.u + "/reports/trial-balance?to=2026-01-01")[1]
+        by = {r["account"]: r for r in tb["rows"]}
+        self.assertNotIn("3100", by)
+        self.assertEqual((by["3990"]["closing"], by["3990"]["unapproved"]), ("-935200.00", True))
+        self.assertEqual(tb["unapproved_balance"], "-935200.00"); self.assertTrue(tb["unapproved_note"])
+        self.assertFalse(any(r["unapproved"] for a, r in by.items() if a != "3990"))
+
+    def test_provenance_separates_spec_derived_balancing(self):
+        r = self.a.call("GET", self.u + "/reports/opening-reconciliation")[1]; g = r["provenance_groups"]
+        self.assertEqual(sorted(g["spec"]), ["1100", "1110", "1200"]); self.assertEqual(g["balancing"], ["3990"])
+        row = {x["account"]: x for x in r["rows"]}
+        self.assertEqual((row["1300"]["provenance"], row["1300"]["spec_value"]), ("derived", "400000"))
+        self.assertEqual(row["3990"]["traced_from"], "3100")
+
+    def test_suspense_cannot_be_moved_by_anyone(self):
+        for lines in ([L("3990", "100"), L("3100", "0", "100")], [L("3100", "100"), L("3990", "0", "100")], [L("3990", "1"), L("1100", "0", "1")]):
+            s, r = self.je(lines); self.assertEqual(s, 422); self.assertIn("غير معتمدة", r["error"])
+        self.a.call("PATCH", self.u + "/settings", {"allow_manual_control": True})
+        self.assertEqual(self.je([L("3990", "100"), L("3100", "0", "100")])[0], 422)          # حتى مع السماح بحسابات التحكم
+        db = self.raw()
+        with self.assertRaises(sqlite3.DatabaseError): db.execute("UPDATE accounts SET unapproved=0 WHERE company_id=? AND code='3990'", (self.ca,))
+        e = self.a.call("GET", self.u + "/journal-entries")[1]["rows"][0]["id"]
+        i = db.execute("INSERT INTO journal_entries(company_id,entry_no,entry_date) VALUES(?,?,?)", (self.ca, "X-1", "2026-01-05")).lastrowid
+        with self.assertRaises(sqlite3.DatabaseError): db.execute("INSERT INTO journal_lines(company_id,entry_id,line_no,account_code,debit) VALUES(?,?,1,'3990',5)", (self.ca, i))

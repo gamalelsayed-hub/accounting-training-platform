@@ -1,0 +1,489 @@
+{
+ "generated": "2026-12-02 12:21",
+ "days": [
+  {
+   "day": "T01",
+   "date": "2026-01-01",
+   "local_check": {
+    "ok": true,
+    "glOk": true,
+    "hints": [],
+    "tasks": [
+     {
+      "ok": false,
+      "msgs": [
+       "لم تُنشأ بعد."
+      ]
+     },
+     {
+      "ok": true,
+      "msgs": []
+     }
+    ]
+   },
+   "posted": [
+    {
+     "doc": "SINV-0001",
+     "status": 200,
+     "entry_no": "JV-2026-00002",
+     "error": null
+    }
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "ledger": [
+    {
+     "account": "1200",
+     "opening": "0.00",
+     "closing": "61150.00",
+     "expected_opening": "—",
+     "expected_closing": "61150.00",
+     "ok": true
+    },
+    {
+     "account": "1300",
+     "opening": "0.00",
+     "closing": "431400.00",
+     "expected_opening": "—",
+     "expected_closing": "431400.00",
+     "ok": true
+    },
+    {
+     "account": "2200",
+     "opening": "0.00",
+     "closing": "-150.00",
+     "expected_opening": "—",
+     "expected_closing": "-150.00",
+     "ok": true
+    },
+    {
+     "account": "4100",
+     "opening": "0.00",
+     "closing": "-1000.00",
+     "expected_opening": "—",
+     "expected_closing": "-1000.00",
+     "ok": true
+    },
+    {
+     "account": "5100",
+     "opening": "0.00",
+     "closing": "600.00",
+     "expected_opening": "—",
+     "expected_closing": "600.00",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "day": "T02",
+   "date": "2026-01-04",
+   "local_check": {
+    "ok": true,
+    "glOk": true,
+    "hints": [],
+    "tasks": [
+     {
+      "ok": true,
+      "msgs": []
+     }
+    ]
+   },
+   "posted": [
+    {
+     "doc": "PE-0001",
+     "status": 200,
+     "entry_no": "JV-2026-00003",
+     "error": null
+    }
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "ledger": [
+    {
+     "account": "1110",
+     "opening": "400000.00",
+     "closing": "401150.00",
+     "expected_opening": "400000.00",
+     "expected_closing": "401150.00",
+     "ok": true
+    },
+    {
+     "account": "1200",
+     "opening": "61150.00",
+     "closing": "60000.00",
+     "expected_opening": "61150.00",
+     "expected_closing": "60000.00",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "day": "T03",
+   "date": "2026-01-05",
+   "local_check": {
+    "ok": true,
+    "glOk": true,
+    "hints": [],
+    "tasks": [
+     {
+      "ok": false,
+      "msgs": [
+       "لم تُنشأ بعد."
+      ]
+     },
+     {
+      "ok": true,
+      "msgs": []
+     }
+    ]
+   },
+   "posted": [
+    {
+     "doc": "PINV-0001",
+     "status": 200,
+     "entry_no": "JV-2026-00004",
+     "error": null
+    }
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "ledger": [
+    {
+     "account": "1300",
+     "opening": "431400.00",
+     "closing": "436400.00",
+     "expected_opening": "431400.00",
+     "expected_closing": "436400.00",
+     "ok": true
+    },
+    {
+     "account": "1400",
+     "opening": "0.00",
+     "closing": "750.00",
+     "expected_opening": "0.00",
+     "expected_closing": "750.00",
+     "ok": true
+    },
+    {
+     "account": "2100",
+     "opening": "0.00",
+     "closing": "-5750.00",
+     "expected_opening": "0.00",
+     "expected_closing": "-5750.00",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "day": "T04",
+   "date": "2026-01-06",
+   "local_check": {
+    "ok": true,
+    "glOk": true,
+    "hints": [],
+    "tasks": [
+     {
+      "ok": true,
+      "msgs": []
+     }
+    ]
+   },
+   "posted": [
+    {
+     "doc": "PE-0002",
+     "status": 200,
+     "entry_no": "JV-2026-00005",
+     "error": null
+    }
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "ledger": [
+    {
+     "account": "1110",
+     "opening": "401150.00",
+     "closing": "395400.00",
+     "expected_opening": "401150.00",
+     "expected_closing": "395400.00",
+     "ok": true
+    },
+    {
+     "account": "2100",
+     "opening": "-5750.00",
+     "closing": "0.00",
+     "expected_opening": "-5750.00",
+     "expected_closing": "0",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "day": "T05",
+   "date": "2026-01-07",
+   "local_check": {
+    "ok": true,
+    "glOk": true,
+    "hints": [],
+    "tasks": [
+     {
+      "ok": true,
+      "msgs": []
+     }
+    ]
+   },
+   "posted": [
+    {
+     "doc": "SINV-0002",
+     "status": 200,
+     "entry_no": "JV-2026-00006",
+     "error": null
+    }
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "ledger": [
+    {
+     "account": "1100",
+     "opening": "30000.00",
+     "closing": "31150.00",
+     "expected_opening": "30000.00",
+     "expected_closing": "31150.00",
+     "ok": true
+    },
+    {
+     "account": "1300",
+     "opening": "436400.00",
+     "closing": "435800.00",
+     "expected_opening": "436400.00",
+     "expected_closing": "435800.00",
+     "ok": true
+    },
+    {
+     "account": "2200",
+     "opening": "-150.00",
+     "closing": "-300.00",
+     "expected_opening": "-150.00",
+     "expected_closing": "-300.00",
+     "ok": true
+    },
+    {
+     "account": "4100",
+     "opening": "-1000.00",
+     "closing": "-2000.00",
+     "expected_opening": "-1000.00",
+     "expected_closing": "-2000.00",
+     "ok": true
+    },
+    {
+     "account": "5100",
+     "opening": "600.00",
+     "closing": "1200.00",
+     "expected_opening": "600.00",
+     "expected_closing": "1200.00",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "day": "T06",
+   "date": "2026-01-08",
+   "local_check": {
+    "ok": true,
+    "glOk": true,
+    "hints": [],
+    "tasks": [
+     {
+      "ok": true,
+      "msgs": []
+     }
+    ]
+   },
+   "posted": [
+    {
+     "doc": "ST-0001",
+     "status": 200,
+     "entry_no": "JV-2026-00007",
+     "error": null
+    }
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "ledger": [
+    {
+     "account": "1320",
+     "opening": "3200.00",
+     "closing": "2400.00",
+     "expected_opening": "3200.00",
+     "expected_closing": "2400.00",
+     "ok": true
+    },
+    {
+     "account": "1321",
+     "opening": "0.00",
+     "closing": "800.00",
+     "expected_opening": "0.00",
+     "expected_closing": "800.00",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "day": "T07",
+   "date": "2026-01-09",
+   "local_check": {
+    "ok": true,
+    "glOk": true,
+    "hints": [],
+    "tasks": [
+     {
+      "ok": true,
+      "msgs": []
+     }
+    ]
+   },
+   "posted": [
+    {
+     "doc": "JV-0001",
+     "status": 200,
+     "entry_no": "JV-2026-00008",
+     "error": null
+    }
+   ],
+   "tb_balanced": true,
+   "diffs": [],
+   "known_differences": [
+    {
+     "local_account": "3100",
+     "server_account": "3990",
+     "amount": "-935200.00"
+    }
+   ],
+   "ledger": [
+    {
+     "account": "1100",
+     "opening": "31150.00",
+     "closing": "30690.00",
+     "expected_opening": "31150.00",
+     "expected_closing": "30690.00",
+     "ok": true
+    },
+    {
+     "account": "1400",
+     "opening": "750.00",
+     "closing": "810.00",
+     "expected_opening": "750.00",
+     "expected_closing": "810.00",
+     "ok": true
+    },
+    {
+     "account": "5820",
+     "opening": "0.00",
+     "closing": "400.00",
+     "expected_opening": "0.00",
+     "expected_closing": "400.00",
+     "ok": true
+    }
+   ]
+  }
+ ],
+ "ui": {
+  "backend_mode_on": true,
+  "je_posted_via_ui": true,
+  "unbalanced_rejected_by_server": true,
+  "control_account_rejected_by_server": true,
+  "gl_opening_shown": true,
+  "gl_closing": true,
+  "tb_balanced": true,
+  "tb_unapproved_flagged": true,
+  "tb_no_3100": true,
+  "cancel_by_reversal_via_ui": true,
+  "unsupported_docs_show_notice_not_fake_form": true,
+  "compare_screen_works": true,
+  "local_engine_still_works_when_off": true,
+  "other_screens_load": true,
+  "page_errors": []
+ },
+ "transfer_t06": {
+  "status": 200,
+  "local_gl": [
+   [
+    "1320",
+    "0.00",
+    "800.00"
+   ],
+   [
+    "1321",
+    "800.00",
+    "0.00"
+   ]
+  ],
+  "server_gl": [
+   [
+    "1320",
+    "0.00",
+    "800.00"
+   ],
+   [
+    "1321",
+    "800.00",
+    "0.00"
+   ]
+  ],
+  "match": true,
+  "stock_reconciled": true
+ },
+ "known_mapping": {
+  "3100": "3990"
+ },
+ "summary": {
+  "local_engine_accepts_all_days": true,
+  "all_entries_posted": true,
+  "unexpected_diffs": 0,
+  "ledger_checks_ok": true,
+  "tb_balanced_every_day": true,
+  "t06_stock_engine_match": true,
+  "ui_all_ok": true
+ }
+}

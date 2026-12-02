@@ -95,9 +95,9 @@ def _dec(x, what):
 
 
 def _fill(db, cid, t):
-    ctl = set(t.get("control_accounts", []))
+    ctl, una = set(t.get("control_accounts", [])), set(t.get("unapproved_accounts", []))
     for code, nm in t["accounts"].items():
-        db.execute("INSERT INTO accounts(company_id,code,name,is_control) VALUES(?,?,?,?)", (cid, code, nm, 1 if code in ctl else 0))
+        db.execute("INSERT INTO accounts(company_id,code,name,is_control,unapproved) VALUES(?,?,?,?,?)", (cid, code, nm, 1 if code in ctl else 0, 1 if code in una else 0))
     for r, a in t.get("account_roles", {}).items():
         db.execute("INSERT INTO account_roles VALUES(?,?,?)", (cid, r, a))
     for x in t["tax_templates"]:

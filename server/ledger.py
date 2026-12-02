@@ -163,8 +163,8 @@ def trial_balance(s, date_from=None, date_to=None):
     """لكل حساب: رصيد أول المدة (كل ما قبل date_from)، حركة الفترة، ورصيد الإقفال. الأرصدة صافٍ بالإشارة (مدين موجب)."""
     f = _date_ok(date_from) if date_from else None
     t = _date_ok(date_to) if date_to else None
-    rows, tot = [], {"od": 0, "oc": 0, "d": 0, "c": 0}
-    for a in s.db.execute("SELECT code,name FROM accounts WHERE company_id=? ORDER BY code", (s.cid,)).fetchall():
+    rows, tot, una = [], {"od": 0, "oc": 0, "d": 0, "c": 0}, 0
+    for a in s.db.execute("SELECT code,name,unapproved FROM accounts WHERE company_id=? ORDER BY code", (s.cid,)).fetchall():
         od = oc = 0
         if f:
             od, oc = _sum_before(s.db, s.cid, "AND l.account_code=? AND e.entry_date<?", [a["code"], f])
@@ -176,11 +176,15 @@ def trial_balance(s, date_from=None, date_to=None):
             continue
         op, cl = od - oc, od - oc + d - c
         rows.append({"account": a["code"], "name": a["name"], "opening": fmt(op), "debit": fmt(d), "credit": fmt(c), "closing": fmt(cl),
-                     "balance_debit": fmt(max(cl, 0)), "balance_credit": fmt(max(-cl, 0))})
+                     "balance_debit": fmt(max(cl, 0)), "balance_credit": fmt(max(-cl, 0)), "unapproved": bool(a["unapproved"])})
+        if a["unapproved"]:
+            una += cl
         tot["od"] += od; tot["oc"] += oc; tot["d"] += d; tot["c"] += c
     cl_d = sum(max(int(Decimal(r["closing"]) * MINOR), 0) for r in rows); cl_c = sum(max(-int(Decimal(r["closing"]) * MINOR), 0) for r in rows)
     return {"rows": rows, "opening_net": fmt(tot["od"] - tot["oc"]), "total_debit": fmt(tot["d"]), "total_credit": fmt(tot["c"]),
-            "closing_total_debit": fmt(cl_d), "closing_total_credit": fmt(cl_c), "balanced": tot["d"] == tot["c"] and cl_d == cl_c and tot["od"] == tot["oc"]}
+            "closing_total_debit": fmt(cl_d), "closing_total_credit": fmt(cl_c),
+            "unapproved_balance": fmt(una) if una >= 0 else "-" + fmt(-una),
+            "unapproved_note": "أرصدة حسابات غير معتمدة (فروق افتتاحية موازنة) ظاهرة منفصلة ولا تُعد رصيدًا نهائيًا" if una else None, "balanced": tot["d"] == tot["c"] and cl_d == cl_c and tot["od"] == tot["oc"]}
 
 
 def account_ledger(s, code, date_from=None, date_to=None):

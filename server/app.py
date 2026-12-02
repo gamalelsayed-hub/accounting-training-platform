@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 import os, json
 from starlette.applications import Starlette
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, HTMLResponse
+from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
 from . import core, ledger, stock
 from .core import Err, Scope
@@ -165,7 +167,16 @@ def make_app(db_path=None):
     async def stock_rec(req):
         return stock.check_reconciliation(scope(req))
 
-    return Starlette(routes=[
+    page_path = os.path.join(os.path.dirname(__file__), "..", "web", "accounting-training.html")
+
+    async def page(req):
+        return HTMLResponse(open(page_path, encoding="utf-8").read())
+
+    origins = [o.strip() for o in os.environ.get("ATP_CORS", "").split(",") if o.strip()]
+    mw = [Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PATCH"], allow_headers=["authorization", "content-type"])] if origins else []
+
+    return Starlette(middleware=mw, routes=[
+        Route("/", page),
         Route("/api/companies/{cid}/stock-entries", stock_entries, methods=["GET", "POST"]),
         Route("/api/companies/{cid}/stock-entries/{did}", stock_entry, methods=["GET", "POST"]),
         Route("/api/companies/{cid}/reports/opening-reconciliation", opening_rec),

@@ -631,6 +631,136 @@ function vSettings(){
 }
 function vNotFound(){$("#app").innerHTML='<div class="card"><h2>الصفحة غير موجودة</h2><a class="btn pri" href="#/">الرئيسية</a></div>'}
 
+/* ===== وضع الخلفية (اختياري) — المحرك المحلي يبقى كما هو ويعمل عند إيقاف هذا الوضع ===== */
+const API={
+  cfg(){P.api=P.api||{on:false,base:"",token:null,cid:null,email:""};return P.api},
+  on(){const c=this.cfg();return !!(c.on&&c.token&&c.cid)},
+  async req(m,path,body){
+    const c=this.cfg();let r;
+    try{r=await fetch((c.base||"")+path,{method:m,headers:Object.assign({"content-type":"application/json"},c.token?{authorization:"Bearer "+c.token}:{}),body:body===undefined?undefined:JSON.stringify(body)})}
+    catch(e){throw new Error("تعذر الاتصال بالخادم: "+((c.base||location.origin)))}
+    let j={};try{j=await r.json()}catch(e){}
+    if(r.status===401&&c.token){c.token=null;c.on=false;saveP()}
+    if(!r.ok)throw new Error(j.error||("خطأ من الخادم ("+r.status+")"));
+    return j;
+  },
+  co(p){return"/api/companies/"+this.cfg().cid+p}
+};
+const money=s=>fmt(+s);
+const errBox=e=>'<div class="msg bad">'+esc(e.message||e)+'</div>';
+function bLoading(t){$("#erpmain").innerHTML='<h2>'+t+'</h2><p class="mut" style="margin-top:12px">جارٍ التحميل من الخادم…</p>'}
+
+/* ---- شاشة الربط ---- */
+async function eBackend(){
+  const c=API.cfg();
+  let h='<h2>الربط بالخلفية</h2><p class="mut small" style="margin-top:6px">عند التفعيل تُرحَّل قيود اليومية في الخادم، ويُقرأ دفتر الأستاذ وميزان المراجعة منه. باقي المستندات والدورات والاختبارات تبقى كما هي.</p>';
+  h+='<div class="card" style="margin-top:12px"><div class="grid g2"><div class="fld"><label for="b-base">عنوان الخادم</label><input id="b-base" dir="ltr" placeholder="'+esc(location.origin)+'" value="'+esc(c.base)+'"></div><div class="fld"><label for="b-email">البريد</label><input id="b-email" dir="ltr" value="'+esc(c.email)+'"></div><div class="fld"><label for="b-name">الاسم (للتسجيل)</label><input id="b-name"></div><div class="fld"><label for="b-pw">كلمة المرور</label><input id="b-pw" type="password" dir="ltr"></div></div>'+
+   '<div class="row" style="margin-top:10px"><button class="btn pri" id="b-login">دخول</button><button class="btn" id="b-reg">تسجيل حساب</button>'+(c.token?'<button class="btn" id="b-out">خروج من الخادم</button>':'')+'</div><div id="b-msg" style="margin-top:10px"></div></div>';
+  if(c.token)h+='<div class="card" style="margin-top:12px" id="b-co"><p class="mut">جارٍ جلب الشركات…</p></div>';
+  $("#erpmain").innerHTML=h;
+  const msg=(t,ok)=>$("#b-msg").innerHTML='<div class="msg '+(ok?"ok":"bad")+'">'+esc(t)+'</div>';
+  const keep=()=>{c.base=$("#b-base").value.trim().replace(/\/+$/,"");c.email=$("#b-email").value.trim();saveP()};
+  $("#b-login").onclick=async()=>{keep();try{const r=await API.req("POST","/api/login",{email:c.email,password:$("#b-pw").value});c.token=r.token;saveP();eBackend()}catch(e){msg(e.message)}};
+  $("#b-reg").onclick=async()=>{keep();try{await API.req("POST","/api/register",{email:c.email,name:$("#b-name").value,password:$("#b-pw").value});msg("تم التسجيل، اضغط دخول.",true)}catch(e){msg(e.message)}};
+  if($("#b-out"))$("#b-out").onclick=async()=>{try{await API.req("POST","/api/logout",{})}catch(e){}c.token=null;c.on=false;c.cid=null;saveP();vErp(["backend"])};
+  if(!c.token)return;
+  try{
+    const r=await API.req("GET","/api/companies");
+    let k='<h3>الشركة على الخادم</h3>';
+    if(!r.companies.length)k+='<p class="mut small" style="margin-top:6px">لا توجد شركة بعد. الإنشاء ينسخ قالب الشركة التجارية ويرحّل أرصدتها الافتتاحية.</p>';
+    else k+='<div class="fld" style="margin-top:8px"><label for="b-cid">الشركة</label><select id="b-cid">'+r.companies.map(x=>'<option value="'+x.id+'"'+(x.id===c.cid?" selected":"")+'>'+esc(x.name)+' (#'+x.id+')</option>').join("")+'</select></div>';
+    k+='<div class="row" style="margin-top:10px"><button class="btn" id="b-new">إنشاء شركة تجارية</button>'+(r.companies.length?'<label class="row small"><input type="checkbox" id="b-on"'+(c.on?" checked":"")+'> تفعيل وضع الخلفية</label>':'')+'</div>';
+    $("#b-co").innerHTML=k;
+    if(!c.cid&&r.companies.length){c.cid=r.companies[0].id;saveP()}
+    if($("#b-cid"))$("#b-cid").onchange=e=>{c.cid=+e.target.value;saveP();vErp(["backend"])};
+    $("#b-new").onclick=async()=>{try{const x=await API.req("POST","/api/companies",{template:"trade"});c.cid=x.id;saveP();vErp(["backend"])}catch(e){msg(e.message)}};
+    if($("#b-on"))$("#b-on").onchange=e=>{c.on=e.target.checked;saveP();vErp(["backend"])};
+  }catch(e){$("#b-co").innerHTML=errBox(e)}
+}
+
+/* ---- اليومية من الخادم ---- */
+async function bJournal(id){
+  if(id==="new"){newForm("journal-entry");return}
+  if(id){return bJournalView(id)}
+  bLoading("قيود اليومية");
+  try{
+    const r=await API.req("GET",API.co("/journal-entries"));
+    const st={posted:["ok","مرحّل"],reversed:["bad","ملغى بقيد عكسي"]};
+    $("#erpmain").innerHTML='<div class="row sp"><h2>قيود اليومية <span class="chip gold">الخادم</span></h2><a class="btn pri" href="#/erp/journal-entry/new">+ جديد</a></div><div class="card" style="margin-top:12px"><div class="tblw"><table class="tbl"><tr><th>الرقم</th><th>التاريخ</th><th>البيان</th><th>المصدر</th><th>الحالة</th></tr>'+
+     r.rows.slice().reverse().map(x=>'<tr><td><a href="#/erp/journal-entry/'+x.id+'">'+esc(x.entry_no)+'</a></td><td>'+x.entry_date+'</td><td>'+esc(x.memo||"")+'</td><td class="small mut">'+esc(x.source_type==="manual"?"يدوي":x.source_type==="reversal"?"قيد عكسي":"مستند")+'</td><td><span class="chip '+(st[x.status]||["",""])[0]+'">'+(st[x.status]||["",x.status])[1]+'</span></td></tr>').join("")+'</table></div></div>';
+  }catch(e){$("#erpmain").innerHTML='<h2>قيود اليومية</h2>'+errBox(e)}
+}
+async function bJournalView(id){
+  bLoading("قيد يومية");
+  try{
+    const e=await API.req("GET",API.co("/journal-entries/"+id));
+    let h='<div class="row sp"><h2>قيد '+esc(e.entry_no)+' <span class="chip gold">الخادم</span></h2><a class="btn" href="#/erp/journal-entry">القائمة</a></div><div class="card" style="margin-top:12px"><p>التاريخ: '+e.entry_date+' — '+esc(e.memo||"")+'</p>';
+    if(e.reverses_id)h+='<p class="small mut">قيد عكسي للقيد <a href="#/erp/journal-entry/'+e.reverses_id+'">#'+e.reverses_id+'</a></p>';
+    if(e.reversed_by_id)h+='<p class="small mut">أُلغي بالقيد العكسي <a href="#/erp/journal-entry/'+e.reversed_by_id+'">#'+e.reversed_by_id+'</a></p>';
+    h+='<div class="tblw" style="margin-top:10px"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+e.lines.map(l=>'<tr><td>'+l.account+' — '+esc(accName(l.account))+'</td><td class="n">'+(+l.debit?money(l.debit):"")+'</td><td class="n">'+(+l.credit?money(l.credit):"")+'</td></tr>').join("")+'</table></div>';
+    if(e.status==="posted"&&!e.reverses_id&&e.source_type==="manual")h+='<div class="row" style="margin-top:12px"><button class="btn" id="bc">إلغاء بقيد عكسي</button></div>';
+    h+='<div id="bm" style="margin-top:10px"></div></div>';
+    $("#erpmain").innerHTML=h;
+    if($("#bc"))$("#bc").onclick=async()=>{const b=$("#bc");if(!b.dataset.s){b.dataset.s=1;b.textContent="اضغط مرة أخرى لتأكيد الإلغاء";return}
+      try{await API.req("POST",API.co("/journal-entries/"+id),{});bJournalView(id)}catch(x){$("#bm").innerHTML=errBox(x)}};
+  }catch(x){$("#erpmain").innerHTML='<h2>قيد يومية</h2>'+errBox(x)}
+}
+async function bSubmitJE(){
+  const f=E.f;
+  const lines=(f.rows||[]).filter(r=>r.a).map(r=>({account:r.a,debit:String(+r.d||0),credit:String(+r.c||0)}));
+  $("#fmsg").innerHTML='<p class="mut small">جارٍ الترحيل في الخادم…</p>';
+  try{const e=await API.req("POST",API.co("/journal-entries"),{date:f.date,memo:f.memo||"قيد يومية",lines});E.f=null;location.hash="#/erp/journal-entry/"+e.id}
+  catch(e){$("#fmsg").innerHTML=errBox(e)}
+}
+
+/* ---- دفتر الأستاذ وميزان المراجعة من الخادم ---- */
+const B={from:"",to:""};
+const dateBar=id=>'<div class="row" style="gap:8px;flex-wrap:wrap"><label class="mut small">من</label><input id="'+id+'f" dir="ltr" placeholder="YYYY-MM-DD" value="'+esc(B.from)+'" style="width:130px"><label class="mut small">إلى</label><input id="'+id+'t" dir="ltr" placeholder="YYYY-MM-DD" value="'+esc(B.to)+'" style="width:130px"><button class="btn" id="'+id+'go">عرض</button></div>';
+const qs=()=>(B.from?"&from="+B.from:"")+(B.to?"&to="+B.to:"");
+async function bGL(){
+  bLoading("دفتر الأستاذ");
+  try{
+    const g=await API.req("GET",API.co("/reports/ledger?account="+encodeURIComponent(E.glAcc)+qs()));
+    $("#erpmain").innerHTML='<h2>دفتر الأستاذ <span class="chip gold">الخادم</span></h2><div class="card" style="margin-top:12px"><div class="row" style="gap:10px;flex-wrap:wrap"><label for="gla" class="mut">الحساب</label><select id="gla">'+Object.entries(DATA.trade.chart).concat([["3990","فروق أرصدة افتتاحية غير معتمدة"]]).sort().map(([k,v])=>'<option value="'+k+'"'+(k===E.glAcc?" selected":"")+'>'+k+" — "+esc(v)+'</option>').join("")+'</select>'+dateBar("gl")+'</div>'+
+      '<div class="tblw" style="margin-top:10px"><table class="tbl"><tr><th>التاريخ</th><th>القيد</th><th>البيان</th><th class="n">مدين</th><th class="n">دائن</th><th class="n">الرصيد</th></tr>'+
+      '<tr class="tot"><td colspan="5">رصيد أول المدة'+(B.from?" (قبل "+esc(B.from)+")":"")+'</td><td class="n">'+money(g.opening_balance)+'</td></tr>'+
+      g.rows.map(x=>'<tr><td>'+x.date+'</td><td>'+esc(x.entry_no)+'</td><td>'+esc(x.memo||"")+'</td><td class="n">'+(+x.debit?money(x.debit):"")+'</td><td class="n">'+(+x.credit?money(x.credit):"")+'</td><td class="n">'+money(x.running)+'</td></tr>').join("")+
+      '<tr class="tot"><td colspan="5">رصيد آخر المدة</td><td class="n">'+money(g.balance)+'</td></tr></table></div></div>';
+    $("#gla").onchange=e=>{E.glAcc=e.target.value;bGL()};
+    $("#glgo").onclick=()=>{B.from=$("#glf").value.trim();B.to=$("#glt").value.trim();bGL()};
+  }catch(e){$("#erpmain").innerHTML='<h2>دفتر الأستاذ</h2>'+errBox(e)}
+}
+async function bTB(){
+  bLoading("ميزان المراجعة");
+  try{
+    const t=await API.req("GET",API.co("/reports/trial-balance?x=1"+qs()));
+    const nm=k=>k==="3990"?"فروق أرصدة افتتاحية غير معتمدة":accName(k);
+    $("#erpmain").innerHTML='<h2>ميزان المراجعة <span class="chip gold">الخادم</span></h2><div class="card" style="margin-top:12px">'+dateBar("tb")+
+      (t.unapproved_note?'<div class="msg" style="margin-top:10px">'+esc(t.unapproved_note)+' — الرصيد: '+money(t.unapproved_balance)+'</div>':'')+
+      '<div class="tblw" style="margin-top:10px"><table class="tbl"><tr><th>الحساب</th><th class="n">أول المدة</th><th class="n">مدين الفترة</th><th class="n">دائن الفترة</th><th class="n">رصيد مدين</th><th class="n">رصيد دائن</th></tr>'+
+      t.rows.map(r=>'<tr'+(r.unapproved?' style="opacity:.75"':'')+'><td>'+r.account+' — '+esc(nm(r.account))+(r.unapproved?' <span class="chip bad">غير معتمد</span>':'')+'</td><td class="n">'+money(r.opening)+'</td><td class="n">'+money(r.debit)+'</td><td class="n">'+money(r.credit)+'</td><td class="n">'+(+r.balance_debit?money(r.balance_debit):"")+'</td><td class="n">'+(+r.balance_credit?money(r.balance_credit):"")+'</td></tr>').join("")+
+      '<tr class="tot"><td>الإجمالي</td><td class="n">'+money(t.opening_net)+'</td><td class="n">'+money(t.total_debit)+'</td><td class="n">'+money(t.total_credit)+'</td><td class="n">'+money(t.closing_total_debit)+'</td><td class="n">'+money(t.closing_total_credit)+'</td></tr></table></div>'+
+      '<p class="small" style="margin-top:8px">'+(t.balanced?'<span class="chip ok">متوازن</span>':'<span class="chip bad">غير متوازن</span>')+'</p></div>';
+    $("#tbgo").onclick=()=>{B.from=$("#tbf").value.trim();B.to=$("#tbt").value.trim();bTB()};
+  }catch(e){$("#erpmain").innerHTML='<h2>ميزان المراجعة</h2>'+errBox(e)}
+}
+
+/* ---- مقارنة المحركين ---- */
+async function eCompare(){
+  bLoading("مقارنة المحركين");
+  const local=glNet(live());
+  let h='<h2>مقارنة المحركين</h2><p class="mut small" style="margin-top:6px">المحلي: ما في هذا المتصفح. الخادم: الشركة المختارة. يتطابقان فقط إن أُدخلت العمليات نفسها في الاثنين. الفرق المتوقع الوحيد: المحرك المحلي يضع الرقم الموازن في 3100، والخادم في 3990 (غير معتمد).</p>';
+  if(!API.cfg().token||!API.cfg().cid){$("#erpmain").innerHTML=h+'<div class="msg">سجّل الدخول واختر شركة من «الربط بالخلفية» أولًا.</div>';return}
+  try{
+    const t=await API.req("GET",API.co("/reports/trial-balance"));
+    const srv={};t.rows.forEach(r=>srv[r.account]=+r.closing);
+    const ks=[...new Set([...Object.keys(local),...Object.keys(srv)])].sort();let n=0;
+    h+='<div class="card" style="margin-top:12px"><div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">المحلي</th><th class="n">الخادم</th><th class="n">الفرق</th></tr>'+ks.map(k=>{const a=r2(local[k]||0),b=r2(srv[k]||0),d=r2(a-b);if(Math.abs(d)>=0.005)n++;
+      return'<tr><td>'+k+' — '+esc(k==="3990"?"فروق أرصدة افتتاحية غير معتمدة":accName(k))+'</td><td class="n">'+fmt(a)+'</td><td class="n">'+fmt(b)+'</td><td class="n">'+(Math.abs(d)>=0.005?'<b>'+fmt(d)+'</b>':'✓')+'</td></tr>'}).join("")+'</table></div><p style="margin-top:8px">'+(n?'<span class="chip bad">حسابات مختلفة: '+n+'</span>':'<span class="chip ok">متطابق</span>')+'</p></div>';
+    $("#erpmain").innerHTML=h;
+  }catch(e){$("#erpmain").innerHTML=h+errBox(e)}
+}
+
 /* ===== نظام ERP مصغّر: الشركة التجارية ===== */
 const MO={1:"يناير",2:"فبراير",3:"مارس",4:"أبريل",5:"مايو",6:"يونيو",7:"يوليو",8:"أغسطس",9:"سبتمبر",10:"أكتوبر",11:"نوفمبر",12:"ديسمبر"};
 const dstr=s=>{const[y,m,d]=s.split("-").map(Number);return d+" "+MO[m]+" "+y};
@@ -646,7 +776,7 @@ const MODS=[
  {k:"selling",ar:"المبيعات",links:[["customers","العملاء"],["sales-order","أوامر البيع"],["sales-invoice","فواتير المبيعات"]]},
  {k:"buying",ar:"المشتريات",links:[["suppliers","الموردون"],["purchase-order","أوامر الشراء"],["purchase-invoice","فواتير المشتريات"]]},
  {k:"stock",ar:"المخزون",links:[["items","الأصناف"],["stock-transfer","التحويلات المخزنية"],["stock-balance","رصيد المخزون"]]},
- {k:"accounts",ar:"الحسابات",links:[["payment-entry","سندات القبض والصرف"],["journal-entry","قيود اليومية"],["coa","دليل الحسابات"],["gl","دفتر الأستاذ"],["tb","ميزان المراجعة"],["fs","القوائم المالية"]]}];
+ {k:"accounts",ar:"الحسابات",links:[["payment-entry","سندات القبض والصرف"],["journal-entry","قيود اليومية"],["coa","دليل الحسابات"],["gl","دفتر الأستاذ"],["tb","ميزان المراجعة"],["fs","القوائم المالية"],["backend","الربط بالخلفية"],["compare","مقارنة المحركين"]]}];
 const E={f:null,res:null,glAcc:"1100",panel:true};
 const eM=()=>ERP.master, eP=()=>{P.erp=P.erp||{};return P.erp.trade=P.erp.trade||{docs:[],n:{},done:{},active:null}};
 const eById=(arr,id)=>arr.find(x=>x.id===id);
@@ -750,11 +880,12 @@ function checkDay(day){
 function vErp(a){
   S.co="trade";
   const m=a[0]||"home";
-  const bar='<div class="erp-top row sp"><div class="row"><span class="badge" style="width:38px;height:38px;font-size:17px">ت</span><div><b>الشركة التجارية</b><div class="small mut">نظام افتراضي بأسماء وأرقام مُختلقة</div></div></div><div class="row"><span class="chip gold" title="تاريخ النظام">تاريخ النظام: '+dstr(sysDate())+'</span><a class="btn" href="#/erp/cases">ملفات الحالات</a></div></div>';
+  const bar='<div class="erp-top row sp"><div class="row"><span class="badge" style="width:38px;height:38px;font-size:17px">ت</span><div><b>الشركة التجارية</b><div class="small mut">نظام افتراضي بأسماء وأرقام مُختلقة</div></div></div><div class="row">'+(API.on()?'<a class="chip ok" href="#/erp/backend" title="قيود اليومية والأستاذ والميزان من الخادم">وضع الخلفية</a>':'')+'<span class="chip gold" title="تاريخ النظام">تاريخ النظام: '+dstr(sysDate())+'</span><a class="btn" href="#/erp/cases">ملفات الحالات</a></div></div>';
   const side='<nav class="erp-side card" aria-label="وحدات النظام"><a href="#/erp/home" class="'+(m==="home"?"on":"")+'">سطح المكتب</a><a href="#/erp/cases" class="'+(m==="cases"||m==="file"?"on":"")+'">ملفات الحالات</a>'+MODS.map(x=>'<div class="mod">'+x.ar+'</div>'+x.links.map(l=>'<a href="#/erp/'+l[0]+'" class="'+(a[0]===l[0]?"on":"")+'">'+l[1]+'</a>').join("")).join("")+'</nav>';
   $("#app").innerHTML=bar+'<div class="erp"><div>'+side+'</div><section id="erpmain"></section><aside id="casep"></aside></div>';
-  const f={home:eHome,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:eCoa,gl:eGL,tb:eTB,fs:eFS}[m];
-  if(f)f(a);else if(DT[m])eDocs(m,a[1]);else eHome();
+  const on=API.on();
+  const f={home:eHome,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:eFS,backend:eBackend,compare:eCompare}[m];
+  if(f)f(a);else if(DT[m]){if(on&&m==="journal-entry")bJournal(a[1]);else if(on&&a[1]==="new")$("#erpmain").innerHTML='<h2>'+DT[m].ar+'</h2><div class="msg" style="margin-top:12px">في وضع الخلفية يُنقل إلى الخادم الآن: قيود اليومية ودفتر الأستاذ وميزان المراجعة فقط. هذا المستند لم يُنقل بعد؛ أوقف وضع الخلفية من «الربط بالخلفية» لاستخدامه محليًا.</div>';else eDocs(m,a[1])}else eHome();
   drawPanel();
 }
 function eHome(){
@@ -858,6 +989,7 @@ function tot(){
   if(f.rows){const td=f.rows.reduce((a,r)=>a+(+r.d||0),0),tc=f.rows.reduce((a,r)=>a+(+r.c||0),0);if($("#jd")){$("#jd").textContent=fmt(td);$("#jc").textContent=fmt(tc)}}
 }
 function submitDoc(){
+  if(API.on()&&E.f&&E.f.type==="journal-entry")return bSubmitJE();
   const f=E.f,T=DT[f.type],err=[];
   const d=JSON.parse(JSON.stringify(f));delete d._k;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date))err.push("اكتب التاريخ بصيغة 2026-01-01.");

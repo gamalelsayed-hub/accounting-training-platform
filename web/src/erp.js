@@ -13,7 +13,7 @@ const MODS=[
  {k:"selling",ar:"المبيعات",links:[["customers","العملاء"],["sales-order","أوامر البيع"],["sales-invoice","فواتير المبيعات"]]},
  {k:"buying",ar:"المشتريات",links:[["suppliers","الموردون"],["purchase-order","أوامر الشراء"],["purchase-invoice","فواتير المشتريات"]]},
  {k:"stock",ar:"المخزون",links:[["items","الأصناف"],["stock-transfer","التحويلات المخزنية"],["stock-balance","رصيد المخزون"]]},
- {k:"accounts",ar:"الحسابات",links:[["payment-entry","سندات القبض والصرف"],["journal-entry","قيود اليومية"],["coa","دليل الحسابات"],["gl","دفتر الأستاذ"],["tb","ميزان المراجعة"],["fs","القوائم المالية"]]}];
+ {k:"accounts",ar:"الحسابات",links:[["payment-entry","سندات القبض والصرف"],["journal-entry","قيود اليومية"],["coa","دليل الحسابات"],["gl","دفتر الأستاذ"],["tb","ميزان المراجعة"],["fs","القوائم المالية"],["backend","الربط بالخلفية"],["compare","مقارنة المحركين"]]}];
 const E={f:null,res:null,glAcc:"1100",panel:true};
 const eM=()=>ERP.master, eP=()=>{P.erp=P.erp||{};return P.erp.trade=P.erp.trade||{docs:[],n:{},done:{},active:null}};
 const eById=(arr,id)=>arr.find(x=>x.id===id);
@@ -117,11 +117,12 @@ function checkDay(day){
 function vErp(a){
   S.co="trade";
   const m=a[0]||"home";
-  const bar='<div class="erp-top row sp"><div class="row"><span class="badge" style="width:38px;height:38px;font-size:17px">ت</span><div><b>الشركة التجارية</b><div class="small mut">نظام افتراضي بأسماء وأرقام مُختلقة</div></div></div><div class="row"><span class="chip gold" title="تاريخ النظام">تاريخ النظام: '+dstr(sysDate())+'</span><a class="btn" href="#/erp/cases">ملفات الحالات</a></div></div>';
+  const bar='<div class="erp-top row sp"><div class="row"><span class="badge" style="width:38px;height:38px;font-size:17px">ت</span><div><b>الشركة التجارية</b><div class="small mut">نظام افتراضي بأسماء وأرقام مُختلقة</div></div></div><div class="row">'+(API.on()?'<a class="chip ok" href="#/erp/backend" title="قيود اليومية والأستاذ والميزان من الخادم">وضع الخلفية</a>':'')+'<span class="chip gold" title="تاريخ النظام">تاريخ النظام: '+dstr(sysDate())+'</span><a class="btn" href="#/erp/cases">ملفات الحالات</a></div></div>';
   const side='<nav class="erp-side card" aria-label="وحدات النظام"><a href="#/erp/home" class="'+(m==="home"?"on":"")+'">سطح المكتب</a><a href="#/erp/cases" class="'+(m==="cases"||m==="file"?"on":"")+'">ملفات الحالات</a>'+MODS.map(x=>'<div class="mod">'+x.ar+'</div>'+x.links.map(l=>'<a href="#/erp/'+l[0]+'" class="'+(a[0]===l[0]?"on":"")+'">'+l[1]+'</a>').join("")).join("")+'</nav>';
   $("#app").innerHTML=bar+'<div class="erp"><div>'+side+'</div><section id="erpmain"></section><aside id="casep"></aside></div>';
-  const f={home:eHome,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:eCoa,gl:eGL,tb:eTB,fs:eFS}[m];
-  if(f)f(a);else if(DT[m])eDocs(m,a[1]);else eHome();
+  const on=API.on();
+  const f={home:eHome,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:eFS,backend:eBackend,compare:eCompare}[m];
+  if(f)f(a);else if(DT[m]){if(on&&m==="journal-entry")bJournal(a[1]);else if(on&&a[1]==="new")$("#erpmain").innerHTML='<h2>'+DT[m].ar+'</h2><div class="msg" style="margin-top:12px">في وضع الخلفية يُنقل إلى الخادم الآن: قيود اليومية ودفتر الأستاذ وميزان المراجعة فقط. هذا المستند لم يُنقل بعد؛ أوقف وضع الخلفية من «الربط بالخلفية» لاستخدامه محليًا.</div>';else eDocs(m,a[1])}else eHome();
   drawPanel();
 }
 function eHome(){
@@ -225,6 +226,7 @@ function tot(){
   if(f.rows){const td=f.rows.reduce((a,r)=>a+(+r.d||0),0),tc=f.rows.reduce((a,r)=>a+(+r.c||0),0);if($("#jd")){$("#jd").textContent=fmt(td);$("#jc").textContent=fmt(tc)}}
 }
 function submitDoc(){
+  if(API.on()&&E.f&&E.f.type==="journal-entry")return bSubmitJE();
   const f=E.f,T=DT[f.type],err=[];
   const d=JSON.parse(JSON.stringify(f));delete d._k;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date))err.push("اكتب التاريخ بصيغة 2026-01-01.");

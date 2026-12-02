@@ -84,7 +84,8 @@
   "5380": "مصروفات متنوعة",
   "5390": "خسارة استبعاد أصول",
   "5430": "مصروف ديون مشكوك فيها",
-  "5450": "صيانة"
+  "5450": "صيانة",
+  "3990": "فروق أرصدة افتتاحية غير معتمدة"
  },
  "master": {
   "customers": [
@@ -310,67 +311,83 @@
   {
    "account": "1100",
    "debit": "30000.0",
-   "credit": "0"
+   "credit": "0",
+   "provenance": "spec"
   },
   {
    "account": "1110",
    "debit": "400000.0",
-   "credit": "0"
+   "credit": "0",
+   "provenance": "spec"
   },
   {
    "account": "1200",
    "debit": "60000.0",
-   "credit": "0"
+   "credit": "0",
+   "provenance": "spec"
   },
   {
    "account": "1300",
    "debit": "432000.0",
-   "credit": "0"
+   "credit": "0",
+   "provenance": "derived",
+   "spec_value": "400000"
   },
   {
    "account": "1320",
    "debit": "3200.0",
-   "credit": "0"
+   "credit": "0",
+   "provenance": "derived"
   },
   {
    "account": "2900",
    "debit": "0",
-   "credit": "1000.0"
+   "credit": "1000.0",
+   "provenance": "derived"
   },
   {
    "account": "2320",
    "debit": "0",
-   "credit": "4500.0"
+   "credit": "4500.0",
+   "provenance": "derived"
   },
   {
    "account": "1821",
    "debit": "0",
-   "credit": "21000.0"
+   "credit": "21000.0",
+   "provenance": "derived"
   },
   {
    "account": "1831",
    "debit": "0",
-   "credit": "1500.0"
+   "credit": "1500.0",
+   "provenance": "derived"
   },
   {
    "account": "1830",
    "debit": "3000.0",
-   "credit": "0"
+   "credit": "0",
+   "provenance": "derived"
   },
   {
    "account": "1800",
    "debit": "30000.0",
-   "credit": "0"
+   "credit": "0",
+   "provenance": "derived"
   },
   {
    "account": "1840",
    "debit": "5000.0",
-   "credit": "0"
+   "credit": "0",
+   "provenance": "derived"
   },
   {
-   "account": "3100",
+   "account": "3990",
    "debit": "0",
-   "credit": "935200.0"
+   "credit": "935200.0",
+   "provenance": "balancing",
+   "traced_from": "3100",
+   "note": "رقم موازن اشتقه المحرك القديم على حساب رأس المال 3100؛ غير معتمد"
   }
  ],
  "control_accounts": [
@@ -384,5 +401,8 @@
  "account_roles": {
   "stock_gain": "4150",
   "stock_loss": "5360"
- }
+ },
+ "unapproved_accounts": [
+  "3990"
+ ]
 }
