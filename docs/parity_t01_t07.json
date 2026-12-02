@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-02 16:05",
+ "generated": "2026-12-02 17:12",
  "days": [
   {
    "day": "T01",
@@ -398,7 +398,7 @@
   "tb_approved_capital_shown": true,
   "cancel_by_reversal_via_ui": true,
   "local_doc_route_opens_server_form": true,
-  "fs_not_shown_from_local_engine_in_backend_mode": true,
+  "fs_served_from_server_in_backend_mode": true,
   "compare_screen_works": true,
   "local_engine_still_works_when_off": true,
   "other_screens_load": true,

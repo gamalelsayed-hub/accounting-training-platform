@@ -87,10 +87,13 @@ def main():
         with sync_playwright() as pw:
             br = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
             pg = br.new_page(); pg.goto(base + "/"); pg.evaluate("localStorage.clear()"); pg.goto(base + "/#/erp/home"); pg.wait_for_selector("#erpmain")
-            local = pg.evaluate(LOCAL_JS); br.close()
+            local = pg.evaluate(LOCAL_JS)
+            # القوائم كما يولّدها المحرك المحلي نفسه (fsGroups في المتصفح) على الأثر التراكمي لكل يوم
+            local_fs = pg.evaluate("""(cums)=>cums.map(tb=>{const g=fsGroups(tb),m=a=>Object.fromEntries(a.map(x=>[x.k,x.v]));
+                return{A:m(g.A),L:m(g.L),Eq:m(g.Eq),R:m(g.R),X:m(g.X),ta:g.ta,tl:g.tl,te:g.te,tr:g.tr,tx:g.tx,ni:g.ni}})""", [d["cum"] for d in local["days"]]); br.close()
         api = Api(base); api.login("parity-docs@x.com"); cid = api("POST", "/api/companies", {})[1]["id"]; u = f"/api/companies/{cid}"
         state = {"cases": cases}; wac = independent_wac(erp["master"], erp["days"])
-        for day, ld in zip(erp["days"], local["days"]):
+        for day, ld, lfs in zip(erp["days"], local["days"], local_fs):
             made = build_backend_docs(api, u, day, state)
             tb = api("GET", u + f"/reports/trial-balance?to={day['date']}")[1]
             srv_net = {r["account"]: Decimal(r["closing"]) for r in tb["rows"]}
@@ -104,12 +107,26 @@ def main():
                 if lv != sv: diffs.append({"account": a, "local": str(lv), "server": str(sv), "diff": str(lv - sv)})
             # الخلفية لا تُنشئ أثرًا في حسابات الاستلام غير المفوتر ولا فروق الأسعار عندما تتساوى أسعار الاستلام والفاتورة
             side = {a: srv_net.get(a, Decimal(0)) for a in ("2120", "5365")}
+            bs = api("GET", u + f"/reports/balance-sheet?as_of={day['date']}")[1]; inc = api("GET", u + f"/reports/income-statement?from=2026-01-01&to={day['date']}")[1]
+            D_ = lambda v: Decimal(str(v)).quantize(Q, ROUND_HALF_UP)
+            srv_lines = lambda xs: {x["account"]: Decimal(x["amount"]) for x in xs}
+            fs_diffs = []
+            for name, lv, sv in (("assets", lfs["A"], srv_lines(bs["assets"])), ("liabilities", lfs["L"], srv_lines(bs["liabilities"])), ("equity", lfs["Eq"], srv_lines(bs["equity"])),
+                                 ("revenue", lfs["R"], srv_lines(inc["revenue"])), ("expenses", lfs["X"], srv_lines(inc["expenses"]))):
+                lv = {k: D_(v) for k, v in lv.items()}
+                for a in sorted(set(lv) | set(sv)):
+                    if lv.get(a, Decimal(0)) != sv.get(a, Decimal(0)): fs_diffs.append({"section": name, "account": a, "local": str(lv.get(a, 0)), "server": str(sv.get(a, 0))})
+            for name, lv, sv in (("total_assets", lfs["ta"], bs["total_assets"]), ("total_liabilities", lfs["tl"], bs["total_liabilities"]), ("total_equity_accounts", lfs["te"], bs["total_equity_accounts"]),
+                                 ("total_revenue", lfs["tr"], inc["total_revenue"]), ("total_expenses", lfs["tx"], inc["total_expenses"]), ("net_income", lfs["ni"], inc["net_income"]),
+                                 ("net_income_in_balance_sheet", lfs["ni"], bs["net_income"])):
+                if D_(lv) != Decimal(sv): fs_diffs.append({"section": name, "local": str(D_(lv)), "server": sv})
+            fs_info = {"balanced": bs["balanced"], "total_assets": bs["total_assets"], "net_income": inc["net_income"]}
             cogs_day = api("GET", u + f"/day-check/{day['id']}")[1]
             rec = {k: api("GET", u + f"/reports/{k}")[1].get("ok") for k in ("stock-reconciliation", "grni-reconciliation", "ap-reconciliation", "cogs-reconciliation", "ar-reconciliation")}
             loc_stock = {k: Decimal(str(v)) for k, v in local["stock"][day["id"]].items() if Decimal(str(v)) != 0}
             srv_stock = {f"{r['warehouse']}|{r['item']}": Decimal(r["qty"]) for r in api("GET", u + "/reports/stock-balance")[1]["rows"] if Decimal(r["qty"]) != 0}
             stock_diffs = [{"key": k, "local": str(loc_stock.get(k, 0)), "server": str(srv_stock.get(k, 0))} for k in sorted(set(loc_stock) | set(srv_stock)) if loc_stock.get(k, 0) != srv_stock.get(k, 0)]
-            rep["days"].append({"day": day["id"], "stock_qty_diffs": stock_diffs, "backend_docs": made, "tb_balanced": tb["balanced"], "diffs": diffs, "known_differences": known,
+            rep["days"].append({"day": day["id"], "statements_diffs_local_vs_server": fs_diffs, "statements": fs_info, "stock_qty_diffs": stock_diffs, "backend_docs": made, "tb_balanced": tb["balanced"], "diffs": diffs, "known_differences": known,
                                 "side_accounts_zero": all(v == 0 for v in side.values()), "reconciliations": rec,
                                 "day_check_ok": cogs_day["ok"], "day_check_valuation_differences": cogs_day["valuation_differences"],
                                 "independent_wac_cogs_of_day": str(wac[day["id"]])})
@@ -127,6 +144,9 @@ def main():
         srv.terminate(); srv.wait(); dbh.drop_target(db)
     types = sorted({t for d in rep["days"] for t, _ in d["backend_docs"]})
     rep["summary"] = {
+        "financial_statements": {"scope": "قائمة الدخل والمركز المالي من الخادم مقابل fsGroups في المحرك المحلي، كل يوم من T01 إلى T07 (بنود وإجماليات)",
+                                 "days_compared": len(rep["days"]), "unexpected_diffs": sum(len(d["statements_diffs_local_vs_server"]) for d in rep["days"]),
+                                 "balanced_every_day": all(d["statements"]["balanced"] for d in rep["days"])},
         "journal_entries": {"scope": "قيود ولّدتها مستندات الخلفية تلقائيًا (لا قيود يدوية) مقارنة بأثر erp.js التراكمي",
                             "unexpected_diffs": sum(len(d["diffs"]) for d in rep["days"]), "tb_balanced_every_day": all(d["tb_balanced"] for d in rep["days"])},
         "operational_documents": {"tested": True, "doc_types_exercised": types,
@@ -140,7 +160,7 @@ def main():
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True); json.dump(rep, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(json.dumps(rep["summary"], ensure_ascii=False, indent=1))
-    flat = [v for sec in rep["summary"].values() for k, v in sec.items() if k not in ("scope", "note", "doc_types_exercised")]
+    flat = [v for sec in rep["summary"].values() for k, v in sec.items() if k not in ("scope", "note", "doc_types_exercised", "days_compared")]
     return 0 if all(v in (True, 0) for v in flat) else 1
 
 

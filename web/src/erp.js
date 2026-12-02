@@ -119,7 +119,7 @@ function vErp(a){
   const m=a[0]||"home";
   sysFrame(a);
   const on=API.on();
-  const f={home:sysDash,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?()=>{$("#erpmain").innerHTML='<h2>القوائم المالية</h2><div class="msg" style="margin-top:12px">القوائم المالية لم تُنقل إلى الخادم بعد؛ في وضع الخلفية استخدم ميزان المراجعة ودفتر الأستاذ، أو أوقف الوضع لعرض قوائم المحرك المحلي.</div>'}:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
+  const f={home:sysDash,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?bFS:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
   if(f)f(a);else if(DT[m]){if(on&&m==="journal-entry")bJournal(a[1]);else if(on&&BMAP[m])bDocs(["bd",BMAP[m],a[1]&&a[1]!=="new"?undefined:a[1]]);else if(on&&m==="payment-entry")$("#erpmain").innerHTML='<h2>سندات القبض والصرف</h2><div class="msg" style="margin-top:12px">في وضع الخلفية: <a href="#/erp/bd/receipt-vouchers">سندات القبض</a> · <a href="#/erp/bd/payments">سندات الصرف</a></div>';else if(on&&a[1]==="new")$("#erpmain").innerHTML='<h2>'+DT[m].ar+'</h2><div class="msg" style="margin-top:12px">في وضع الخلفية يُنقل إلى الخادم الآن: قيود اليومية ودفتر الأستاذ وميزان المراجعة فقط. هذا المستند لم يُنقل بعد؛ أوقف وضع الخلفية من «الربط بالخلفية» لاستخدامه محليًا.</div>';else eDocs(m,a[1])}else eHome();
   drawPanel();
 }

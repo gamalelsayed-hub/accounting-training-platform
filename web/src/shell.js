@@ -119,7 +119,7 @@ async function sysDash(){
     }
   }catch(e){if(tk===SYS_RT)$("#erpmain").innerHTML=head+errBox(e);return}
   if(tk!==SYS_RT)return;
-  const reps=on?[["الحسابات",[["tb","ميزان المراجعة"],["gl","دفتر الأستاذ"],["coa","دليل الحسابات"],["bd/parties","أرصدة العملاء والموردين"],["bd/checks","المطابقات والتناسق"]]],["المخزون",[["bd/stock","رصيد المخزون"],["bd/moves","حركة المخزون"],["bd/count","الجرد والتسويات"]]]]
+  const reps=on?[["الحسابات",[["tb","ميزان المراجعة"],["fs","القوائم المالية"],["gl","دفتر الأستاذ"],["coa","دليل الحسابات"],["bd/parties","أرصدة العملاء والموردين"],["bd/checks","المطابقات والتناسق"]]],["المخزون",[["bd/stock","رصيد المخزون"],["bd/moves","حركة المخزون"],["bd/count","الجرد والتسويات"]]]]
     :[["الحسابات",[["tb","ميزان المراجعة"],["gl","دفتر الأستاذ"],["coa","دليل الحسابات"],["fs","القوائم المالية"]]],["المخزون",[["stock-balance","رصيد المخزون"]]]];
   $("#erpmain").innerHTML=head+(okH?'<div style="margin-bottom:12px">'+okH+'</div>':'')+
     '<h3 style="margin:6px 0 10px">اختصاراتك</h3><div class="kp2">'+kp.map(x=>'<a href="'+x[1]+'"><span>'+x[0]+'</span><b>'+x[2]+'</b></a>').join("")+'</div>'+

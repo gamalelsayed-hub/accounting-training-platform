@@ -97,6 +97,40 @@ async function bGL(){
     $("#glgo").onclick=()=>{B.from=$("#glf").value.trim();B.to=$("#glt").value.trim();bGL()};
   }catch(e){$("#erpmain").innerHTML='<h2>دفتر الأستاذ</h2>'+errBox(e)}
 }
+/* ---- القوائم المالية من الخادم: كل رقم يأتي من /reports/income-statement و/balance-sheet و/cash-movement ---- */
+const FSV={tab:"is"};
+const fsRows=xs=>xs.map(x=>'<tr><td>'+x.account+' — '+esc(x.name)+(x.unapproved?' <span class="chip bad">غير معتمد</span>':'')+'</td><td class="n">'+money(x.amount)+'</td></tr>').join("");
+const fsTot=(l,v,c)=>'<tr class="tot"><td>'+l+'</td><td class="n">'+money(v)+'</td></tr>';
+const fsWarn=r=>(r.opening_approved===false?'<div class="msg bad" style="margin-bottom:10px">أرصدة افتتاحية غير معتمدة مضمّنة في هذه القائمة (راجع ميزان المراجعة).</div>':'')+
+  (r.unclassified&&r.unclassified.length?'<div class="msg bad" style="margin-bottom:10px">حسابات برصيد خارج فئات القوائم: '+r.unclassified.map(x=>x.account+' ('+money(x.amount)+')').join("، ")+'</div>':'');
+async function bFS(){
+  bLoading("القوائم المالية");
+  try{
+    const t=FSV.tab;let body="",bar="";
+    if(t==="bs"){
+      const r=await API.req("GET",API.co("/reports/balance-sheet?x=1"+(B.to?"&as_of="+B.to:"")));
+      bar='<div class="row" style="gap:8px;flex-wrap:wrap"><label class="mut small">حتى تاريخ</label><input id="fst" dir="ltr" placeholder="YYYY-MM-DD" value="'+esc(B.to)+'" style="width:130px"><button class="btn" id="fsgo">عرض</button></div>';
+      body=fsWarn(r)+'<table class="tbl" id="fs-bs"><tr><th colspan="2">الأصول</th></tr>'+fsRows(r.assets)+fsTot("إجمالي الأصول",r.total_assets)+
+        '<tr><th colspan="2">الخصوم</th></tr>'+fsRows(r.liabilities)+fsTot("إجمالي الخصوم",r.total_liabilities)+
+        '<tr><th colspan="2">حقوق الملكية</th></tr>'+fsRows(r.equity)+'<tr><td>صافي دخل الفترة (تراكمي)</td><td class="n">'+money(r.net_income)+'</td></tr>'+fsTot("إجمالي حقوق الملكية",r.total_equity)+
+        fsTot("الخصوم وحقوق الملكية",r.total_liabilities_and_equity)+'</table><p class="small" style="margin-top:8px">'+(r.balanced?'<span class="chip ok" id="fs-ok">الأصول = الخصوم + حقوق الملكية</span>':'<span class="chip bad" id="fs-ok">غير متوازن، الفرق '+money(r.equation_diff)+'</span>')+'</p>';
+    }else if(t==="cf"){
+      const r=await API.req("GET",API.co("/reports/cash-movement?x=1"+qs()));bar=dateBar("fs");
+      body='<table class="tbl" id="fs-cf"><tr class="tot"><td>رصيد النقد والبنك أول المدة</td><td class="n">'+money(r.opening_balance)+'</td></tr><tr><th colspan="2">المقبوضات (حسب الحساب المقابل)</th></tr>'+fsRows(r.inflows)+fsTot("إجمالي المقبوضات",r.total_inflows)+
+        '<tr><th colspan="2">المدفوعات (حسب الحساب المقابل)</th></tr>'+fsRows(r.outflows)+fsTot("إجمالي المدفوعات",r.total_outflows)+fsTot("صافي التغير في النقد",r.net_change)+fsTot("رصيد النقد والبنك آخر المدة",r.closing_balance)+
+        '</table><div class="msg small" style="margin-top:12px">'+esc(r.note)+' الحسابات المشمولة: '+r.cash_accounts.join("، ")+'.</div>';
+    }else{
+      const r=await API.req("GET",API.co("/reports/income-statement?x=1"+qs()));bar=dateBar("fs");
+      body=fsWarn(r)+'<table class="tbl" id="fs-is"><tr><th colspan="2">الإيرادات</th></tr>'+fsRows(r.revenue)+fsTot("إجمالي الإيرادات",r.total_revenue)+'<tr><th colspan="2">المصروفات</th></tr>'+fsRows(r.expenses)+fsTot("إجمالي المصروفات",r.total_expenses)+fsTot("صافي الدخل",r.net_income)+'</table>';
+    }
+    $("#erpmain").innerHTML='<div class="pg-h"><div><div class="crumb">الحسابات</div><h2>القوائم المالية <span class="chip gold">الخادم</span></h2></div><button class="btn" id="fsprint">طباعة</button></div>'+
+      '<div class="card"><div class="row sp" style="margin-bottom:12px"><span class="seg" id="fs-tabs"><button data-t="is" class="'+(t==="is"?"on":"")+'">قائمة الدخل</button><button data-t="bs" class="'+(t==="bs"?"on":"")+'">المركز المالي</button><button data-t="cf" class="'+(t==="cf"?"on":"")+'">حركة النقد</button></span>'+bar+'</div><div class="tblw">'+body+'</div></div>';
+    document.querySelectorAll("#fs-tabs button").forEach(b=>b.onclick=()=>{FSV.tab=b.dataset.t;bFS()});
+    if($("#fsprint"))$("#fsprint").onclick=()=>window.print();
+    if($("#fsgo"))$("#fsgo").onclick=()=>{if(t==="bs")B.to=$("#fst").value.trim();else{B.from=$("#fsf").value.trim();B.to=$("#fst").value.trim()}bFS()};
+  }catch(e){$("#erpmain").innerHTML='<h2>القوائم المالية</h2>'+errBox(e)}
+}
+
 async function bTB(){
   bLoading("ميزان المراجعة");
   try{

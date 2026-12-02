@@ -3,7 +3,7 @@
 تقرير التناسق يقارن التقارير ببعضها وبالمستندات الفعلية (بما فيها الملغاة والمرتجعات) ويعرض كل فحص بقيمه."""
 from decimal import Decimal
 from .core import Err
-from . import ledger, stock, purchase, sales
+from . import ledger, stock, purchase, sales, statements
 
 POSTED = "e.status IN('posted','reversed')"
 
@@ -94,4 +94,5 @@ def consistency(s):
     checks.append({"check": "كل حركة مخزون لمستند ملغى معكوسة", "not_reversed": live_moves, "ok": live_moves == 0})
     dup = db.execute("""SELECT count(*) FROM (SELECT source_id FROM journal_entries WHERE company_id=? AND source_type='document' GROUP BY source_id HAVING count(*)>1) x""", (cid,)).fetchone()[0]
     checks.append({"check": "لكل مستند قيد واحد فقط (لا تكرار للأثر عبر مراحل السلسلة)", "documents_with_more_than_one_entry": dup, "ok": dup == 0})
+    checks += statements.checks(s)
     return {"ok": all(c["ok"] for c in checks), "checks": checks}
