@@ -46,6 +46,8 @@ td select{max-width:100%;width:100%}
 h2{font-size:17px;margin:0 0 6px}h3{font-size:15px;margin:14px 0 6px}
 .sit{background:#f8f7f3;border-radius:8px;padding:10px 12px;margin:8px 0}
 .tot td{font-weight:700;border-top:2px solid var(--ink)}
+.fld{display:grid;grid-template-columns:150px 1fr;gap:8px;align-items:center;margin:6px 0}
+.fld label{color:var(--mut);font-size:13px}
 .sum{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 .sum div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:130px}
 .sum b{display:block;font-size:18px;direction:ltr;text-align:end}
@@ -69,7 +71,7 @@ h2{font-size:17px;margin:0 0 6px}h3{font-size:15px;margin:14px 0 6px}
 const $=s=>document.querySelector(s);
 const fmt=n=>(Math.round(n*100)/100).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:2});
 const LV={beginner:"مبتدئ",intermediate:"متوسط",advanced:"متقدم"};
-let DATA,S={co:"trade",mode:"learn",tab:"cases",sel:null,lvl:"all",rows:[],res:null,store:{}};
+let DATA,S={co:"trade",mode:"learn",tab:"cases",sel:null,lvl:"all",rows:[],res:null,store:{},view:"doc",dform:{}};
 const K="acct-train-v1";
 function load(){try{S.store=JSON.parse(localStorage.getItem(K)||"{}")}catch(e){S.store={}}}
 function save(){try{localStorage.setItem(K,JSON.stringify(S.store))}catch(e){}}
@@ -107,6 +109,39 @@ function solText(cs){
   return cs.entries.map((e,i)=>(cs.entries.length>1?"قيد "+(i+1)+": ":"")+e.map(l=>(l.d?"مدين ":"دائن ")+accName(l.a)+" "+fmt(l.d||l.c)).join("، ")).join("\n");
 }
 
+/* ===== شاشات المستندات ===== */
+const CASHACC=["1100","1110","1111"];
+function screenKind(cs){
+  if(cs.no_entry||cs.entries.length!==1)return null;
+  const L=cs.entries[0],dr=L.filter(l=>l.d>0),cr=L.filter(l=>l.c>0);
+  if(cr.some(l=>l.a==="2200")&&cr.some(l=>l.a[0]==="4")&&cr.length===2&&dr.length===1&&/^1[12]/.test(dr[0].a))return"sales";
+  if(dr.some(l=>l.a==="1400")&&dr.length===2&&cr.length===1)return"purchase";
+  if(L.length===2&&dr.length===1&&cr.length===1){if(CASHACC.includes(dr[0].a))return"receipt";if(CASHACC.includes(cr[0].a))return"payment"}
+  return null;
+}
+const SCREEN_NAME={sales:"فاتورة مبيعات",purchase:"فاتورة مشتريات",receipt:"سند قبض",payment:"سند صرف"};
+const r2=n=>Math.round(n*100)/100;
+function genLines(kind,f){
+  const net=+f.n||0,rate=+f.rate||0,tax=r2(net*rate/100),gross=r2(net+tax);
+  if(kind==="sales")return[{a:f.p,d:gross,c:0},{a:f.r,d:0,c:net},{a:f.t,d:0,c:tax}];
+  if(kind==="purchase")return[{a:f.p,d:net,c:0},{a:f.t,d:tax,c:0},{a:f.r,d:0,c:gross}];
+  if(kind==="receipt")return[{a:f.p,d:net,c:0},{a:f.r,d:0,c:net}];
+  return[{a:f.p,d:net,c:0},{a:f.r,d:0,c:net}];
+}
+function accOpts(sel){return'<option value="">— اختر الحساب —</option>'+Object.entries(C().chart).sort().map(([k,v])=>'<option value="'+k+'"'+(k===sel?" selected":"")+'>'+k+" — "+v+'</option>').join("")}
+function docForm(kind){
+  const f=S.dform,lab={sales:["حساب العميل أو النقدية","حساب الإيراد","حساب ضريبة القيمة المضافة"],purchase:["حساب المشتريات أو المخزون","حساب ضريبة المدخلات","حساب المورد أو النقدية"],receipt:["حساب الصندوق أو البنك","حساب الجهة المقابل (دائن)",null],payment:["حساب الجهة (مدين)","حساب الصندوق أو البنك",null]}[kind];
+  const key=kind==="purchase"?["p","t","r"]:["p","r","t"];
+  let h='<h3>'+SCREEN_NAME[kind]+'</h3>';
+  [0,1,2].forEach(i=>{if(lab[i])h+='<div class="fld"><label>'+lab[i]+'</label><select data-df="'+key[i]+'">'+accOpts(f[key[i]])+'</select></div>'});
+  h+='<div class="fld"><label>'+(kind==="sales"||kind==="purchase"?"المبلغ قبل الضريبة":"المبلغ")+'</label><input class="amt" inputmode="decimal" data-df="n" value="'+(f.n||"")+'"></div>';
+  if(kind==="sales"||kind==="purchase")h+='<div class="fld"><label>نسبة الضريبة %</label><input class="amt" inputmode="decimal" data-df="rate" value="'+(f.rate!==undefined?f.rate:15)+'"></div>';
+  const ls=genLines(kind,Object.assign({rate:15},f)).filter(l=>l.a);
+  h+='<h3>القيد الذي سيولّده النظام</h3><table><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+(ls.length?ls.map(l=>'<tr><td>'+l.a+" — "+accName(l.a)+'</td><td class="n">'+(l.d?fmt(l.d):"")+'</td><td class="n">'+(l.c?fmt(l.c):"")+'</td></tr>').join(""):'<tr><td colspan="3" class="muted">اختر الحسابات وأدخل المبلغ.</td></tr>')+'</table>';
+  h+='<div class="row"><button class="pri" id="postdoc">ترحيل المستند</button>'+(S.mode==="learn"?'<button id="sol">أظهر الحل</button>':"")+'</div><div id="out"></div>';
+  return h;
+}
+
 /* ===== العرض ===== */
 function render(){
   $("#prog").textContent=progress();
@@ -124,27 +159,42 @@ function vCases(){
    '</div></div><div class="card" id="case"></div></div>';
   $("#view").innerHTML=h;
   $("#lvl").onchange=e=>{S.lvl=e.target.value;render()};
-  document.querySelectorAll(".item").forEach(e=>e.onclick=()=>{S.sel=e.dataset.c;S.rows=[{},{}];S.res=null;render()});
+  document.querySelectorAll(".item").forEach(e=>e.onclick=()=>{S.sel=e.dataset.c;S.rows=[{},{}];S.dform={};S.res=null;render()});
   drawCase();
 }
 function drawCase(){
   const el=$("#case"),cs=C().cases.find(c=>c.code===S.sel);
   if(!cs){el.innerHTML='<p class="muted">اختر حالة من القائمة لتبدأ.</p>';return}
-  const opts='<option value="">— اختر الحساب —</option>'+Object.entries(C().chart).sort().map(([k,v])=>'<option value="'+k+'">'+k+" — "+v+'</option>').join("");
+  const kind=screenKind(cs),useDoc=kind&&S.view!=="journal";
   let h='<h2>'+cs.code+' <span class="tag">'+LV[cs.level]+'</span></h2><div class="sit">'+cs.situation+'</div><div class="muted">الشاشة: '+cs.screen+'</div>';
-  h+='<h3>قيد اليومية</h3><table><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>';
-  S.rows.forEach((r,i)=>{h+='<tr><td><select data-i="'+i+'" data-f="a">'+opts.replace('value="'+(r.a||"")+'"','value="'+(r.a||"")+'" selected')+'</select></td><td class="n"><input class="amt" inputmode="decimal" data-i="'+i+'" data-f="d" value="'+(r.d||"")+'"></td><td class="n"><input class="amt" inputmode="decimal" data-i="'+i+'" data-f="c" value="'+(r.c||"")+'"></td><td><button data-del="'+i+'">×</button></td></tr>'});
-  const td=S.rows.reduce((a,r)=>a+(+r.d||0),0),tc=S.rows.reduce((a,r)=>a+(+r.c||0),0);
-  h+='<tr class="tot"><td>الإجمالي</td><td class="n">'+fmt(td)+'</td><td class="n">'+fmt(tc)+'</td><td></td></tr></table>';
-  h+='<div class="row"><button id="add">+ سطر</button><button class="pri" id="chk">تحقق</button>'+(cs.no_entry?'<button id="noe">لا يوجد قيد</button>':"")+(S.mode==="learn"?'<button id="sol">أظهر الحل</button>':"")+'</div><div id="out"></div>';
-  el.innerHTML=h;
-  el.querySelectorAll("[data-f]").forEach(x=>x.oninput=x.onchange=e=>{const r=S.rows[+x.dataset.i];const f=x.dataset.f;r[f]=f==="a"?x.value:(+x.value.replace(/,/g,"")||0);if(f!=="a")refreshTot()});
-  el.querySelectorAll("[data-del]").forEach(x=>x.onclick=()=>{S.rows.splice(+x.dataset.del,1);if(!S.rows.length)S.rows=[{}];drawCase()});
-  $("#add").onclick=()=>{S.rows.push({});drawCase()};
-  $("#chk").onclick=()=>run(cs,S.rows);
-  if($("#noe"))$("#noe").onclick=()=>run(cs,[]);
+  if(kind)h+='<div class="row"><span class="seg" id="vw"><button data-v="doc" class="'+(useDoc?"on":"")+'">شاشة المستند</button><button data-v="journal" class="'+(useDoc?"":"on")+'">قيد يومية</button></span></div>';
+  if(useDoc){
+    el.innerHTML=h+docForm(kind);
+    el.querySelectorAll("[data-df]").forEach(x=>x.oninput=x.onchange=()=>{S.dform[x.dataset.df]=x.value;if(x.tagName==="SELECT"||x.dataset.df!=="x"){const pos=x.dataset.df;redrawDoc(cs,kind,pos,x)}});
+    $("#postdoc").onclick=()=>run(cs,genLines(kind,Object.assign({rate:15},S.dform)).filter(l=>l.a));
+  }else{
+    const opts=accOpts("");
+    h+='<h3>قيد اليومية</h3><table><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>';
+    S.rows.forEach((r,i)=>{h+='<tr><td><select data-i="'+i+'" data-f="a">'+accOpts(r.a||"")+'</select></td><td class="n"><input class="amt" inputmode="decimal" data-i="'+i+'" data-f="d" value="'+(r.d||"")+'"></td><td class="n"><input class="amt" inputmode="decimal" data-i="'+i+'" data-f="c" value="'+(r.c||"")+'"></td><td><button data-del="'+i+'">×</button></td></tr>'});
+    const td=S.rows.reduce((a,r)=>a+(+r.d||0),0),tc=S.rows.reduce((a,r)=>a+(+r.c||0),0);
+    h+='<tr class="tot"><td>الإجمالي</td><td class="n">'+fmt(td)+'</td><td class="n">'+fmt(tc)+'</td><td></td></tr></table>';
+    h+='<div class="row"><button id="add">+ سطر</button><button class="pri" id="chk">تحقق</button>'+(cs.no_entry?'<button id="noe">لا يوجد قيد</button>':"")+(S.mode==="learn"?'<button id="sol">أظهر الحل</button>':"")+'</div><div id="out"></div>';
+    el.innerHTML=h;
+    el.querySelectorAll("[data-f]").forEach(x=>x.oninput=x.onchange=e=>{const r=S.rows[+x.dataset.i];const f=x.dataset.f;r[f]=f==="a"?x.value:(+x.value.replace(/,/g,"")||0);if(f!=="a")refreshTot()});
+    el.querySelectorAll("[data-del]").forEach(x=>x.onclick=()=>{S.rows.splice(+x.dataset.del,1);if(!S.rows.length)S.rows=[{}];drawCase()});
+    $("#add").onclick=()=>{S.rows.push({});drawCase()};
+    $("#chk").onclick=()=>run(cs,S.rows);
+    if($("#noe"))$("#noe").onclick=()=>run(cs,[]);
+  }
+  document.querySelectorAll("#vw button").forEach(b=>b.onclick=()=>{S.view=b.dataset.v;S.res=null;drawCase()});
   if($("#sol"))$("#sol").onclick=()=>{$("#out").innerHTML='<div class="msg warn"><b>الحل:</b><br>'+solText(cs).replace(/\n/g,"<br>")+'<br><br>'+cs.explanation+'</div>'};
   if(S.res)showRes(cs);
+}
+function redrawDoc(cs,kind,field,x){
+  // إعادة رسم معاينة القيد فقط دون فقد التركيز
+  const ls=genLines(kind,Object.assign({rate:15},S.dform)).filter(l=>l.a);
+  const t=document.querySelectorAll("#case table")[0];
+  if(t)t.innerHTML='<tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+(ls.length?ls.map(l=>'<tr><td>'+l.a+" — "+accName(l.a)+'</td><td class="n">'+(l.d?fmt(l.d):"")+'</td><td class="n">'+(l.c?fmt(l.c):"")+'</td></tr>').join(""):'<tr><td colspan="3" class="muted">اختر الحسابات وأدخل المبلغ.</td></tr>');
 }
 function refreshTot(){const td=S.rows.reduce((a,r)=>a+(+r.d||0),0),tc=S.rows.reduce((a,r)=>a+(+r.c||0),0);const t=document.querySelector(".tot");if(t){t.children[1].textContent=fmt(td);t.children[2].textContent=fmt(tc)}}
 function run(cs,rows){

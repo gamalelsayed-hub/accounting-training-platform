@@ -17,7 +17,7 @@ def test_no_structural_problems():
     structural = [p for p in problems if p[1] in ("غير متوازن", "حساب غير موجود في الدليل",
                                                     "المقارنة الذاتية فشلت", "لا قيد")]
     assert structural == [], structural
-    assert len([c for c in cases if not c['code'].startswith('GN-')]) == 22
+    assert len([c for c in cases if not c['code'].startswith(('GN-','C-P','C-W','C-H','C-R','C-A','C-B','C-E'))]) == 22
 
 
 def test_engine_agrees_with_library_sales_cycle():

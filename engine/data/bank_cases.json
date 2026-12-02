@@ -315,7 +315,7 @@
       "credit": 0
      },
      {
-      "account": "1100",
+      "account": "1110",
       "debit": 0,
       "credit": "40000"
      }
@@ -333,7 +333,7 @@
       "credit": 0
      },
      {
-      "account": "1100",
+      "account": "1110",
       "debit": 0,
       "credit": "10000"
      }
@@ -369,7 +369,7 @@
       "credit": 0
      },
      {
-      "account": "1100",
+      "account": "1110",
       "debit": 0,
       "credit": "2500"
      }
@@ -387,7 +387,7 @@
       "credit": 0
      },
      {
-      "account": "1100",
+      "account": "1110",
       "debit": 0,
       "credit": "60000"
      }
@@ -423,7 +423,7 @@
       "credit": 0
      },
      {
-      "account": "1100",
+      "account": "1110",
       "debit": 0,
       "credit": "1500"
      }

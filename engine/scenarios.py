@@ -7,8 +7,8 @@ from engine import Line, L, net_by_account, is_balanced
 CONTRA_DEBIT_BY_TPL = {"trade": {"4110", "4120"}, "education": {"4120"}, "medical": {"4200", "5500"}, "hotel": set(),
                        "bank": set(), "contracting": set(), "manufacturing": set(), "period_end": set()}
 CONTRA_DEBIT = set()   # حسابات إيراد بطبيعة مدينة، تُضبط لكل سيناريو
-CONTRA_BY_TPL = {"trade": {"1260"}, "contracting": {"1660"}, "medical": {"1260", "1510"}, "hotel": {"1550", "1560"},
-                 "bank": {"1220"}, "education": {"1550", "1650"}, "manufacturing": {"1390", "1550"},
+CONTRA_BY_TPL = {"trade": {"1260", "1330", "1821", "1831", "1841", "1810"}, "contracting": {"1660", "1810"}, "medical": {"1260", "1510", "1810"}, "hotel": {"1550", "1560", "1810"},
+                 "bank": {"1220", "1810"}, "education": {"1550", "1650", "1810"}, "manufacturing": {"1390", "1550", "1810"},
                  "period_end": {"1260", "1550"}}
 CONTRA_CREDIT = set()   # يُضبط لكل سيناريو: أصول بطبيعة دائنة
 SKIP = {"3900", "5000"}                               # حسابات إقفال تجميعية
@@ -35,7 +35,7 @@ def sequence(template, exclude_prefix=("CL-E",)):
         ents += [(c["code"], _scale(lines(e), k)) for e in c["entries"]]
     return chart, ents
 
-COST_OF = {"1510": "1500", "1550": "1500", "1560": "1510", "1650": "1600", "1660": "1650"}
+COST_OF = {"1810": "1800", "1821": "1820", "1831": "1830", "1841": "1840", "1510": "1500", "1550": "1500", "1560": "1510", "1650": "1600", "1660": "1650"}
 COST_OF_TPL = {"period_end": {"1550": "1540"}, "hotel": {"1550": "1500", "1560": "1510"}, "medical": {"1510": "1500"}}
 DEP_YEARS = 10   # افتراض: التكلفة = 10 أضعاف إهلاك السيناريو
 
