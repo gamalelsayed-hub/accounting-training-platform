@@ -109,6 +109,8 @@ def _acct(wh):
 
 def new_doc(s, doc_type, prefix, date, memo, data):
     no = ledger._next_no(s.db, s.cid, prefix, int(date[:4]))
+    if getattr(s, "case", None):
+        data = {**data, "case": s.case} if isinstance(data, dict) else data
     return s.db.execute("INSERT INTO documents(company_id,doc_type,doc_no,doc_date,memo,data,created_by) VALUES(?,?,?,?,?,?,?)",
                         (s.cid, doc_type, no, date, memo, json.dumps(data, ensure_ascii=False), s.user["id"])).lastrowid
 

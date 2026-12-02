@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS reset_guard(company_id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS journal_entries(
  id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,entry_no TEXT NOT NULL,entry_date TEXT NOT NULL,memo TEXT,
  status TEXT NOT NULL DEFAULT 'posting' CHECK(status IN('posting','posted','reversed')),
- source_type TEXT,source_id INTEGER,reverses_id INTEGER,reversed_by_id INTEGER,created_by INTEGER REFERENCES users(id),created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ source_type TEXT,source_id INTEGER,reverses_id INTEGER,reversed_by_id INTEGER,created_by INTEGER REFERENCES users(id),created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,case_code TEXT,
  UNIQUE(company_id,entry_no),UNIQUE(company_id,id),
  FOREIGN KEY(company_id,reverses_id) REFERENCES journal_entries(company_id,id),
  FOREIGN KEY(company_id,reversed_by_id) REFERENCES journal_entries(company_id,id));

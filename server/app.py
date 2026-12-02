@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import core, ledger, stock, purchase, sales
+from . import core, ledger, stock, purchase, sales, daycheck
 from .core import Err, Scope
 
 DB_PATH = os.environ.get("ATP_DB", os.path.join(os.path.dirname(__file__), "atp.sqlite3"))
@@ -104,7 +104,7 @@ def make_app(db_path=None):
     async def journal(req):
         s = scope(req)
         if req.method == "POST":
-            b = await body(req)
+            b = await body(req); s.set_case(b)
             return ledger.post_entry(s, b.get("date"), b.get("memo"), b.get("lines"), ("manual", None), manual=True)
         return {"rows": ledger.list_entries(s)}
 
@@ -142,7 +142,10 @@ def make_app(db_path=None):
     @h
     async def stock_entries(req):
         s = scope(req)
-        return stock.submit_stock_entry(s, await body(req)) if req.method == "POST" else {"rows": stock.list_docs(s)}
+        if req.method != "POST":
+            return {"rows": stock.list_docs(s)}
+        b = await body(req); s.set_case(b)
+        return stock.submit_stock_entry(s, b)
 
     @h
     async def stock_entry(req):
@@ -176,7 +179,10 @@ def make_app(db_path=None):
     @h
     async def docs(req):
         s = scope(req); k = kind_of(req)
-        return purchase.SUBMIT[k](s, await body(req)) if req.method == "POST" else {"rows": purchase.list_kind(s, k)}
+        if req.method != "POST":
+            return {"rows": purchase.list_kind(s, k)}
+        b = await body(req); s.set_case(b)
+        return purchase.SUBMIT[k](s, b)
 
     @h
     async def doc_one(req):
@@ -232,6 +238,14 @@ def make_app(db_path=None):
         b = await body(req); return sales.set_receivable_account(scope(req), b.get("customer"), b.get("account"))
 
     @h
+    async def day_list(req):
+        user(req); return {"days": daycheck.days_list()}
+
+    @h
+    async def day_check(req):
+        return daycheck.check_day(scope(req), req.path_params["day"])
+
+    @h
     async def payable_acct(req):
         b = await body(req); return purchase.set_payable_account(scope(req), b.get("supplier"), b.get("account"))
 
@@ -253,6 +267,8 @@ def make_app(db_path=None):
         Route("/api/companies/{cid}/reports/sales-status", sales_status),
         Route("/api/companies/{cid}/reports/cogs-reconciliation", cogs_rec),
         Route("/api/companies/{cid}/reports/ar-reconciliation", ar_rec),
+        Route("/api/training-days", day_list),
+        Route("/api/companies/{cid}/day-check/{day}", day_check),
         Route("/api/companies/{cid}/reports/purchase-status", purchase_status),
         Route("/api/companies/{cid}/reports/grni-reconciliation", grni_rec),
         Route("/api/companies/{cid}/reports/ap-reconciliation", ap_rec),
