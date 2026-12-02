@@ -1,0 +1,299 @@
+{
+ "template": "period_end",
+ "cases": [
+  {
+   "code": "PE-01",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "5100",
+      "debit": "2000",
+      "credit": 0
+     },
+     {
+      "account": "1500",
+      "debit": 0,
+      "credit": "2000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "PE-02",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "5110",
+      "debit": "3500",
+      "credit": 0
+     },
+     {
+      "account": "2300",
+      "debit": 0,
+      "credit": "3500"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "PE-03",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "5120",
+      "debit": "40000",
+      "credit": 0
+     },
+     {
+      "account": "2400",
+      "debit": 0,
+      "credit": "40000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "PE-04",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "2500",
+      "debit": "2000",
+      "credit": 0
+     },
+     {
+      "account": "4100",
+      "debit": 0,
+      "credit": "2000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "PE-05",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "4150",
+      "debit": "8000",
+      "credit": 0
+     },
+     {
+      "account": "4100",
+      "debit": 0,
+      "credit": "8000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "PE-06",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5130",
+      "debit": "5000",
+      "credit": 0
+     },
+     {
+      "account": "1550",
+      "debit": 0,
+      "credit": "5000"
+     }
+    ]
+   ],
+   "assumed": "إهلاك الشهر 5,000"
+  },
+  {
+   "code": "PE-07",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5140",
+      "debit": "4500",
+      "credit": 0
+     },
+     {
+      "account": "2600",
+      "debit": 0,
+      "credit": "4500"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "PE-08",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5150",
+      "debit": "2500",
+      "credit": 0
+     },
+     {
+      "account": "2700",
+      "debit": 0,
+      "credit": "2500"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "PE-09",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5160",
+      "debit": "7000",
+      "credit": 0
+     },
+     {
+      "account": "1300",
+      "debit": 0,
+      "credit": "7000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "PE-10",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5170",
+      "debit": "18000",
+      "credit": 0
+     },
+     {
+      "account": "1260",
+      "debit": 0,
+      "credit": "18000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "PE-11",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "2200",
+      "debit": "90000",
+      "credit": 0
+     },
+     {
+      "account": "1400",
+      "debit": 0,
+      "credit": "62000"
+     },
+     {
+      "account": "2800",
+      "debit": 0,
+      "credit": "28000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "PE-12",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5180",
+      "debit": "300",
+      "credit": 0
+     },
+     {
+      "account": "2100",
+      "debit": 0,
+      "credit": "300"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "CL-E1",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "4100",
+      "debit": "2000000",
+      "credit": 0
+     },
+     {
+      "account": "3900",
+      "debit": 0,
+      "credit": "2000000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "CL-E2",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "3900",
+      "debit": "1700000",
+      "credit": 0
+     },
+     {
+      "account": "5000",
+      "debit": 0,
+      "credit": "1700000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "CL-E3",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "3900",
+      "debit": "300000",
+      "credit": 0
+     },
+     {
+      "account": "3100",
+      "debit": 0,
+      "credit": "300000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "CL-E4",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "3100",
+      "debit": "30000",
+      "credit": 0
+     },
+     {
+      "account": "3200",
+      "debit": 0,
+      "credit": "30000"
+     }
+    ]
+   ]
+  }
+ ]
+}

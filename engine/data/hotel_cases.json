@@ -1,0 +1,481 @@
+{
+ "template": "hotel",
+ "cases": [
+  {
+   "code": "HT-01",
+   "level": "beginner",
+   "entries": [
+    [
+     {
+      "account": "1100",
+      "debit": "1440",
+      "credit": 0
+     },
+     {
+      "account": "4100",
+      "debit": 0,
+      "credit": "1200"
+     },
+     {
+      "account": "2200",
+      "debit": 0,
+      "credit": "180"
+     },
+     {
+      "account": "2210",
+      "debit": 0,
+      "credit": "60"
+     }
+    ]
+   ],
+   "assumed": "ضريبة 15% = 180 وبلدية 5% = 60"
+  },
+  {
+   "code": "HT-02",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1110",
+      "debit": "500",
+      "credit": 0
+     },
+     {
+      "account": "2300",
+      "debit": 0,
+      "credit": "500"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "HT-03",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "2300",
+      "debit": "500",
+      "credit": 0
+     },
+     {
+      "account": "1100",
+      "debit": "3500",
+      "credit": 0
+     },
+     {
+      "account": "4100",
+      "debit": 0,
+      "credit": "4000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "HT-04",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1200",
+      "debit": "380",
+      "credit": 0
+     },
+     {
+      "account": "4110",
+      "debit": 0,
+      "credit": "300"
+     },
+     {
+      "account": "4120",
+      "debit": 0,
+      "credit": "80"
+     }
+    ],
+    [
+     {
+      "account": "1100",
+      "debit": "380",
+      "credit": 0
+     },
+     {
+      "account": "1200",
+      "debit": 0,
+      "credit": "380"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "HT-05",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1210",
+      "debit": "12000",
+      "credit": 0
+     },
+     {
+      "account": "4100",
+      "debit": 0,
+      "credit": "12000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "HT-06",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1300",
+      "debit": "6000",
+      "credit": 0
+     },
+     {
+      "account": "2100",
+      "debit": 0,
+      "credit": "6000"
+     }
+    ],
+    [
+     {
+      "account": "5100",
+      "debit": "6000",
+      "credit": 0
+     },
+     {
+      "account": "1300",
+      "debit": 0,
+      "credit": "6000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "HT-07",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "5200",
+      "debit": "25000",
+      "credit": 0
+     },
+     {
+      "account": "2400",
+      "debit": 0,
+      "credit": "25000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "HT-08",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1110",
+      "debit": "17600",
+      "credit": 0
+     },
+     {
+      "account": "5300",
+      "debit": "2400",
+      "credit": 0
+     },
+     {
+      "account": "1220",
+      "debit": 0,
+      "credit": "20000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "HT-09",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "1100",
+      "debit": "3000",
+      "credit": 0
+     },
+     {
+      "account": "2110",
+      "debit": 0,
+      "credit": "2700"
+     },
+     {
+      "account": "4140",
+      "debit": 0,
+      "credit": "300"
+     }
+    ]
+   ],
+   "variants": [
+    [
+     [
+      {
+       "account": "1100",
+       "debit": "3000",
+       "credit": 0
+      },
+      {
+       "account": "4160",
+       "debit": 0,
+       "credit": "3000"
+      }
+     ],
+     [
+      {
+       "account": "5600",
+       "debit": "2700",
+       "credit": 0
+      },
+      {
+       "account": "2110",
+       "debit": 0,
+       "credit": "2700"
+      }
+     ]
+    ]
+   ]
+  },
+  {
+   "code": "HT-10",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "1100",
+      "debit": "8000",
+      "credit": 0
+     },
+     {
+      "account": "2310",
+      "debit": 0,
+      "credit": "8000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "HT-11",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "2300",
+      "debit": "1000",
+      "credit": 0
+     },
+     {
+      "account": "1100",
+      "debit": 0,
+      "credit": "800"
+     },
+     {
+      "account": "4130",
+      "debit": 0,
+      "credit": "200"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "HT-12",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5400",
+      "debit": "9000",
+      "credit": 0
+     },
+     {
+      "account": "2100",
+      "debit": 0,
+      "credit": "9000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "HT-13",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5500",
+      "debit": "15000",
+      "credit": 0
+     },
+     {
+      "account": "5510",
+      "debit": "5000",
+      "credit": 0
+     },
+     {
+      "account": "1550",
+      "debit": 0,
+      "credit": "15000"
+     },
+     {
+      "account": "1560",
+      "debit": 0,
+      "credit": "5000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-01",
+   "level": "beginner",
+   "entries": [
+    [
+     {
+      "account": "5800",
+      "debit": "40000",
+      "credit": 0
+     },
+     {
+      "account": "2900",
+      "debit": 0,
+      "credit": "40000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-02",
+   "level": "beginner",
+   "entries": [
+    [
+     {
+      "account": "2900",
+      "debit": "40000",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "40000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-03",
+   "level": "beginner",
+   "entries": [
+    [
+     {
+      "account": "5810",
+      "debit": "10000",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "10000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-04",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "5820",
+      "debit": "2500",
+      "credit": 0
+     },
+     {
+      "account": "2910",
+      "debit": 0,
+      "credit": "2500"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-05",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "2910",
+      "debit": "2500",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "2500"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-06",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1800",
+      "debit": "60000",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "60000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-07",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "5830",
+      "debit": "1000",
+      "credit": 0
+     },
+     {
+      "account": "1810",
+      "debit": 0,
+      "credit": "1000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-08",
+   "level": "beginner",
+   "entries": [
+    [
+     {
+      "account": "5840",
+      "debit": "1500",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "1500"
+     }
+    ]
+   ]
+  }
+ ]
+}

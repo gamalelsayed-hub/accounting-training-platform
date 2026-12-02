@@ -1,0 +1,424 @@
+{
+ "template": "contracting",
+ "cases": [
+  {
+   "code": "CN-01",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1110",
+      "debit": "100000",
+      "credit": 0
+     },
+     {
+      "account": "2300",
+      "debit": 0,
+      "credit": "100000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "CN-02",
+   "level": "beginner",
+   "entries": [
+    [
+     {
+      "account": "1500",
+      "debit": "80000",
+      "credit": 0
+     },
+     {
+      "account": "1400",
+      "debit": "12000",
+      "credit": 0
+     },
+     {
+      "account": "2100",
+      "debit": 0,
+      "credit": "92000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "CN-03",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1300",
+      "debit": "30000",
+      "credit": 0
+     },
+     {
+      "account": "1400",
+      "debit": "4500",
+      "credit": 0
+     },
+     {
+      "account": "2100",
+      "debit": 0,
+      "credit": "34500"
+     }
+    ],
+    [
+     {
+      "account": "1500",
+      "debit": "20000",
+      "credit": 0
+     },
+     {
+      "account": "1300",
+      "debit": 0,
+      "credit": "20000"
+     }
+    ]
+   ],
+   "assumed": "مواد 30,000 والمصروف للموقع 20,000"
+  },
+  {
+   "code": "CN-04",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1500",
+      "debit": "15000",
+      "credit": 0
+     },
+     {
+      "account": "2400",
+      "debit": 0,
+      "credit": "15000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "CN-05",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1500",
+      "debit": "40000",
+      "credit": 0
+     },
+     {
+      "account": "1400",
+      "debit": "6000",
+      "credit": 0
+     },
+     {
+      "account": "2110",
+      "debit": 0,
+      "credit": "44000"
+     },
+     {
+      "account": "2120",
+      "debit": 0,
+      "credit": "2000"
+     }
+    ]
+   ],
+   "assumed": "الضريبة 6,000 (15%)"
+  },
+  {
+   "code": "CN-06",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "1200",
+      "debit": "285000",
+      "credit": 0
+     },
+     {
+      "account": "2300",
+      "debit": "30000",
+      "credit": 0
+     },
+     {
+      "account": "1210",
+      "debit": "30000",
+      "credit": 0
+     },
+     {
+      "account": "4100",
+      "debit": 0,
+      "credit": "300000"
+     },
+     {
+      "account": "2200",
+      "debit": 0,
+      "credit": "45000"
+     }
+    ]
+   ],
+   "assumed": "ضريبة 45,000 والصافي المستحق 285,000"
+  },
+  {
+   "code": "CN-07",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "1110",
+      "debit": "30000",
+      "credit": 0
+     },
+     {
+      "account": "1210",
+      "debit": 0,
+      "credit": "30000"
+     }
+    ]
+   ],
+   "assumed": "المحتجز 30,000"
+  },
+  {
+   "code": "CN-08",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "1600",
+      "debit": "100000",
+      "credit": 0
+     },
+     {
+      "account": "4100",
+      "debit": 0,
+      "credit": "100000"
+     }
+    ]
+   ],
+   "assumed": "قيمة العقد 1,000,000 فالإيراد 400,000 والمفوتر 300,000"
+  },
+  {
+   "code": "CN-09",
+   "level": "advanced",
+   "entries": [],
+   "no_entry": true
+  },
+  {
+   "code": "CN-10",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5200",
+      "debit": "1500",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "1500"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "CN-11",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5300",
+      "debit": "60000",
+      "credit": 0
+     },
+     {
+      "account": "2500",
+      "debit": 0,
+      "credit": "60000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "CN-12",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1500",
+      "debit": "4000",
+      "credit": 0
+     },
+     {
+      "account": "1660",
+      "debit": 0,
+      "credit": "4000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "CN-13",
+   "level": "advanced",
+   "entries": [
+    [
+     {
+      "account": "5100",
+      "debit": "700000",
+      "credit": 0
+     },
+     {
+      "account": "1500",
+      "debit": 0,
+      "credit": "700000"
+     }
+    ]
+   ],
+   "assumed": "تكاليف المشروع المتراكمة 700,000"
+  },
+  {
+   "code": "GN-01",
+   "level": "beginner",
+   "entries": [
+    [
+     {
+      "account": "5800",
+      "debit": "40000",
+      "credit": 0
+     },
+     {
+      "account": "2900",
+      "debit": 0,
+      "credit": "40000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-02",
+   "level": "beginner",
+   "entries": [
+    [
+     {
+      "account": "2900",
+      "debit": "40000",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "40000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-03",
+   "level": "beginner",
+   "entries": [
+    [
+     {
+      "account": "5810",
+      "debit": "10000",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "10000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-04",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "5820",
+      "debit": "2500",
+      "credit": 0
+     },
+     {
+      "account": "2910",
+      "debit": 0,
+      "credit": "2500"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-05",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "2910",
+      "debit": "2500",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "2500"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-06",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "1800",
+      "debit": "60000",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "60000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-07",
+   "level": "intermediate",
+   "entries": [
+    [
+     {
+      "account": "5830",
+      "debit": "1000",
+      "credit": 0
+     },
+     {
+      "account": "1810",
+      "debit": 0,
+      "credit": "1000"
+     }
+    ]
+   ]
+  },
+  {
+   "code": "GN-08",
+   "level": "beginner",
+   "entries": [
+    [
+     {
+      "account": "5840",
+      "debit": "1500",
+      "credit": 0
+     },
+     {
+      "account": "1110",
+      "debit": 0,
+      "credit": "1500"
+     }
+    ]
+   ]
+  }
+ ]
+}

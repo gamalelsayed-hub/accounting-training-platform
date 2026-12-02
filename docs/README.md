@@ -1,0 +1,4 @@
+- وثيقة التصور: https://claude.ai/artifact/Dc1Ww5VC6CxUVRLDAqijr9
+- مخطط قاعدة البيانات: https://claude.ai/artifact/5Mvbd41r3Z1HTPZ4a6GQp3
+- مكتبة الحالات: https://claude.ai/artifact/4pMNQrtC1ZHCPEThJ6xvAd
+- النموذج الأولي للواجهة: https://claude.ai/artifact/1ELgNfvH6b1WqPcahbfh63

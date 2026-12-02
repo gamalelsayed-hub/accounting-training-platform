@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>منصة التدريب المحاسبي — نموذج أولي</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d2433;--mut:#6b7385;--line:#e3e1d8;--acc:#1f5f8b;--ok:#1d7a46;--okbg:#e5f4e4;--bad:#b3261e;--badbg:#fbebeb;--warn:#8a5a00;--warnbg:#f9eeda}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;position:sticky;top:0;z-index:5}
+header h1{font-size:16px;margin:0;font-weight:700}
+select,button,input{font:inherit}
+select,input{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;color:var(--ink)}
+button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;cursor:pointer;color:var(--ink)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button.on{background:var(--acc);color:#fff}
+nav{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1px solid var(--line);background:var(--card);overflow-x:auto}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 14px;white-space:nowrap}
+nav button.on{border-bottom-color:var(--acc);font-weight:700;color:var(--acc)}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:16px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.list{max-height:70vh;overflow:auto;padding:6px}
+.item{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:14px}
+.item:hover{background:#f1efe8}.item.on{background:#e7f1fb}
+.item small{color:var(--mut);display:block;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px}
+.tag{font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--mut);white-space:nowrap;align-self:flex-start}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-start:6px;background:#ccc}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:start}
+th{color:var(--mut);font-weight:600;font-size:13px}
+td.n,th.n{text-align:end;font-variant-numeric:tabular-nums;direction:ltr}
+td input.amt{width:110px;text-align:end;direction:ltr}
+td select{max-width:100%;width:100%}
+.msg{padding:10px 12px;border-radius:8px;margin-top:10px;font-size:14px}
+.msg.ok{background:var(--okbg);color:var(--ok)}.msg.bad{background:var(--badbg);color:var(--bad)}.msg.warn{background:var(--warnbg);color:var(--warn)}
+.msg ul{margin:6px 0 0;padding-inline-start:20px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.muted{color:var(--mut);font-size:13px}
+h2{font-size:17px;margin:0 0 6px}h3{font-size:15px;margin:14px 0 6px}
+.sit{background:#f8f7f3;border-radius:8px;padding:10px 12px;margin:8px 0}
+.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.sum{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:130px}
+.sum b{display:block;font-size:18px;direction:ltr;text-align:end}
+</style>
+</head>
+<body>
+<header>
+  <h1>منصة التدريب المحاسبي</h1>
+  <label>الشركة <select id="co"></select></label>
+  <span class="seg" id="mode"><button data-m="learn" class="on">تعلّم</button><button data-m="test">اختبار</button></span>
+  <span class="muted" id="prog"></span>
+</header>
+<nav id="tabs">
+  <button data-t="cases" class="on">الحالات</button>
+  <button data-t="journal">دفتر اليومية</button>
+  <button data-t="tb">ميزان المراجعة</button>
+  <button data-t="fs">القوائم المالية</button>
+</nav>
+<main id="view"></main>
+<script>
+const $=s=>document.querySelector(s);
+const fmt=n=>(Math.round(n*100)/100).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:2});
+const LV={beginner:"مبتدئ",intermediate:"متوسط",advanced:"متقدم"};
+let DATA,S={co:"trade",mode:"learn",tab:"cases",sel:null,lvl:"all",rows:[],res:null,store:{}};
+const K="acct-train-v1";
+function load(){try{S.store=JSON.parse(localStorage.getItem(K)||"{}")}catch(e){S.store={}}}
+function save(){try{localStorage.setItem(K,JSON.stringify(S.store))}catch(e){}}
+function st(){const c=S.co;return S.store[c]=S.store[c]||{done:{},fail:{},posted:[]}}
+const C=()=>DATA[S.co];
+const accName=a=>C().chart[a]||a;
+
+/* ===== محرك المقارنة (نسخة من engine.py) ===== */
+const EPS=0.005;
+function net(lines){const m={};for(const l of lines){m[l.a]=(m[l.a]||0)+(l.d||0)-(l.c||0)}for(const k in m){if(Math.abs(m[k])<EPS)delete m[k]}return m}
+const flat=es=>es.flat();
+function same(a,b){const ks=new Set([...Object.keys(a),...Object.keys(b)]);for(const k of ks){if(Math.abs((a[k]||0)-(b[k]||0))>EPS)return false}return true}
+function check(cs,lines){
+  lines=lines.filter(l=>l.a&&((l.d||0)||(l.c||0)));
+  if(cs.no_entry){return lines.length?{s:"wrong",hints:["هذه الحالة لا تستوجب قيدًا محاسبيًا."]}:{s:"correct",hints:[]}}
+  if(!lines.length)return{s:"empty",hints:["أدخل سطور القيد أولًا."]};
+  const td=lines.reduce((a,l)=>a+(l.d||0),0),tc=lines.reduce((a,l)=>a+(l.c||0),0);
+  if(Math.abs(td-tc)>EPS)return{s:"unbalanced",hints:["القيد غير متوازن: المدين "+fmt(td)+" والدائن "+fmt(tc)+"."]};
+  const sub=net(lines),main=net(flat(cs.entries));
+  if(same(sub,main))return{s:"correct",hints:[]};
+  for(const v of cs.variants||[]){if(same(sub,net(flat(v))))return{s:"variant",hints:["قيد بديل مقبول محاسبيًا."]}}
+  const hints=[];
+  for(const k of new Set([...Object.keys(main),...Object.keys(sub)])){
+    const e=main[k]||0,g=sub[k]||0;
+    if(Math.abs(e-g)<=EPS)continue;
+    if(!e)hints.push("حساب غير لازم في هذا القيد: "+k+" "+accName(k));
+    else if(!g)hints.push("ينقص حساب: "+k+" "+accName(k));
+    else if(e*g<0)hints.push("الحساب "+k+" "+accName(k)+" في الجانب المعاكس.");
+    else hints.push("مبلغ الحساب "+k+" "+accName(k)+" غير صحيح.");
+  }
+  return{s:"wrong",hints};
+}
+function solText(cs){
+  if(cs.no_entry)return"لا يوجد قيد محاسبي لهذه الحالة.";
+  return cs.entries.map((e,i)=>(cs.entries.length>1?"قيد "+(i+1)+": ":"")+e.map(l=>(l.d?"مدين ":"دائن ")+accName(l.a)+" "+fmt(l.d||l.c)).join("، ")).join("\n");
+}
+
+/* ===== العرض ===== */
+function render(){
+  $("#prog").textContent=progress();
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===S.tab));
+  document.querySelectorAll("#mode button").forEach(b=>b.classList.toggle("on",b.dataset.m===S.mode));
+  ({cases:vCases,journal:vJournal,tb:vTb,fs:vFs})[S.tab]();
+}
+function progress(){const s=st(),n=C().cases.length;return "أُنجز "+Object.keys(s.done).length+" من "+n+" حالة"}
+function vCases(){
+  const cs=C().cases.filter(c=>S.lvl==="all"||c.level===S.lvl);
+  const s=st();
+  let h='<div class="grid"><div class="card"><div class="row" style="margin:0 0 8px"><select id="lvl"><option value="all">كل المستويات</option>'+
+   Object.entries(LV).map(([k,v])=>'<option value="'+k+'"'+(S.lvl===k?" selected":"")+'>'+v+'</option>').join("")+'</select></div><div class="list">'+
+   cs.map(c=>'<div class="item'+(S.sel===c.code?" on":"")+'" data-c="'+c.code+'"><div><b>'+c.code+'</b><span class="dot '+(s.done[c.code]?"ok":s.fail[c.code]?"bad":"")+'"></span><small>'+c.situation+'</small></div><span class="tag">'+LV[c.level]+'</span></div>').join("")+
+   '</div></div><div class="card" id="case"></div></div>';
+  $("#view").innerHTML=h;
+  $("#lvl").onchange=e=>{S.lvl=e.target.value;render()};
+  document.querySelectorAll(".item").forEach(e=>e.onclick=()=>{S.sel=e.dataset.c;S.rows=[{},{}];S.res=null;render()});
+  drawCase();
+}
+function drawCase(){
+  const el=$("#case"),cs=C().cases.find(c=>c.code===S.sel);
+  if(!cs){el.innerHTML='<p class="muted">اختر حالة من القائمة لتبدأ.</p>';return}
+  const opts='<option value="">— اختر الحساب —</option>'+Object.entries(C().chart).sort().map(([k,v])=>'<option value="'+k+'">'+k+" — "+v+'</option>').join("");
+  let h='<h2>'+cs.code+' <span class="tag">'+LV[cs.level]+'</span></h2><div class="sit">'+cs.situation+'</div><div class="muted">الشاشة: '+cs.screen+'</div>';
+  h+='<h3>قيد اليومية</h3><table><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>';
+  S.rows.forEach((r,i)=>{h+='<tr><td><select data-i="'+i+'" data-f="a">'+opts.replace('value="'+(r.a||"")+'"','value="'+(r.a||"")+'" selected')+'</select></td><td class="n"><input class="amt" inputmode="decimal" data-i="'+i+'" data-f="d" value="'+(r.d||"")+'"></td><td class="n"><input class="amt" inputmode="decimal" data-i="'+i+'" data-f="c" value="'+(r.c||"")+'"></td><td><button data-del="'+i+'">×</button></td></tr>'});
+  const td=S.rows.reduce((a,r)=>a+(+r.d||0),0),tc=S.rows.reduce((a,r)=>a+(+r.c||0),0);
+  h+='<tr class="tot"><td>الإجمالي</td><td class="n">'+fmt(td)+'</td><td class="n">'+fmt(tc)+'</td><td></td></tr></table>';
+  h+='<div class="row"><button id="add">+ سطر</button><button class="pri" id="chk">تحقق</button>'+(cs.no_entry?'<button id="noe">لا يوجد قيد</button>':"")+(S.mode==="learn"?'<button id="sol">أظهر الحل</button>':"")+'</div><div id="out"></div>';
+  el.innerHTML=h;
+  el.querySelectorAll("[data-f]").forEach(x=>x.oninput=x.onchange=e=>{const r=S.rows[+x.dataset.i];const f=x.dataset.f;r[f]=f==="a"?x.value:(+x.value.replace(/,/g,"")||0);if(f!=="a")refreshTot()});
+  el.querySelectorAll("[data-del]").forEach(x=>x.onclick=()=>{S.rows.splice(+x.dataset.del,1);if(!S.rows.length)S.rows=[{}];drawCase()});
+  $("#add").onclick=()=>{S.rows.push({});drawCase()};
+  $("#chk").onclick=()=>run(cs,S.rows);
+  if($("#noe"))$("#noe").onclick=()=>run(cs,[]);
+  if($("#sol"))$("#sol").onclick=()=>{$("#out").innerHTML='<div class="msg warn"><b>الحل:</b><br>'+solText(cs).replace(/\n/g,"<br>")+'<br><br>'+cs.explanation+'</div>'};
+  if(S.res)showRes(cs);
+}
+function refreshTot(){const td=S.rows.reduce((a,r)=>a+(+r.d||0),0),tc=S.rows.reduce((a,r)=>a+(+r.c||0),0);const t=document.querySelector(".tot");if(t){t.children[1].textContent=fmt(td);t.children[2].textContent=fmt(tc)}}
+function run(cs,rows){
+  const lines=rows.filter(r=>r.a).map(r=>({a:r.a,d:+r.d||0,c:+r.c||0}));
+  S.res=check(cs,lines);S.res.lines=lines;
+  const s=st();
+  if(S.res.s==="correct"||S.res.s==="variant"){s.done[cs.code]=1;delete s.fail[cs.code];
+    if(!cs.no_entry&&!s.posted.some(p=>p.code===cs.code))s.posted.push({code:cs.code,lines:lines})}
+  else if(S.res.s!=="empty"){if(!s.done[cs.code])s.fail[cs.code]=1}
+  save();showRes(cs);$("#prog").textContent=progress();
+  const d=document.querySelector('.item[data-c="'+cs.code+'"] .dot');if(d)d.className="dot "+(s.done[cs.code]?"ok":s.fail[cs.code]?"bad":"");
+}
+function showRes(cs){
+  const r=S.res,o=$("#out");let h="";
+  if(r.s==="correct"||r.s==="variant"){h='<div class="msg ok"><b>'+(r.s==="variant"?"صحيح (قيد بديل مقبول)":"صحيح!")+'</b>'+(cs.explanation?'<br>'+cs.explanation:"")+'<br><span class="muted">رُحِّل القيد إلى دفتر اليومية.</span></div>'}
+  else{
+    const hints=S.mode==="test"?["إجابة غير صحيحة. راجع القيد وحاول مرة أخرى."]:r.hints;
+    h='<div class="msg bad"><b>'+(r.s==="unbalanced"?"القيد غير متوازن":r.s==="empty"?"لا توجد سطور":"القيد غير صحيح")+'</b><ul>'+hints.map(x=>"<li>"+x+"</li>").join("")+'</ul></div>';
+  }
+  o.innerHTML=h;
+}
+
+/* ===== الدفاتر والقوائم ===== */
+function trainee(){ // افتتاحي + ما رحّله المتدرب
+  const lines=[...C().opening];for(const p of st().posted)for(const l of p.lines)lines.push(l);return net(lines);
+}
+function src(){return S.fsrc==="full"?C().tb:trainee()}
+function vJournal(){
+  const p=st().posted;
+  let h='<div class="card"><h2>دفتر اليومية</h2>';
+  h+='<h3>الأرصدة الافتتاحية</h3><table><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+C().opening.map(l=>'<tr><td>'+l.a+" — "+accName(l.a)+'</td><td class="n">'+(l.d?fmt(l.d):"")+'</td><td class="n">'+(l.c?fmt(l.c):"")+'</td></tr>').join("")+"</table>";
+  h+='<h3>قيود المتدرب</h3>';
+  if(!p.length)h+='<p class="muted">لم تُرحَّل قيود بعد. أنجز حالات صحيحة وستظهر هنا.</p>';
+  p.forEach(e=>{const cs=C().cases.find(c=>c.code===e.code);h+='<div class="sit"><b>'+e.code+'</b> — '+(cs?cs.situation:"")+'<table>'+e.lines.map(l=>'<tr><td>'+l.a+" — "+accName(l.a)+'</td><td class="n">'+(l.d?fmt(l.d):"")+'</td><td class="n">'+(l.c?fmt(l.c):"")+'</td></tr>').join("")+"</table></div>"});
+  h+='<div class="row"><button id="reset">إعادة تصفير الشركة</button></div></div>';
+  $("#view").innerHTML=h;
+  $("#reset").onclick=()=>{S.store[S.co]={done:{},fail:{},posted:[]};save();render()};
+}
+function srcSwitch(){return '<div class="row" style="margin:0 0 12px"><span class="seg" id="ss"><button data-s="mine" class="'+(S.fsrc!=="full"?"on":"")+'">قيود المتدرب</button><button data-s="full" class="'+(S.fsrc==="full"?"on":"")+'">سيناريو ربع السنة الكامل</button></span></div>'}
+function bindSrc(){document.querySelectorAll("#ss button").forEach(b=>b.onclick=()=>{S.fsrc=b.dataset.s;render()})}
+function vTb(){
+  const tb=src(),ks=Object.keys(tb).sort();let td=0,tc=0;
+  const rows=ks.map(k=>{const v=tb[k],d=v>0?v:0,c=v<0?-v:0;td+=d;tc+=c;return'<tr><td>'+k+" — "+accName(k)+'</td><td class="n">'+(d?fmt(d):"")+'</td><td class="n">'+(c?fmt(c):"")+'</td></tr>'}).join("");
+  $("#view").innerHTML='<div class="card"><h2>ميزان المراجعة</h2>'+srcSwitch()+'<table><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+rows+'<tr class="tot"><td>الإجمالي</td><td class="n">'+fmt(td)+'</td><td class="n">'+fmt(tc)+'</td></tr></table><div class="msg '+(Math.abs(td-tc)<EPS?"ok":"bad")+'">'+(Math.abs(td-tc)<EPS?"الميزان متوازن":"الميزان غير متوازن — الفرق "+fmt(td-tc))+'</div></div>';
+  bindSrc();
+}
+function vFs(){
+  const tb=src(),ks=Object.keys(tb).sort();
+  const grp=(p,sign)=>ks.filter(k=>p.includes(k[0])&&Math.abs(tb[k])>=EPS).map(k=>({k,v:tb[k]*sign}));
+  const A=grp("1",1),L=grp("2",-1),Eq=grp("3",-1),R=grp("4",-1),X=grp("5",1);
+  const sum=a=>a.reduce((s,x)=>s+x.v,0),ta=sum(A),tl=sum(L),te=sum(Eq),tr=sum(R),tx=sum(X),ni=tr-tx;
+  const t=(a)=>a.map(x=>'<tr><td>'+x.k+" — "+accName(x.k)+'</td><td class="n">'+fmt(x.v)+'</td></tr>').join("");
+  const ok=Math.abs(ta-(tl+te+ni))<EPS;
+  $("#view").innerHTML='<div class="card"><h2>القوائم المالية</h2>'+srcSwitch()+
+   '<div class="sum"><div>إجمالي الأصول<b>'+fmt(ta)+'</b></div><div>الإيرادات<b>'+fmt(tr)+'</b></div><div>صافي الدخل<b>'+fmt(ni)+'</b></div></div>'+
+   '<h3>قائمة الدخل</h3><table>'+t(R)+'<tr class="tot"><td>إجمالي الإيرادات</td><td class="n">'+fmt(tr)+'</td></tr>'+t(X)+'<tr class="tot"><td>إجمالي المصروفات</td><td class="n">'+fmt(tx)+'</td></tr><tr class="tot"><td>صافي الدخل</td><td class="n">'+fmt(ni)+'</td></tr></table>'+
+   '<h3>قائمة المركز المالي</h3><table><tr><th colspan="2">الأصول</th></tr>'+t(A)+'<tr class="tot"><td>إجمالي الأصول</td><td class="n">'+fmt(ta)+'</td></tr><tr><th colspan="2">الخصوم</th></tr>'+t(L)+'<tr class="tot"><td>إجمالي الخصوم</td><td class="n">'+fmt(tl)+'</td></tr><tr><th colspan="2">حقوق الملكية</th></tr>'+t(Eq)+'<tr><td>صافي دخل الفترة</td><td class="n">'+fmt(ni)+'</td></tr><tr class="tot"><td>إجمالي حقوق الملكية</td><td class="n">'+fmt(te+ni)+'</td></tr><tr class="tot"><td>الخصوم وحقوق الملكية</td><td class="n">'+fmt(tl+te+ni)+'</td></tr></table>'+
+   '<div class="msg '+(ok?"ok":"bad")+'">'+(ok?"الميزانية متوازنة: الأصول = الخصوم + حقوق الملكية":"الميزانية غير متوازنة — الفرق "+fmt(ta-(tl+te+ni)))+'</div></div>';
+  bindSrc();
+}
+
+/* ===== التشغيل ===== */
+fetch("data.json").then(r=>r.json()).then(d=>{
+  DATA=d;load();
+  const co=$("#co");co.innerHTML=Object.entries(d).map(([k,v])=>'<option value="'+k+'">'+v.name+'</option>').join("");
+  co.onchange=()=>{S.co=co.value;S.sel=null;S.rows=[{},{}];S.res=null;render()};
+  document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;render()});
+  document.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;S.res=null;render()});
+  render();
+}).catch(e=>{$("#view").innerHTML='<div class="msg bad">تعذر تحميل البيانات.</div>'});
+</script>
+</body>
+</html>
