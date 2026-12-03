@@ -387,11 +387,21 @@ tr.hl td{background:var(--gold-soft)!important;box-shadow:inset 0 0 0 0 transpar
 @media(max-width:600px){.fsec-h,.fsec-b{padding-inline:12px}}
 .row.sp+.fdoc{margin-top:14px}
 
-/* ---- لون المستند: لون واحد للمستند كله، يختاره المستخدم من لوحة ألوان (يُحفظ في تفضيلاته) ---- */
-body.sys{--c-gold:#a77c24;--c-teal:#0f8f84;--c-violet:#6d4fd1;--c-blue:#2563c9;--c-rose:#c2335a;--c-green:#12804a;--c-orange:#c2570c;--c-slate:#4b5b7c;--dc:var(--c-gold)}
-body.sys[data-sys="dark"]{--c-gold:#e3c277;--c-teal:#2dd4bf;--c-violet:#a78bfa;--c-blue:#60a5fa;--c-rose:#fb7185;--c-green:#4ade80;--c-orange:#fb923c;--c-slate:#94a3b8}
-body.sys[data-dc="gold"]{--dc:var(--c-gold)}body.sys[data-dc="teal"]{--dc:var(--c-teal)}body.sys[data-dc="violet"]{--dc:var(--c-violet)}body.sys[data-dc="blue"]{--dc:var(--c-blue)}
-body.sys[data-dc="rose"]{--dc:var(--c-rose)}body.sys[data-dc="green"]{--dc:var(--c-green)}body.sys[data-dc="orange"]{--dc:var(--c-orange)}body.sys[data-dc="slate"]{--dc:var(--c-slate)}
+/* ---- خلفية المستند: تتغير خلفية صفحة المستند كلها (القائمتان الجانبية والعلوية تبقيان داكنتين) والكتابة تتبدّل معها ---- */
+.dpage{--dc:var(--gold)}
+.dpage[data-dc="dark"]{--dc:var(--gold)}
+.dpage:not([data-dc="dark"]){border-radius:20px;padding:20px;background:var(--paper);color:var(--ink);min-height:calc(100vh - 140px);box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.dpage[data-dc="white"]{--paper:#ffffff;--card:#ffffff;--ink:#0b1630;--mut:#55627f;--line:#dfe4ee;--acc-soft:#eef2fa;--dc:#13306b}
+.dpage[data-dc="yellow"]{--paper:#fff3c4;--card:#fffbe8;--ink:#3a2e00;--mut:#7a6a2a;--line:#ecd98c;--acc-soft:#fdf0b8;--dc:#a16207}
+.dpage[data-dc="green"]{--paper:#dff3e4;--card:#f5fcf7;--ink:#0d2e1a;--mut:#3f6b50;--line:#b4dcc1;--acc-soft:#d3ecda;--dc:#15803d}
+.dpage[data-dc="blue"]{--paper:#dde9fb;--card:#f4f8ff;--ink:#0b2447;--mut:#44648f;--line:#b6cff0;--acc-soft:#d0e0f7;--dc:#1d4ed8}
+.dpage[data-dc="rose"]{--paper:#fce0e8;--card:#fff5f7;--ink:#4a1024;--mut:#8a4458;--line:#f2b8c8;--acc-soft:#f9d2dd;--dc:#be185d}
+.dpage[data-dc="violet"]{--paper:#e8e1fa;--card:#f8f6fe;--ink:#1f1450;--mut:#5e5290;--line:#cbbff0;--acc-soft:#ddd3f6;--dc:#6d28d9}
+.dpage[data-dc="gray"]{--paper:#e7ebf2;--card:#f8f9fb;--ink:#111827;--mut:#5b6578;--line:#d0d7e2;--acc-soft:#dde3ec;--dc:#334155}
+.dpage:not([data-dc="dark"]) .btn{color:var(--ink);background:var(--card);border-color:var(--line)}
+.dpage:not([data-dc="dark"]) .btn.pri{background:var(--dc);color:#fff;border-color:var(--dc);box-shadow:none}
+.dpage:not([data-dc="dark"]) h2{color:var(--ink)}
+.dpage:not([data-dc="dark"]) .msg{color:var(--ink)}
 .fsec{--sc:var(--dc);border-inline-start:4px solid var(--sc)}
 .fsec-h{background:color-mix(in srgb,var(--sc) 12%,var(--card));border-bottom-color:color-mix(in srgb,var(--sc) 35%,var(--line))}
 .fsec-n{background:var(--sc);color:var(--card);border-color:var(--sc)}
@@ -406,7 +416,7 @@ body.sys[data-dc="rose"]{--dc:var(--c-rose)}body.sys[data-dc="green"]{--dc:var(-
 .fdoc .fm-bar{background:color-mix(in srgb,var(--dc) 8%,var(--card));border-color:color-mix(in srgb,var(--dc) 40%,var(--line))}
 .dcp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dcp small{color:var(--mut);font-size:12.5px}
-.dcp button{width:24px;height:24px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.dcp button{width:26px;height:26px;border-radius:50%;border:2px solid var(--dc,var(--line));box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
 .dcp button.on{box-shadow:0 0 0 2px var(--ink)}
 .dcp button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 
@@ -1274,7 +1284,7 @@ function bDraw(){
   const K=BK[BF.k],pf=K.p==="c"?"العميل":"المورد";
   const parties=BM.parties.filter(x=>x.kind===(K.p==="c"?"customer":"supplier")).map(x=>[x.code,x.name]);
   const items=BM.items.map(x=>[x.code,x.code+" — "+x.name]),whs=BM.whs.map(x=>[x.code,x.name]);
-  let h='<div class="row sp"><h2>'+K.ar+' جديد <span class="chip gold">الخادم</span></h2><a class="btn" href="#/erp/bd/'+BF.k+'">القائمة</a></div><div style="margin-top:10px">'+fPick()+'</div><div class="fdoc" style="margin-top:12px">'+
+  let h='<div class="dpage" data-dc="'+docColor()+'"><div class="row sp"><h2>'+K.ar+' جديد <span class="chip gold">الخادم</span></h2><a class="btn" href="#/erp/bd/'+BF.k+'">القائمة</a></div><div style="margin-top:10px">'+fPick()+'</div><div class="fdoc" style="margin-top:12px">'+
    (bCase()?'<p class="small mut">سيُربط المستند بملف الحالة '+esc(bCase())+' لفحص عملك.</p>':'');
   let n=0;const S=(t,b,hint)=>fSec(++n,t,b,hint);
   let f1='<div class="fld"><label for="bf-date">التاريخ</label><input id="bf-date" dir="ltr" value="'+esc(BF.date)+'"></div>';
@@ -1303,7 +1313,7 @@ function bDraw(){
     h+=S("الفواتير المستحقة",rows?'<div class="tblw"><table class="tbl"><tr><th>الفاتورة</th><th>التاريخ</th><th class="n">المتبقي</th><th>المخصص من هذا السند</th></tr>'+rows+'</table></div>':'<div class="msg">لا توجد أرصدة مستحقة لهذا الطرف.</div>',"وزّع مبلغ السند على الفواتير");
   }
   if(K.t==="order"||K.t==="inv")h+=S("الضريبة",fGrid('<div class="fld"><label for="bf-tax">الضريبة</label>'+bSel("bf-tax",BM.tax.map(x=>[x.code,x.name+" ("+x.rate+"%)"]),BF.tax)+'</div>'),"تُحسب في الخادم عند الاعتماد");
-  h+='<div class="fm-bar"><button class="btn pri" id="bf-go" type="button">اعتماد وترحيل في الخادم</button><span class="small mut" id="bf-sum"></span><span class="small mut hide-sm">Ctrl+Enter للاعتماد</span></div><div id="bf-msg" style="margin-top:10px" role="alert"></div></div>';
+  h+='<div class="fm-bar"><button class="btn pri" id="bf-go" type="button">اعتماد وترحيل في الخادم</button><span class="small mut" id="bf-sum"></span><span class="small mut hide-sm">Ctrl+Enter للاعتماد</span></div><div id="bf-msg" style="margin-top:10px" role="alert"></div></div></div>';
   $("#erpmain").innerHTML=h;fPickWire();bWire();
   if(!BF.fd){BF.fd=1;const f=$("#bf-party")||$("#bf-date");if(f)f.focus()}
 }
@@ -1907,14 +1917,14 @@ function fSec(n,title,body,hint){
 function fGrid(inner){return '<div class="fgrid">'+inner+'</div>'}
 
 /* ---- منتقي لون المستند: يحفظ الاختيار في تفضيلات المستخدم ويطبّقه فورًا على كل المستندات ---- */
-const DOC_COLORS=[["gold","ذهبي"],["teal","فيروزي"],["violet","بنفسجي"],["blue","أزرق"],["rose","وردي"],["green","أخضر"],["orange","برتقالي"],["slate","رمادي"]];
-function applyDocColor(){const c=DOC_COLORS.some(x=>x[0]===P.docColor)?P.docColor:"gold";document.body.dataset.dc=c;return c}
+const DOC_COLORS=[["dark","داكن (الافتراضي)","#0e1830"],["white","أبيض","#ffffff"],["yellow","أصفر","#fff3c4"],["green","أخضر","#dff3e4"],["blue","أزرق","#dde9fb"],["rose","وردي","#fce0e8"],["violet","بنفسجي","#e8e1fa"],["gray","رمادي","#e7ebf2"]];
+function docColor(){return DOC_COLORS.some(x=>x[0]===P.docColor)?P.docColor:"dark"}
 function fPick(){
-  const c=applyDocColor();
-  return '<div class="dcp" id="dcp" role="group" aria-label="لون المستند"><small>لون المستند</small>'+DOC_COLORS.map(x=>'<button type="button" data-c="'+x[0]+'" title="'+x[1]+'" aria-label="'+x[1]+'" aria-pressed="'+(x[0]===c)+'" class="'+(x[0]===c?"on":"")+'" style="background:var(--c-'+x[0]+')"></button>').join("")+'</div>';
+  const c=docColor();
+  return '<div class="dcp" id="dcp" role="group" aria-label="لون خلفية المستند"><small>خلفية المستند</small>'+DOC_COLORS.map(x=>'<button type="button" data-c="'+x[0]+'" title="'+x[1]+'" aria-label="'+x[1]+'" aria-pressed="'+(x[0]===c)+'" class="'+(x[0]===c?"on":"")+'" style="background:'+x[2]+'"></button>').join("")+'</div>';
 }
 function fPickWire(){
-  document.querySelectorAll("#dcp button").forEach(b=>b.onclick=()=>{P.docColor=b.dataset.c;saveP();applyDocColor();document.querySelectorAll("#dcp button").forEach(x=>{const on=x===b;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)})});
+  document.querySelectorAll("#dcp button").forEach(b=>b.onclick=()=>{P.docColor=b.dataset.c;saveP();const pg=document.querySelector(".dpage");if(pg)pg.dataset.dc=docColor();document.querySelectorAll("#dcp button").forEach(x=>{const on=x===b;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)})});
 }
 
 /* ===== نظام ERP مصغّر: الشركة التجارية ===== */
@@ -2105,7 +2115,7 @@ function newForm(type){
 }
 function opts(arr,sel,ph){return'<option value="">'+(ph||"— اختر —")+'</option>'+arr.map(x=>'<option value="'+x.id+'"'+(x.id===sel?" selected":"")+'>'+esc(x.name)+'</option>').join("")}
 function drawForm(){
-  const f=E.f,T=DT[f.type],m=eM();let h='<div class="row sp"><h2>'+T.ar+' جديد</h2><a class="btn" href="#/erp/'+f.type+'">رجوع للقائمة</a></div><div style="margin-top:10px">'+fPick()+'</div><div class="fdoc" style="margin-top:12px" id="frm">';
+  const f=E.f,T=DT[f.type],m=eM();let h='<div class="dpage" data-dc="'+docColor()+'"><div class="row sp"><h2>'+T.ar+' جديد</h2><a class="btn" href="#/erp/'+f.type+'">رجوع للقائمة</a></div><div style="margin-top:10px">'+fPick()+'</div><div class="fdoc" style="margin-top:12px" id="frm">';
   let n=0;const S=(t,b,hint)=>fSec(++n,t,b,hint);
   const D='<div class="fld"><label for="f-date">التاريخ</label><input type="text" id="f-date" class="amt" value="'+esc(f.date)+'" data-k="date" style="direction:ltr"></div>';
   if(f.type==="payment-entry"){
@@ -2135,7 +2145,7 @@ function drawForm(){
      f.items.map((l,i)=>{const w=f.type==="stock-transfer"?f.from:f.wh;return'<tr><td><select data-i="'+i+'" data-f="item" aria-label="الصنف">'+opts(m.items.map(x=>({id:x.id,name:x.name+" ("+x.unit+")"})),l.item)+'</select></td><td class="n mut">'+(l.item&&w?fmt(whQty(w,l.item)):"")+'</td><td class="n"><input type="text" class="amt" style="width:90px" data-i="'+i+'" data-f="qty" aria-label="الكمية" value="'+(l.qty||"")+'"></td>'+(f.type==="stock-transfer"?"":'<td class="n"><input type="text" class="amt" style="width:90px" data-i="'+i+'" data-f="rate" aria-label="السعر" value="'+(l.rate===undefined?"":l.rate)+'"></td><td class="n" id="la'+i+'">'+fmt((+l.qty||0)*(+l.rate||0))+'</td>')+'<td><button class="btn" data-id="'+i+'" aria-label="حذف">×</button></td></tr>'}).join("")+'</table></div><div class="row" style="margin-top:10px"><button class="btn" id="addi">+ صنف</button></div>');
     if(f.type!=="stock-transfer")h+=S("الضريبة والإجماليات",fGrid('<div class="fld"><label for="f-tax">نسبة الضريبة %</label><input type="text" id="f-tax" class="amt" data-k="tax" value="'+esc(f.tax)+'"></div>')+'<div class="grid g3" style="margin-top:14px" id="tt"></div>');
   }
-  h+='<div class="fm-bar"><button class="btn pri big" id="sub">اعتماد</button></div><div id="fmsg"></div></div>';
+  h+='<div class="fm-bar"><button class="btn pri big" id="sub">اعتماد</button></div><div id="fmsg"></div></div></div>';
   $("#erpmain").innerHTML=h;
   fPickWire();const root=$("#frm");
   root.querySelectorAll("[data-k]").forEach(x=>{const k=x.dataset.k,fn=()=>{f[k]=x.type==="checkbox"?x.checked:x.value;if(x.tagName==="SELECT"||x.type==="checkbox"){if(k==="party")f.ref="";drawForm()}else tot()};x.oninput=x.onchange=fn});
