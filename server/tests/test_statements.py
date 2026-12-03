@@ -103,10 +103,12 @@ class Statements(Mixed):
         self.assertEqual(D(a["net_change"]) + D(b["net_change"]), D(whole["net_change"]))
         self.assertEqual(b["closing_balance"], whole["closing_balance"])
 
-    def test_cash_movement_has_no_unapproved_classification(self):
+    def test_cash_movement_classification_is_nested_and_does_not_change_totals(self):
+        """التصنيف (المعتمد لاحقًا) يُعرض تحت classified فقط؛ الحقول المباشرة القديمة ثابتة لا تتغير."""
         self.scenario(); cm = self.g("/reports/cash-movement")
         for k in ("operating", "investing", "financing"): self.assertNotIn(k, cm)
-        self.assertIn("لم يُصنَّف", cm["note"])
+        self.assertEqual(sorted(cm["classified"]), ["financing", "investing", "operating"])
+        self.assertEqual(sum(D(cm["classified"][k]["net"]) for k in cm["classified"]), D(cm["net_change"]))
 
     # ---- تحقق وعزل ----
     def test_invalid_dates_rejected(self):

@@ -204,6 +204,26 @@ function vFs(){
 }
 
 /* ===== الصفحة الرئيسية ===== */
+/* ===== شاشة البداية: دورات أو تطبيق عملي، ثم اختيار النشاط =====
+   لا زر وهمي: النشاط الذي لم يُعمَّم عليه نظام ERP بعد يظهر «قيد التجهيز» بلا رابط للنظام، ورابطه الوحيد العامل هو «قيود سريعة». */
+const ERP_READY={trade:1};
+function vStart(a){
+  const step=a[0]==="practical"?2:1,last=(P.start&&P.start.co)||null;
+  let h;
+  if(step===1){
+    h='<section class="sec" style="margin-top:8px"><div class="crumb">البداية</div><h2>ماذا تريد أن تبدأ به؟</h2><p class="sub">اختر طريقة التعلم، وتقدر تنتقل بينهما في أي وقت.</p>'+
+      '<div class="grid g2" style="margin-top:16px"><a class="card pick" id="st-courses" href="#/courses"><span class="badge">د</span><h3>الدورات</h3><p class="mut">دروس يشرحها محاسب، مع اختبارات وشهادات.</p><span class="chip">'+CONTENT.courses.length+' دورات</span></a>'+
+      '<a class="card pick" id="st-practical" href="#/start/practical"><span class="badge">ت</span><h3>التطبيق العملي</h3><p class="mut">نظام شركة كامل تدخل فيه المستندات وتراجع القوائم، ثم تختار نشاطك.</p><span class="chip gold">'+Object.keys(DATA).length+' أنشطة</span></a></div>'+
+      (last&&DATA[last]?'<p style="margin-top:16px"><a class="btn" id="st-last" href="'+(ERP_READY[last]?'#/erp/home':'#/practice/'+last)+'">متابعة: '+esc(DATA[last].name)+'</a></p>':'')+'</section>';
+  }else{
+    h='<section class="sec" style="margin-top:8px"><div class="crumb"><a href="#/">البداية</a> ‹ التطبيق العملي</div><h2>اختر نشاطك</h2><p class="sub">الشركة التجارية جاهزة بنظام كامل. بقية الأنشطة يُعمَّم عليها النظام بعد اعتماد التجارة؛ ويمكنك الآن التدرب عليها بالقيود السريعة.</p>'+
+      '<div class="grid g4" style="margin-top:16px">'+Object.entries(DATA).map(([k,v])=>ERP_READY[k]
+        ?'<a class="card act on" data-act="'+k+'" href="#/erp/home"><div class="row sp"><span class="badge">'+CO_ICON[k]+'</span><span class="chip ok">جاهز</span></div><h3>'+esc(v.name)+'</h3><p class="mut small">'+v.cases.length+' حالة · نظام كامل</p></a>'
+        :'<div class="card act off" data-act="'+k+'"><div class="row sp"><span class="badge">'+CO_ICON[k]+'</span><span class="chip">قيد التجهيز</span></div><h3>'+esc(v.name)+'</h3><p class="mut small">'+v.cases.length+' حالة · النظام الكامل قيد التعميم</p><a class="small" href="#/practice/'+k+'">قيود سريعة</a></div>').join("")+'</div></section>';
+  }
+  $("#app").innerHTML=h;
+  document.querySelectorAll("[data-act]").forEach(x=>x.addEventListener("click",()=>{if(x.classList.contains("on")){P.start={co:x.dataset.act};saveP()}}));
+}
 function vHome(){
   const c0=DATA.trade.cases[0],pc=Object.keys(DATA).length;
   S.co="trade";
@@ -437,11 +457,11 @@ function vNotFound(){$("#app").innerHTML='<div class="card"><h2>الصفحة غ�
 
 /*ERPJS*/
 /* ===== التنقل والتوجيه ===== */
-const NAV=[["","الرئيسية"],["dash","لوحتي"],["erp","النظام"],["practice","قيود سريعة"],["courses","الدورات"],["finance","المالية لغير الماليين"],["tests","الاختبارات"],["plans","الأسعار"]];
+const NAV=[["","البداية"],["home","عن المنصة"],["dash","لوحتي"],["erp","النظام"],["practice","قيود سريعة"],["courses","الدورات"],["finance","المالية لغير الماليين"],["tests","الاختبارات"],["plans","الأسعار"]];
 function renderNav(){
   $("#brand").textContent=brand();document.title=brand();
   const r=(location.hash.slice(2).split("/")[0])||"";
-  const grp={course:"courses",lesson:"courses",test:"tests",cert:"tests"};const cur=grp[r]||r;
+  const grp={course:"courses",lesson:"courses",test:"tests",cert:"tests"};const cur=r==="start"?"":(grp[r]||r);
   $("#nav").innerHTML=NAV.filter(n=>n[0]!=="dash"||P.user).map(n=>'<a href="#/'+n[0]+'" class="'+(n[0]===cur?"on":"")+'">'+n[1]+'</a>').join("");
   $("#who").innerHTML=P.user?'<a class="btn" href="#/settings">'+esc(P.user.name)+'</a><button class="btn" id="lo">خروج</button>':'<a class="btn pri" href="#/login">دخول</a>';
   if($("#lo"))$("#lo").onclick=()=>{P.user=null;saveP();renderNav();location.hash="#/"};
@@ -453,7 +473,7 @@ function route(){
   $("#band").innerHTML="";sysMode(r==="erp");renderNav();window.scrollTo(0,0);
   if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
   switch(r){
-    case"":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
+    case"":case"start":vStart(a.slice(1));break;case"home":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
     case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;
     case"finance":vFinance();break;case"tests":vTests();break;case"test":vTest(a[1]);break;case"cert":vCert(a[1]);break;
     case"plans":vPlans();break;case"admin":vAdmin();break;case"settings":vSettings();break;default:vNotFound()

@@ -272,3 +272,33 @@ body.sys::before{display:none}
 body.sys input:not([type=checkbox]):not([type=radio]),body.sys select,body.sys textarea{background:var(--card);color:var(--ink);border-color:var(--line)}
 body.sys input::placeholder{color:var(--mut)}
 body.sys[data-sys="light"] .stats b{color:var(--ink)}
+
+/* ---- اختصارات الرئيسية المخصصة ---- */
+.sc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.sc-t,.sc-sec{position:relative}
+.sc-t{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:13px 15px;background:var(--card);border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--ink);font-size:14.5px}
+.sc-t:hover{border-color:var(--gold-hi)}
+.sc-t b{font-family:var(--fd);font-size:18px;min-width:34px;text-align:center;background:var(--acc-soft);border-radius:8px;padding:0 8px;font-variant-numeric:tabular-nums}
+.sc-t b.pl{color:var(--mut)}
+.sc-sec{grid-column:1/-1;padding:6px 2px 0;border-bottom:1px solid var(--line)}
+.sc-sec h3{margin:0;font-size:15px}
+.sc-t.ed,.sc-sec.ed{cursor:grab;outline:1px dashed var(--line);outline-offset:2px;padding-bottom:30px}
+.sc-sec.ed{padding-bottom:34px}
+.sc-t.over,.sc-sec.over{outline:2px solid var(--gold-hi)}
+.sc-ctl{position:absolute;inset-inline:6px;bottom:4px;display:flex;gap:4px;justify-content:flex-end}
+.sc-ctl button{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:7px;min-width:26px;height:22px;line-height:1;cursor:pointer}
+.sc-ctl button:disabled{opacity:.35;cursor:default}
+.sc-opts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.sc-g h4{margin:8px 0 2px;color:var(--mut);font-size:13px}
+
+/* ---- تحسين النماذج ---- */
+.fm-bar{position:sticky;bottom:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px -4px -4px;padding:10px 4px;background:var(--card);border-top:1px solid var(--line);z-index:5}
+[aria-invalid="true"]{outline:2px solid var(--bad,#e5484d);outline-offset:1px}
+td .small.bad,td.bad{color:var(--bad,#e5484d)}td .small.ok,td.ok{color:var(--ok,#30a46c)}
+.bk-d.bad{color:var(--bad,#e5484d)}.bk-d.ok{color:var(--ok,#30a46c)}
+
+/* ---- شاشة البداية ---- */
+.pick{text-decoration:none;color:inherit;display:grid;gap:8px;padding:22px}
+.pick:hover,.act.on:hover{border-color:var(--gold-hi)}
+.act{text-decoration:none;color:inherit}
+.act.off{opacity:.8;cursor:default}

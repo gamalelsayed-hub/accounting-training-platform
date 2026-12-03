@@ -10,7 +10,8 @@ from .core import Err, Scope
 from .db import RetryError
 
 RETRIES = 12
-DB_PATH = os.environ.get("ATP_DB", os.path.join(os.path.dirname(__file__), "atp.sqlite3"))
+from .prod import app_target
+DB_PATH = app_target()
 
 
 class _DBProxy:
@@ -286,6 +287,11 @@ def make_app(db_path=None):
         q = req.query_params; return statements.cash_movement(scope(req), q.get("from"), q.get("to"))
 
     @h
+    async def cf_rules_ep(req):
+        s = scope(req)
+        return statements.cf_set(s, await body(req)) if req.method == "PUT" else statements.cf_get(s)
+
+    @h
     async def consist(req):
         return reports.consistency(scope(req))
 
@@ -326,6 +332,7 @@ def make_app(db_path=None):
         Route("/api/companies/{cid}/reports/income-statement", inc_stmt),
         Route("/api/companies/{cid}/reports/balance-sheet", bal_sheet),
         Route("/api/companies/{cid}/reports/cash-movement", cash_mv),
+        Route("/api/companies/{cid}/cashflow-rules", cf_rules_ep, methods=["GET", "PUT"]),
         Route("/api/companies/{cid}/day-check/{day}", day_check),
         Route("/api/companies/{cid}/reports/purchase-status", purchase_status),
         Route("/api/companies/{cid}/reports/grni-reconciliation", grni_rec),

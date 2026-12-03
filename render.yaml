@@ -1,17 +1,17 @@
-# Render Blueprint — نسخة تجريبية: الخادم يخدم الواجهة والـAPI من رابط واحد.
-# قاعدة SQLite على قرص مؤقت: تُمسح البيانات عند كل إعادة تشغيل أو نشر (للعرض والتجربة فقط).
+# Render Blueprint — الخادم يخدم الواجهة والـAPI من رابط واحد، والبيانات في PostgreSQL دائمة.
+# التطبيق يتصل بدور atp_app (بلا ملكية ولا BYPASSRLS)؛ اتصال المالك (ATP_ADMIN_DB) يُستخدم فقط عند الإقلاع (bootstrap) وللنسخ الاحتياطي.
+# بلا أي خدمة مدفوعة: الخدمة على خطة Render المجانية، والقاعدة خارجية مجانية بلا مدة انتهاء (مثل Neon).
+# قاعدة Render المجانية لا تصلح هنا لأنها تُحذف بعد 30 يومًا (+14 يوم مهلة).
+# ATP_ADMIN_DB تُدخل يدويًا في لوحة Render (Environment) من عنوان الاتصال المباشر (بدون -pooler) لقاعدتك الخارجية.
 services:
   - type: web
     name: atp-platform
-    runtime: python
+    runtime: docker
+    dockerfilePath: ./Dockerfile
     plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn server.app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.13.0
-      - key: ATP_SERVE
-        value: "1"
-      - key: ATP_DB
-        value: /tmp/atp.sqlite3
+      - key: ATP_ADMIN_DB
+        sync: false
+      - key: ATP_APP_PASSWORD
+        generateValue: true

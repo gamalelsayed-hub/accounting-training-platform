@@ -1,6 +1,19 @@
 /* ===== وضع الخلفية (اختياري) — المحرك المحلي يبقى كما هو ويعمل عند إيقاف هذا الوضع ===== */
+const TK="atp-token";
 const API={
-  cfg(){P.api=P.api||{on:false,base:"",token:null,cid:null,email:""};return P.api},
+  /* الرمز لا يُحفظ ضمن P في localStorage: يُحفظ في sessionStorage (يزول بإغلاق التبويب)، أو في localStorage فقط إن اختار «تذكرني». */
+  cfg(){
+    const c=P.api=P.api||{on:false,base:"",cid:null,email:"",remember:false};
+    const d=Object.getOwnPropertyDescriptor(c,"token");
+    if(!d||"value" in d){
+      const old=d&&d.value;delete c.token;
+      Object.defineProperty(c,"token",{enumerable:false,configurable:true,
+        get(){try{return sessionStorage.getItem(TK)||localStorage.getItem(TK)||null}catch(e){return null}},
+        set(v){try{sessionStorage.removeItem(TK);localStorage.removeItem(TK);if(v)(c.remember?localStorage:sessionStorage).setItem(TK,v)}catch(e){}}});
+      if(old&&!c.token){c.remember=true;c.token=old;saveP()}          /* رمز قديم محفوظ في الإعدادات: يُنقل كما هو إلى تخزين مستقل */
+    }
+    return c;
+  },
   on(){const c=this.cfg();return !!(c.on&&c.token&&c.cid)},
   async req(m,path,body){
     const c=this.cfg();let r;
@@ -22,12 +35,12 @@ async function eBackend(){
   const c=API.cfg();
   let h='<h2>الربط بالخلفية</h2><p class="mut small" style="margin-top:6px">عند التفعيل تُرحَّل قيود اليومية في الخادم، ويُقرأ دفتر الأستاذ وميزان المراجعة منه. باقي المستندات والدورات والاختبارات تبقى كما هي.</p>';
   h+='<div class="card" style="margin-top:12px"><div class="grid g2"><div class="fld"><label for="b-base">عنوان الخادم</label><input id="b-base" dir="ltr" placeholder="'+esc(location.origin)+'" value="'+esc(c.base)+'"></div><div class="fld"><label for="b-email">البريد</label><input id="b-email" dir="ltr" value="'+esc(c.email)+'"></div><div class="fld"><label for="b-name">الاسم (للتسجيل)</label><input id="b-name"></div><div class="fld"><label for="b-pw">كلمة المرور</label><input id="b-pw" type="password" dir="ltr"></div></div>'+
-   '<div class="row" style="margin-top:10px"><button class="btn pri" id="b-login">دخول</button><button class="btn" id="b-reg">تسجيل حساب</button>'+(c.token?'<button class="btn" id="b-out">خروج من الخادم</button>':'')+'</div><div id="b-msg" style="margin-top:10px"></div></div>';
+   '<div class="row" style="margin-top:10px"><button class="btn pri" id="b-login">دخول</button><button class="btn" id="b-reg">تسجيل حساب</button>'+'<label class="row small" style="margin-inline-start:8px"><input type="checkbox" id="b-rem"'+(c.remember?" checked":"")+'> تذكرني على هذا الجهاز</label>'+(c.token?'<button class="btn" id="b-out">خروج من الخادم</button>':'')+'</div><div id="b-msg" style="margin-top:10px"></div></div>';
   if(c.token)h+='<div class="card" style="margin-top:12px" id="b-co"><p class="mut">جارٍ جلب الشركات…</p></div>';
   $("#erpmain").innerHTML=h;
   const msg=(t,ok)=>$("#b-msg").innerHTML='<div class="msg '+(ok?"ok":"bad")+'">'+esc(t)+'</div>';
   const keep=()=>{c.base=$("#b-base").value.trim().replace(/\/+$/,"");c.email=$("#b-email").value.trim();saveP()};
-  $("#b-login").onclick=async()=>{keep();try{const r=await API.req("POST","/api/login",{email:c.email,password:$("#b-pw").value});c.token=r.token;saveP();eBackend()}catch(e){msg(e.message)}};
+  $("#b-login").onclick=async()=>{keep();try{const r=await API.req("POST","/api/login",{email:c.email,password:$("#b-pw").value});c.remember=$("#b-rem").checked;c.token=r.token;saveP();eBackend()}catch(e){msg(e.message)}};
   $("#b-reg").onclick=async()=>{keep();try{await API.req("POST","/api/register",{email:c.email,name:$("#b-name").value,password:$("#b-pw").value});msg("تم التسجيل، اضغط دخول.",true)}catch(e){msg(e.message)}};
   if($("#b-out"))$("#b-out").onclick=async()=>{try{await API.req("POST","/api/logout",{})}catch(e){}c.token=null;c.on=false;c.cid=null;saveP();vErp(["backend"])};
   if(!c.token)return;
@@ -103,6 +116,31 @@ const fsRows=xs=>xs.map(x=>'<tr><td>'+x.account+' — '+esc(x.name)+(x.unapprove
 const fsTot=(l,v,c)=>'<tr class="tot"><td>'+l+'</td><td class="n">'+money(v)+'</td></tr>';
 const fsWarn=r=>(r.opening_approved===false?'<div class="msg bad" style="margin-bottom:10px">أرصدة افتتاحية غير معتمدة مضمّنة في هذه القائمة (راجع ميزان المراجعة).</div>':'')+
   (r.unclassified&&r.unclassified.length?'<div class="msg bad" style="margin-bottom:10px">حسابات برصيد خارج فئات القوائم: '+r.unclassified.map(x=>x.account+' ('+money(x.amount)+')').join("، ")+'</div>':'');
+/* ---- قواعد تصنيف التدفق النقدي: قابلة للتعديل لكل شركة؛ التصنيف عرض فقط ولا يغيّر أي رقم ---- */
+const CFV={cats:[],def:{}};
+function cfRow(r,ed){
+  const opt=CFV.cats.map(c=>'<option value="'+c.key+'"'+(c.key===r.category?" selected":"")+'>'+c.ar+'</option>').join("");
+  return '<tr class="cfr"><td><input class="cf-p" dir="ltr" inputmode="numeric" maxlength="8" style="width:90px" value="'+esc(r.prefix)+'" '+(ed?'':'readonly')+'></td><td><select class="cf-c">'+opt+'</select></td><td>'+
+    (r.source==="default"?'<span class="chip">افتراضي</span>':'<span class="chip gold">مخصص</span>')+'</td><td>'+(r.source==="default"?'':'<button class="btn cf-x" type="button">حذف</button>')+'</td></tr>';
+}
+function cfEditor(ru){
+  CFV.cats=ru.categories;CFV.def={};ru.default.forEach(d=>CFV.def[d.prefix]=d.category);
+  return '<div class="card" id="cf-ed" style="margin-top:16px"><h3 style="margin:0 0 4px">قواعد التصنيف</h3><p class="small mut" style="margin:0 0 10px">يُصنَّف الحساب المقابل للنقد حسب أطول بادئة تطابق رمزه، وما لا تطابقه قاعدة فهو تشغيلي. غيّر التصنيف أو أضف بادئة جديدة ثم احفظ؛ التعديل يخص هذه الشركة وحدها ولا يغيّر أي رقم أو قيد.</p>'+
+    '<table class="tbl" id="cf-t"><tr><th>بادئة الحساب</th><th>التصنيف</th><th></th><th></th></tr>'+ru.effective.map(r=>cfRow(r,r.source==="custom")).join("")+'</table>'+
+    '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="cf-add" type="button">+ قاعدة</button><button class="btn pri" id="cf-save" type="button">حفظ القواعد</button><button class="btn" id="cf-reset" type="button">استعادة الافتراضي</button><span id="cf-msg" class="small" role="status"></span></div></div>';
+}
+function cfBind(){
+  const wire=()=>$("#cf-t").querySelectorAll(".cf-x").forEach(b=>b.onclick=()=>b.closest("tr").remove());
+  wire();
+  $("#cf-add").onclick=()=>{$("#cf-t").insertAdjacentHTML("beforeend",cfRow({prefix:"",category:"operating",source:"custom"},true));wire()};
+  const msg=(t,ok)=>{const m=$("#cf-msg");m.textContent=t;m.className="small "+(ok?"ok":"bad")};
+  $("#cf-save").onclick=async()=>{
+    const rules=[...$("#cf-t").querySelectorAll("tr.cfr")].map(tr=>({prefix:tr.querySelector(".cf-p").value.trim(),category:tr.querySelector(".cf-c").value}))
+      .filter(x=>!(x.prefix in CFV.def&&CFV.def[x.prefix]===x.category));        /* ما يطابق الافتراضي لا يُخزَّن */
+    try{await API.req("PUT",API.co("/cashflow-rules"),{rules});bFS()}catch(e){msg(e.message||"تعذّر الحفظ",false)}
+  };
+  $("#cf-reset").onclick=async()=>{try{await API.req("PUT",API.co("/cashflow-rules"),{reset:true});bFS()}catch(e){msg(e.message||"تعذّر الاستعادة",false)}};
+}
 async function bFS(){
   bLoading("القوائم المالية");
   try{
@@ -115,10 +153,13 @@ async function bFS(){
         '<tr><th colspan="2">حقوق الملكية</th></tr>'+fsRows(r.equity)+'<tr><td>صافي دخل الفترة (تراكمي)</td><td class="n">'+money(r.net_income)+'</td></tr>'+fsTot("إجمالي حقوق الملكية",r.total_equity)+
         fsTot("الخصوم وحقوق الملكية",r.total_liabilities_and_equity)+'</table><p class="small" style="margin-top:8px">'+(r.balanced?'<span class="chip ok" id="fs-ok">الأصول = الخصوم + حقوق الملكية</span>':'<span class="chip bad" id="fs-ok">غير متوازن، الفرق '+money(r.equation_diff)+'</span>')+'</p>';
     }else if(t==="cf"){
-      const r=await API.req("GET",API.co("/reports/cash-movement?x=1"+qs()));bar=dateBar("fs");
-      body='<table class="tbl" id="fs-cf"><tr class="tot"><td>رصيد النقد والبنك أول المدة</td><td class="n">'+money(r.opening_balance)+'</td></tr><tr><th colspan="2">المقبوضات (حسب الحساب المقابل)</th></tr>'+fsRows(r.inflows)+fsTot("إجمالي المقبوضات",r.total_inflows)+
-        '<tr><th colspan="2">المدفوعات (حسب الحساب المقابل)</th></tr>'+fsRows(r.outflows)+fsTot("إجمالي المدفوعات",r.total_outflows)+fsTot("صافي التغير في النقد",r.net_change)+fsTot("رصيد النقد والبنك آخر المدة",r.closing_balance)+
-        '</table><div class="msg small" style="margin-top:12px">'+esc(r.note)+' الحسابات المشمولة: '+r.cash_accounts.join("، ")+'.</div>';
+      const [r,ru]=await Promise.all([API.req("GET",API.co("/reports/cash-movement?x=1"+qs())),API.req("GET",API.co("/cashflow-rules"))]);bar=dateBar("fs");
+      const sec=k=>{const c=r.classified[k],nm=ru.categories.find(x=>x.key===k).ar;
+        return '<tr><th colspan="2">'+nm+'</th></tr>'+(c.inflows.length?'<tr><td class="mut small" colspan="2">مقبوضات</td></tr>'+fsRows(c.inflows):'')+(c.outflows.length?'<tr><td class="mut small" colspan="2">مدفوعات</td></tr>'+fsRows(c.outflows):'')+
+          (!c.inflows.length&&!c.outflows.length?'<tr><td class="mut small" colspan="2">لا حركة في هذه الفترة.</td></tr>':'')+'<tr class="tot" data-cat="'+k+'"><td>صافي التدفق من '+nm+'</td><td class="n">'+money(c.net)+'</td></tr>'};
+      body='<table class="tbl" id="fs-cf"><tr class="tot"><td>رصيد النقد والبنك أول المدة</td><td class="n">'+money(r.opening_balance)+'</td></tr>'+["operating","investing","financing"].map(sec).join("")+
+        fsTot("إجمالي المقبوضات",r.total_inflows)+fsTot("إجمالي المدفوعات",r.total_outflows)+fsTot("صافي التغير في النقد",r.net_change)+fsTot("رصيد النقد والبنك آخر المدة",r.closing_balance)+
+        '</table><div class="msg small" style="margin-top:12px">'+esc(r.note)+' الحسابات المشمولة: '+r.cash_accounts.join("، ")+'.</div>'+cfEditor(ru);
     }else{
       const r=await API.req("GET",API.co("/reports/income-statement?x=1"+qs()));bar=dateBar("fs");
       body=fsWarn(r)+'<table class="tbl" id="fs-is"><tr><th colspan="2">الإيرادات</th></tr>'+fsRows(r.revenue)+fsTot("إجمالي الإيرادات",r.total_revenue)+'<tr><th colspan="2">المصروفات</th></tr>'+fsRows(r.expenses)+fsTot("إجمالي المصروفات",r.total_expenses)+fsTot("صافي الدخل",r.net_income)+'</table>';
@@ -127,6 +168,7 @@ async function bFS(){
       '<div class="card"><div class="row sp" style="margin-bottom:12px"><span class="seg" id="fs-tabs"><button data-t="is" class="'+(t==="is"?"on":"")+'">قائمة الدخل</button><button data-t="bs" class="'+(t==="bs"?"on":"")+'">المركز المالي</button><button data-t="cf" class="'+(t==="cf"?"on":"")+'">حركة النقد</button></span>'+bar+'</div><div class="tblw">'+body+'</div></div>';
     document.querySelectorAll("#fs-tabs button").forEach(b=>b.onclick=()=>{FSV.tab=b.dataset.t;bFS()});
     if($("#fsprint"))$("#fsprint").onclick=()=>window.print();
+    if(t==="cf")cfBind();
     if($("#fsgo"))$("#fsgo").onclick=()=>{if(t==="bs")B.to=$("#fst").value.trim();else{B.from=$("#fsf").value.trim();B.to=$("#fst").value.trim()}bFS()};
   }catch(e){$("#erpmain").innerHTML='<h2>القوائم المالية</h2>'+errBox(e)}
 }

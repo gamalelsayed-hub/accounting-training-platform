@@ -15,3 +15,7 @@ Starlette + SQLite عبر طبقة مستودع (`core.py`). تشغيل: `ATP_SE
 
 ## المرحلة 7 (القوائم المالية)
 `reports/income-statement` و`reports/balance-sheet` و`reports/cash-movement` من الأستاذ وحده؛ التفاصيل والقواعد في `docs/financial_statements.md`، وفحوصها ضمن `reports/consistency`.
+
+## المرحلة 8 (تصنيف التدفق النقدي والواجهة)
+`cashflow_rules` (بادئة حساب ← تشغيلي/استثماري/تمويلي) لكل شركة؛ الافتراضي في `statements.CF_DEFAULT` والتعديل عبر `PUT /api/companies/{id}/cashflow-rules` (`{"rules":[…]}` أو `{"reset":true}`). `reports/cash-movement` يعيد `classified` و`classification_rules`. اختبارات: `test_cashflow.py` و`python3 -m server.tests.ui_custom` (نقل السندات والقيود إلى «الحسابات»، تخصيص اختصارات الرئيسية، محرر القواعد، تحسينات النماذج).
+التجهيز للإنتاج: `server/prod.py` (اشتقاق عنوان التطبيق)، `server/bootstrap_pg.py` (تهيئة آمنة للتكرار)، `server/backup.py` (نسخ مع تحقق)، `Dockerfile` و`render.yaml`؛ التفاصيل في `docs/deploy_render.md`. اختبارات: `test_prod.py`.

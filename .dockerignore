@@ -1,0 +1,6 @@
+.git
+backups
+*.sqlite3
+__pycache__
+docs
+releases

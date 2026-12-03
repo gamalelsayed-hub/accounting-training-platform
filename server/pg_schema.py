@@ -110,6 +110,8 @@ CREATE OR REPLACE FUNCTION app_login() RETURNS text LANGUAGE sql STABLE AS $$ SE
 
 def full_sql(app_role="atp_app"):
     sql, triggers, tables = build()
+    if app_role is None:                      # وضع المالك فقط (بلا دور تطبيق منفصل): لا إنشاء أدوار ولا منح
+        return sql + "\n" + rls_sql(tables), triggers, tables
     grants = f"""DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='{app_role}') THEN CREATE ROLE {app_role} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE; END IF; END $$;
 REVOKE ALL ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO {app_role};
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {app_role};
