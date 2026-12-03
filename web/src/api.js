@@ -97,17 +97,20 @@ async function bSubmitJE(){
 const B={from:"",to:""};
 const dateBar=id=>'<div class="row" style="gap:8px;flex-wrap:wrap"><label class="mut small">من</label><input id="'+id+'f" dir="ltr" placeholder="YYYY-MM-DD" value="'+esc(B.from)+'" style="width:130px"><label class="mut small">إلى</label><input id="'+id+'t" dir="ltr" placeholder="YYYY-MM-DD" value="'+esc(B.to)+'" style="width:130px"><button class="btn" id="'+id+'go">عرض</button></div>';
 const qs=()=>(B.from?"&from="+B.from:"")+(B.to?"&to="+B.to:"");
-async function bGL(){
+async function bGL(ra){
+  const hl=ra&&ra[2]?+ra[2]:0;if(ra&&ra[1])E.glAcc=decodeURIComponent(ra[1]);
   bLoading("دفتر الأستاذ");
   try{
     const g=await API.req("GET",API.co("/reports/ledger?account="+encodeURIComponent(E.glAcc)+qs()));
     $("#erpmain").innerHTML='<h2>دفتر الأستاذ <span class="chip gold">الخادم</span></h2><div class="card" style="margin-top:12px"><div class="row" style="gap:10px;flex-wrap:wrap"><label for="gla" class="mut">الحساب</label><select id="gla">'+Object.entries(DATA.trade.chart).concat([["3990","فروق أرصدة افتتاحية غير معتمدة"]]).sort().map(([k,v])=>'<option value="'+k+'"'+(k===E.glAcc?" selected":"")+'>'+k+" — "+esc(v)+'</option>').join("")+'</select>'+dateBar("gl")+'</div>'+
       '<div class="tblw" style="margin-top:10px"><table class="tbl"><tr><th>التاريخ</th><th>القيد</th><th>البيان</th><th class="n">مدين</th><th class="n">دائن</th><th class="n">الرصيد</th></tr>'+
       '<tr class="tot"><td colspan="5">رصيد أول المدة'+(B.from?" (قبل "+esc(B.from)+")":"")+'</td><td class="n">'+money(g.opening_balance)+'</td></tr>'+
-      g.rows.map(x=>'<tr><td>'+x.date+'</td><td>'+esc(x.entry_no)+'</td><td>'+esc(x.memo||"")+'</td><td class="n">'+(+x.debit?money(x.debit):"")+'</td><td class="n">'+(+x.credit?money(x.credit):"")+'</td><td class="n">'+money(x.running)+'</td></tr>').join("")+
+      g.rows.map(x=>'<tr'+(hl&&x.entry_id===hl?' class="hl" id="hl-row"':'')+'><td>'+x.date+'</td><td><a href="#/erp/journal-entry/'+x.entry_id+'">'+esc(x.entry_no)+'</a></td><td>'+esc(x.memo||"")+'</td><td class="n">'+(+x.debit?money(x.debit):"")+'</td><td class="n">'+(+x.credit?money(x.credit):"")+'</td><td class="n">'+money(x.running)+'</td></tr>').join("")+
       '<tr class="tot"><td colspan="5">رصيد آخر المدة</td><td class="n">'+money(g.balance)+'</td></tr></table></div></div>';
-    $("#gla").onchange=e=>{E.glAcc=e.target.value;bGL()};
-    $("#glgo").onclick=()=>{B.from=$("#glf").value.trim();B.to=$("#glt").value.trim();bGL()};
+    $("#gla").onchange=e=>{E.glAcc=e.target.value;location.hash="#/erp/gl/"+encodeURIComponent(e.target.value)};
+    if(hl){const r=$("#hl-row"),m=document.createElement("div");m.className="msg hl-note";m.innerHTML=r?'السطر المظلل هو أثر قيد '+esc(g.rows.find(x=>x.entry_id===hl).entry_no)+' على هذا الحساب. <a href="#/erp/gl/'+encodeURIComponent(E.glAcc)+'">إزالة التظليل</a>':'لا يظهر أثر هذا القيد على الحساب ضمن المدة المعروضة. <a href="#/erp/gl/'+encodeURIComponent(E.glAcc)+'">إزالة</a>';
+      $("#erpmain .card").insertBefore(m,$("#erpmain .card .tblw"));if(r)r.scrollIntoView({block:"center"})}
+    $("#glgo").onclick=()=>{B.from=$("#glf").value.trim();B.to=$("#glt").value.trim();bGL(ra)};
   }catch(e){$("#erpmain").innerHTML='<h2>دفتر الأستاذ</h2>'+errBox(e)}
 }
 /* ---- القوائم المالية من الخادم: كل رقم يأتي من /reports/income-statement و/balance-sheet و/cash-movement ---- */
@@ -173,19 +176,22 @@ async function bFS(){
   }catch(e){$("#erpmain").innerHTML='<h2>القوائم المالية</h2>'+errBox(e)}
 }
 
-async function bTB(){
+async function bTB(ra){
+  const heid=ra&&ra[1]?+ra[1]:0;
   bLoading("ميزان المراجعة");
   try{
+    let hset=null,hent=null;if(heid){try{hent=await API.req("GET",API.co("/journal-entries/"+heid));hset=new Set(hent.lines.map(l=>l.account))}catch(_){}}
     const t=await API.req("GET",API.co("/reports/trial-balance?x=1"+qs()));
     const nm=k=>k==="3990"?"فروق أرصدة افتتاحية غير معتمدة":accName(k);
     $("#erpmain").innerHTML='<h2>ميزان المراجعة <span class="chip gold">الخادم</span></h2><div class="card" style="margin-top:12px">'+dateBar("tb")+
       (t.unapproved_note?'<div class="msg" style="margin-top:10px">'+esc(t.unapproved_note)+' — الرصيد: '+money(t.unapproved_balance)+'</div>':'')+
       (t.opening_note?'<div class="msg" style="margin-top:10px">'+esc(t.opening_note)+'<ul class="small">'+t.unapproved_opening.map(o=>'<li>'+o.account+' — '+esc(nm(o.account))+': '+({derived_spec_mismatch:"مشتق يخالف المواصفات",derived_unapproved:"مشتق غير معتمد",balancing_unapproved:"موازن مؤقت غير معتمد"}[o.status]||"غير معتمد")+' (المرحَّل '+money(o.posted)+(o.spec_value?'، المواصفات '+money(o.spec_value)+'، الفرق '+money(o.spec_diff):'')+')</li>').join("")+'</ul></div>':'')+
       '<div class="tblw" style="margin-top:10px"><table class="tbl"><tr><th>الحساب</th><th class="n">أول المدة</th><th class="n">مدين الفترة</th><th class="n">دائن الفترة</th><th class="n">رصيد مدين</th><th class="n">رصيد دائن</th></tr>'+
-      t.rows.map(r=>'<tr'+(r.unapproved?' style="opacity:.75"':'')+'><td>'+r.account+' — '+esc(nm(r.account))+(r.unapproved?' <span class="chip bad">غير معتمد</span>':'')+(r.opening_status&&!r.unapproved?' <span class="chip bad">'+(r.opening_status==="derived_spec_mismatch"?"افتتاحي مشتق يخالف المواصفات":"افتتاحي مشتق غير معتمد")+'</span>':'')+'</td><td class="n">'+money(r.opening)+'</td><td class="n">'+money(r.debit)+'</td><td class="n">'+money(r.credit)+'</td><td class="n">'+(+r.balance_debit?money(r.balance_debit):"")+'</td><td class="n">'+(+r.balance_credit?money(r.balance_credit):"")+'</td></tr>').join("")+
+      t.rows.map(r=>'<tr'+(hset&&hset.has(r.account)?' class="hl"':'')+(r.unapproved?' style="opacity:.75"':'')+'><td>'+r.account+' — '+esc(nm(r.account))+(r.unapproved?' <span class="chip bad">غير معتمد</span>':'')+(r.opening_status&&!r.unapproved?' <span class="chip bad">'+(r.opening_status==="derived_spec_mismatch"?"افتتاحي مشتق يخالف المواصفات":"افتتاحي مشتق غير معتمد")+'</span>':'')+'</td><td class="n">'+money(r.opening)+'</td><td class="n">'+money(r.debit)+'</td><td class="n">'+money(r.credit)+'</td><td class="n">'+(+r.balance_debit?money(r.balance_debit):"")+'</td><td class="n">'+(+r.balance_credit?money(r.balance_credit):"")+'</td></tr>').join("")+
       '<tr class="tot"><td>الإجمالي</td><td class="n">'+money(t.opening_net)+'</td><td class="n">'+money(t.total_debit)+'</td><td class="n">'+money(t.total_credit)+'</td><td class="n">'+money(t.closing_total_debit)+'</td><td class="n">'+money(t.closing_total_credit)+'</td></tr></table></div>'+
       '<p class="small" style="margin-top:8px">'+(t.balanced?'<span class="chip ok">متوازن</span>':'<span class="chip bad">غير متوازن</span>')+'</p></div>';
-    $("#tbgo").onclick=()=>{B.from=$("#tbf").value.trim();B.to=$("#tbt").value.trim();bTB()};
+    $("#tbgo").onclick=()=>{B.from=$("#tbf").value.trim();B.to=$("#tbt").value.trim();bTB(ra)};
+    if(hent){const m=document.createElement("div");m.className="msg hl-note";const n=t.rows.filter(r=>hset.has(r.account)).length;m.innerHTML='الحسابات المظللة ('+n+') هي التي أثّر فيها قيد '+esc(hent.entry_no)+'. <a href="#/erp/tb">إزالة التظليل</a>';$("#erpmain .card").insertBefore(m,$("#erpmain .card .tblw"));const f=$("#erpmain tr.hl");if(f)f.scrollIntoView({block:"center"})}
   }catch(e){$("#erpmain").innerHTML='<h2>ميزان المراجعة</h2>'+errBox(e)}
 }
 

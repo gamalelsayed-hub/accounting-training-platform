@@ -15,13 +15,13 @@ const BMAP={"sales-order":"sales-orders","sales-invoice":"sales-invoices","purch
 const BMODS=[
  {k:"selling",ar:"المبيعات",links:[["customers","العملاء"],["bd/sales-orders","أوامر البيع"],["bd/deliveries","التسليمات"],["bd/sales-invoices","فواتير المبيعات"],["bd/sales-returns","مرتجعات المبيعات"]]},
  {k:"buying",ar:"المشتريات",links:[["suppliers","الموردون"],["bd/purchase-orders","أوامر الشراء"],["bd/receipts","الاستلامات"],["bd/purchase-invoices","فواتير المشتريات"],["bd/purchase-returns","مرتجعات المشتريات"]]},
- {k:"stock",ar:"المخزون",links:[["items","الأصناف"],["bd/transfer","التحويلات المخزنية"],["bd/count","الجرد والتسويات"],["bd/stock","رصيد المخزون"],["bd/moves","حركة المخزون"]]},
+ {k:"stock",ar:"المخزون",links:[["items","الأصناف"],["warehouses","الفروع والمستودعات"],["bd/transfer","التحويلات المخزنية"],["bd/count","الجرد والتسويات"],["bd/stock","رصيد المخزون"],["bd/moves","حركة المخزون"]]},
  {k:"accounts",ar:"الحسابات",links:[["bd/receipt-vouchers","سندات القبض"],["bd/payments","سندات الصرف"],["journal-entry","قيود اليومية"],["coa","دليل الحسابات"],["gl","دفتر الأستاذ"],["tb","ميزان المراجعة"],["fs","القوائم المالية"],["bd/parties","أرصدة العملاء والموردين"],["bd/checks","المطابقات والتناسق"],["backend","الربط بالخلفية"],["compare","مقارنة المحركين"]]}];
 const BM={cid:null};
 async function bMaster(){
   if(BM.cid===API.cfg().cid&&BM.items)return BM;
   const [p,i,w,t,c]=await Promise.all(["/parties","/items","/warehouses","/tax",""].map(x=>API.req("GET",API.co(x))));
-  Object.assign(BM,{cid:API.cfg().cid,parties:p.rows,items:i.rows,whs:w.rows,tax:t.rows.filter(x=>x.active),dtax:c.settings.default_tax_code});
+  Object.assign(BM,{cid:API.cfg().cid,company:(c.company&&c.company.name)||"",parties:p.rows,items:i.rows,whs:w.rows,tax:t.rows.filter(x=>x.active),dtax:c.settings.default_tax_code});
   return BM;
 }
 const mi=c=>c/100, qd=q=>+(q/1000).toFixed(3);
@@ -82,7 +82,19 @@ async function bView(k,id){
         '<input id="bcd" dir="ltr" placeholder="تاريخ الإلغاء (اختياري)" style="width:170px"><button class="btn" id="bc">إلغاء المستند</button></div>';
     }else h+='<p class="small mut">ملغى بتاريخ '+esc(d.cancelled_on||"")+'</p>';
     h+='<div id="bm" style="margin-top:10px"></div></div>';
+    /* باركود + طباعة + أثر المستند في الدفاتر (عرض فقط من القيود المرحّلة) */
+    const url=location.origin+location.pathname+"#/erp/bd/"+k+"/"+id;
+    let ents=[];
+    if(d.journal_entry_id){try{const e1=await API.req("GET",API.co("/journal-entries/"+d.journal_entry_id));ents.push(e1);if(e1.reversed_by_id)ents.push(await API.req("GET",API.co("/journal-entries/"+e1.reversed_by_id)))}catch(_){ents=[]}}
+    h+='<div class="card row bqrc" style="margin-top:12px;gap:16px;align-items:center"><div class="bqr">'+QR.svg(url,120)+'</div><div><b>باركود المستند</b><p class="small mut">يفتح هذا المستند عند مسحه (يتطلب تسجيل الدخول إلى حسابك).</p><div class="row"><button class="btn pri" id="bprint" type="button">طباعة المستند</button></div></div></div>';
+    if(ents.length){
+      h+='<div class="card bimp" id="bimp" style="margin-top:12px"><div class="row sp"><h3>أثر المستند في الدفاتر</h3><a class="btn" id="bimp-tb" href="#/erp/tb/'+ents[0].id+'">افتح في ميزان المراجعة</a></div>'+
+        ents.map(e=>'<p class="small" style="margin-top:10px"><a href="#/erp/journal-entry/'+e.id+'">'+esc(e.entry_no)+'</a> · '+e.entry_date+' · '+(e.reverses_id?'<span class="chip bad">قيد عكسي</span>':'<span class="chip ok">قيد المستند</span>')+'</p>'+
+          '<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>'+e.lines.map(l=>'<tr><td>'+esc(l.account)+' — '+esc(accName(l.account))+'</td><td class="n">'+(+l.debit?money(l.debit):"")+'</td><td class="n">'+(+l.credit?money(l.credit):"")+'</td><td><a class="small bimp-gl" href="#/erp/gl/'+encodeURIComponent(l.account)+'/'+e.id+'">في الأستاذ</a></td></tr>').join("")+'</table></div>').join("")+
+        '<p class="small mut" style="margin-top:8px">القوائم المالية: ستظهر روابط تظليل البنود بعد تجربتك لهذه المرحلة.</p></div>';
+    }
     $("#erpmain").innerHTML=h;
+    if($("#bprint"))$("#bprint").onclick=()=>bPrintDoc(K,d,url);
     document.querySelectorAll("[data-next]").forEach(b=>b.onclick=()=>{E.bsrc={kind:b.dataset.next,src:+id,party:d.amounts&&d.amounts.party_id};location.hash="#/erp/bd/"+b.dataset.next+"/new"});
     if($("#bc"))$("#bc").onclick=async()=>{const b=$("#bc");if(!b.dataset.s){b.dataset.s=1;b.textContent="اضغط مرة أخرى لتأكيد الإلغاء";return}
       if(b.disabled)return;b.disabled=true;const dt=$("#bcd").value.trim();try{await API.req("POST",API.co("/docs/"+k+"/"+id+"/cancel"),dt?{date:dt}:{});bView(k,id)}catch(x){b.disabled=false;$("#bm").innerHTML=errBox(x)}};
@@ -122,34 +134,37 @@ function bDraw(){
   const K=BK[BF.k],pf=K.p==="c"?"العميل":"المورد";
   const parties=BM.parties.filter(x=>x.kind===(K.p==="c"?"customer":"supplier")).map(x=>[x.code,x.name]);
   const items=BM.items.map(x=>[x.code,x.code+" — "+x.name]),whs=BM.whs.map(x=>[x.code,x.name]);
-  let h='<div class="row sp"><h2>'+K.ar+' جديد <span class="chip gold">الخادم</span></h2><a class="btn" href="#/erp/bd/'+BF.k+'">القائمة</a></div><div class="card" style="margin-top:12px">'+
-   (bCase()?'<p class="small mut">سيُربط المستند بملف الحالة '+esc(bCase())+' لفحص عملك.</p>':'')+
-   '<div class="grid g2"><div class="fld"><label for="bf-date">التاريخ</label><input id="bf-date" dir="ltr" value="'+esc(BF.date)+'"></div><div class="fld"><label for="bf-memo">البيان</label><input id="bf-memo" value="'+esc(BF.memo)+'"></div>';
+  let h='<div class="row sp"><h2>'+K.ar+' جديد <span class="chip gold">الخادم</span></h2><a class="btn" href="#/erp/bd/'+BF.k+'">القائمة</a></div><div style="margin-top:10px">'+fPick()+'</div><div class="fdoc" style="margin-top:12px">'+
+   (bCase()?'<p class="small mut">سيُربط المستند بملف الحالة '+esc(bCase())+' لفحص عملك.</p>':'');
+  let n=0;const S=(t,b,hint)=>fSec(++n,t,b,hint);
+  let f1='<div class="fld"><label for="bf-date">التاريخ</label><input id="bf-date" dir="ltr" value="'+esc(BF.date)+'"></div>';
   const needParty=K.t==="order"||K.t==="pay"||(K.t==="move"&&BF.mode==="direct")||(K.t==="inv"&&BF.mode==="expense");
-  if(needParty)h+='<div class="fld"><label for="bf-party">'+pf+'</label>'+bSel("bf-party",parties,BF.party,"اختر")+'</div>';
-  if(K.t==="order"||K.t==="inv")h+='<div class="fld"><label for="bf-tax">الضريبة</label>'+bSel("bf-tax",BM.tax.map(x=>[x.code,x.name+" ("+x.rate+"%)"]),BF.tax)+'</div>';
-  if(K.t==="pay")h+='<div class="fld"><label for="bf-method">الطريقة</label>'+bSel("bf-method",[["bank","بالبنك"],["cash","نقدًا"]],BF.method)+'</div>';
-  h+='</div>';
+  if(needParty)f1='<div class="fld"><label for="bf-party">'+pf+'</label>'+bSel("bf-party",parties,BF.party,"اختر")+'</div>'+f1;
+  if(K.t==="pay")f1+='<div class="fld"><label for="bf-method">طريقة السداد</label>'+bSel("bf-method",[["bank","بالبنك"],["cash","نقدًا"]],BF.method)+'</div>';
+  f1+='<div class="fld wide"><label for="bf-memo">البيان</label><input id="bf-memo" value="'+esc(BF.memo)+'"></div>';
   if(K.t==="move"||K.exp){const ms=[["src",K.t==="move"?"من "+BK[K.src].ar:"من الاستلام"],[K.exp?"expense":"direct",K.exp?"فاتورة مصروفات (بلا استلام)":"مباشر بلا أمر"]];
-    h+='<div class="row" style="margin-top:8px">'+ms.map(m=>'<label class="row small"><input type="radio" name="bf-mode" value="'+m[0]+'"'+(BF.mode===m[0]?" checked":"")+'> '+m[1]+'</label>').join("")+'</div>'}
+    f1+='<div class="fld wide"><label>طريقة الإنشاء</label><div class="row">'+ms.map(m=>'<label class="row small"><input type="radio" name="bf-mode" value="'+m[0]+'"'+(BF.mode===m[0]?" checked":"")+'> '+m[1]+'</label>').join("")+'</div></div>'}
+  h+=S(needParty?"بيانات "+pf:"بيانات المستند",fGrid(f1),"البيانات الأساسية");
   if(K.src&&BF.mode==="src"){
-    h+='<div class="fld" style="margin-top:8px"><label for="bf-src">'+BK[K.src].ar+'</label>'+bSel("bf-src",BF.srcDocs.map(x=>[x.id,x.doc_no+" · "+x.doc_date+" · "+bParty(x.party_id)]),BF.src,"اختر المستند")+'</div>';
-    if(BF.src&&BF.srcLines.length)h+='<div class="row" style="margin-top:8px"><button class="btn small" id="bf-fill" type="button">تعبئة كل السطور بالمتبقي</button><button class="btn small" id="bf-clear" type="button">تفريغ الكميات</button></div>';
-    if(BF.src)h+=BF.srcLines.length?'<div class="tblw"><table class="tbl"><tr><th>الصنف</th><th class="n">'+(K.st?"المتبقي":"الكمية الأصلية")+'</th><th>الكمية</th>'+(K.t==="inv"?'<th>السعر (فارغ = '+(K.p==="c"?"سعر الأمر":"سعر الاستلام")+')</th>':'')+(K.t==="move"?'<th>المستودع</th>':K.t==="ret"&&K.p==="c"?'<th>مستودع الإرجاع</th>':'')+'</tr>'+
+    h+=S("المستند المصدر ("+BK[K.src].ar+")",fGrid('<div class="fld wide"><label for="bf-src">'+BK[K.src].ar+'</label>'+bSel("bf-src",BF.srcDocs.map(x=>[x.id,x.doc_no+" · "+x.doc_date+" · "+bParty(x.party_id)]),BF.src,"اختر المستند")+'</div>'));
+    let sb=BF.src&&BF.srcLines.length?'<div class="row" style="margin-bottom:10px"><button class="btn small" id="bf-fill" type="button">تعبئة كل السطور بالمتبقي</button><button class="btn small" id="bf-clear" type="button">تفريغ الكميات</button></div>':'';
+    if(BF.src)sb+=BF.srcLines.length?'<div class="tblw"><table class="tbl"><tr><th>الصنف</th><th class="n">'+(K.st?"المتبقي":"الكمية الأصلية")+'</th><th>الكمية</th>'+(K.t==="inv"?'<th>السعر (فارغ = '+(K.p==="c"?"سعر الأمر":"سعر الاستلام")+')</th>':'')+(K.t==="move"?'<th>المستودع</th>':K.t==="ret"&&K.p==="c"?'<th>مستودع الإرجاع</th>':'')+'</tr>'+
       BF.srcLines.map((l,i)=>'<tr><td>'+esc(bItem(l.item))+'</td><td class="n">'+l.max+'</td><td><input class="bf-q" data-i="'+i+'" dir="ltr" value="'+esc(l.qty)+'" style="width:100px"> <button class="btn small bf-all1" type="button" data-i="'+i+'" title="كل المتبقي">الكل</button></td>'+(K.t==="inv"?'<td><input class="bf-r" data-i="'+i+'" dir="ltr" placeholder="'+fmt(l.rate)+'" value="'+esc(l.nrate)+'" style="width:100px"></td>':'')+
         (K.t==="move"||(K.t==="ret"&&K.p==="c")?'<td><select class="bf-w" data-i="'+i+'">'+(K.t==="ret"?'<option value="">المستودع الأصلي</option>':'')+whs.map(w=>'<option value="'+w[0]+'"'+(w[0]===l.nwh?" selected":"")+'>'+esc(w[1])+'</option>').join("")+'</select></td>':'')+'</tr>').join("")+'</table></div>':'<div class="msg">لا يوجد متبقٍ في هذا المستند.</div>';
+    if(BF.src)h+=S("الأصناف والكميات",sb);
   }
   if(K.t==="order"||(K.t==="move"&&BF.mode==="direct")){
-    h+='<div class="tblw" style="margin-top:8px"><table class="tbl"><tr><th>الصنف</th><th>الكمية</th><th>السعر</th>'+(K.t==="move"?'<th>المستودع</th>':'')+'<th></th></tr>'+BF.lines.map((l,i)=>'<tr><td><select class="bl-i" data-i="'+i+'"><option value="">اختر</option>'+items.map(o=>'<option value="'+o[0]+'"'+(o[0]===l.item?" selected":"")+'>'+esc(o[1])+'</option>').join("")+'</select></td><td><input class="bl-q" data-i="'+i+'" dir="ltr" value="'+esc(l.qty)+'" style="width:90px"></td><td><input class="bl-r" data-i="'+i+'" dir="ltr" value="'+esc(l.rate)+'" style="width:90px"></td>'+(K.t==="move"?'<td><select class="bl-w" data-i="'+i+'">'+whs.map(w=>'<option value="'+w[0]+'"'+(w[0]===l.wh?" selected":"")+'>'+esc(w[1])+'</option>').join("")+'</select></td>':'')+'<td>'+(BF.lines.length>1?'<button class="btn small bl-x" type="button" data-i="'+i+'" aria-label="حذف السطر" title="حذف السطر">✕</button>':'')+'</td></tr>').join("")+'</table></div><button class="btn small" id="bf-add" type="button">+ سطر</button>';
+    h+=S("الأصناف",'<div class="tblw"><table class="tbl"><tr><th>الصنف</th><th>الكمية</th><th>السعر</th>'+(K.t==="move"?'<th>المستودع</th>':'')+'<th></th></tr>'+BF.lines.map((l,i)=>'<tr><td><select class="bl-i" data-i="'+i+'"><option value="">اختر</option>'+items.map(o=>'<option value="'+o[0]+'"'+(o[0]===l.item?" selected":"")+'>'+esc(o[1])+'</option>').join("")+'</select></td><td><input class="bl-q" data-i="'+i+'" dir="ltr" value="'+esc(l.qty)+'" style="width:90px"></td><td><input class="bl-r" data-i="'+i+'" dir="ltr" value="'+esc(l.rate)+'" style="width:90px"></td>'+(K.t==="move"?'<td><select class="bl-w" data-i="'+i+'">'+whs.map(w=>'<option value="'+w[0]+'"'+(w[0]===l.wh?" selected":"")+'>'+esc(w[1])+'</option>').join("")+'</select></td>':'')+'<td>'+(BF.lines.length>1?'<button class="btn small bl-x" type="button" data-i="'+i+'" aria-label="حذف السطر" title="حذف السطر">✕</button>':'')+'</td></tr>').join("")+'</table></div><button class="btn small" id="bf-add" type="button">+ سطر</button>');
   }
-  if(K.t==="inv"&&BF.mode==="expense")h+='<div class="tblw" style="margin-top:8px"><table class="tbl"><tr><th>حساب المصروف</th><th>المبلغ قبل الضريبة</th><th></th></tr>'+BF.exp.map((l,i)=>'<tr><td><input class="be-a" data-i="'+i+'" dir="ltr" placeholder="مثل 5450" value="'+esc(l.account)+'" style="width:110px"></td><td><input class="be-m" data-i="'+i+'" dir="ltr" value="'+esc(l.amount)+'" style="width:110px"></td><td>'+(BF.exp.length>1?'<button class="btn small be-x" type="button" data-i="'+i+'" aria-label="حذف السطر" title="حذف السطر">✕</button>':'')+'</td></tr>').join("")+'</table></div><button class="btn small" id="bf-eadd" type="button">+ سطر</button>';
+  if(K.t==="inv"&&BF.mode==="expense")h+=S("سطور المصروف",'<div class="tblw"><table class="tbl"><tr><th>حساب المصروف</th><th>المبلغ قبل الضريبة</th><th></th></tr>'+BF.exp.map((l,i)=>'<tr><td><input class="be-a" data-i="'+i+'" dir="ltr" placeholder="مثل 5450" value="'+esc(l.account)+'" style="width:110px"></td><td><input class="be-m" data-i="'+i+'" dir="ltr" value="'+esc(l.amount)+'" style="width:110px"></td><td>'+(BF.exp.length>1?'<button class="btn small be-x" type="button" data-i="'+i+'" aria-label="حذف السطر" title="حذف السطر">✕</button>':'')+'</td></tr>').join("")+'</table></div><button class="btn small" id="bf-eadd" type="button">+ سطر</button>');
   if(K.t==="pay"&&BF.party){
     const rows=BF.open.map((o,i)=>'<tr><td>الرصيد الافتتاحي</td><td>—</td><td class="n">'+fmt(o.out)+'</td><td><input class="bp-o" data-i="'+i+'" dir="ltr" value="'+esc(o.amt)+'" style="width:110px"></td></tr>').join("")+
       BF.invs.map((v,i)=>'<tr><td>'+esc(v.no)+'</td><td>'+v.date+'</td><td class="n">'+fmt(v.out)+'</td><td><input class="bp-a" data-i="'+i+'" dir="ltr" value="'+esc(v.amt)+'" style="width:110px"> <button class="btn small bp-all" data-i="'+i+'">الكل</button></td></tr>').join("");
-    h+=rows?'<div class="tblw" style="margin-top:8px"><table class="tbl"><tr><th>الفاتورة</th><th>التاريخ</th><th class="n">المتبقي</th><th>المخصص من هذا السند</th></tr>'+rows+'</table></div>':'<div class="msg">لا توجد أرصدة مستحقة لهذا الطرف.</div>';
+    h+=S("الفواتير المستحقة",rows?'<div class="tblw"><table class="tbl"><tr><th>الفاتورة</th><th>التاريخ</th><th class="n">المتبقي</th><th>المخصص من هذا السند</th></tr>'+rows+'</table></div>':'<div class="msg">لا توجد أرصدة مستحقة لهذا الطرف.</div>',"وزّع مبلغ السند على الفواتير");
   }
+  if(K.t==="order"||K.t==="inv")h+=S("الضريبة",fGrid('<div class="fld"><label for="bf-tax">الضريبة</label>'+bSel("bf-tax",BM.tax.map(x=>[x.code,x.name+" ("+x.rate+"%)"]),BF.tax)+'</div>'),"تُحسب في الخادم عند الاعتماد");
   h+='<div class="fm-bar"><button class="btn pri" id="bf-go" type="button">اعتماد وترحيل في الخادم</button><span class="small mut" id="bf-sum"></span><span class="small mut hide-sm">Ctrl+Enter للاعتماد</span></div><div id="bf-msg" style="margin-top:10px" role="alert"></div></div>';
-  $("#erpmain").innerHTML=h;bWire();
+  $("#erpmain").innerHTML=h;fPickWire();bWire();
   if(!BF.fd){BF.fd=1;const f=$("#bf-party")||$("#bf-date");if(f)f.focus()}
 }
 function bRead(){
@@ -326,4 +341,132 @@ async function bParties(){
     $("#erpmain").innerHTML='<h2>أرصدة العملاء والموردين <span class="chip gold">الخادم</span></h2><div class="card" style="margin-top:12px"><p class="small mut">من سطور دفتر الأستاذ الموسومة بالطرف (الافتتاحي والمستندات، والإلغاء بقيوده العكسية).</p>'+
       tbl("العملاء (مدين)",r.customers,r.customer_totals_by_account)+tbl("الموردون (دائن)",r.suppliers,r.supplier_totals_by_account)+'</div>';
   }catch(e){$("#erpmain").innerHTML='<h2>أرصدة العملاء والموردين</h2>'+errBox(e)}
+}
+
+/* ---- البيانات الأساسية من الخادم بعدة طرق عرض (عرض فقط) ---- */
+const bNum=s=>{const n=+s;return isNaN(n)?0:n};
+async function bCoa(){
+  bLoading("دليل الحسابات");
+  try{
+    const [a,tb]=await Promise.all([API.req("GET",API.co("/accounts")),API.req("GET",API.co("/reports/trial-balance?x=1")).catch(()=>null)]);
+    const bal={};if(tb)tb.rows.forEach(r=>bal[r.account]=r.closing);
+    const rows=a.rows.slice().sort((x,y)=>x.code>y.code?1:-1),byc=Object.fromEntries(rows.map(r=>[r.code,r]));
+    /* عقد تجميع افتراضية للعرض الشجري فقط (أول رقم ثم أول رقمين) حين لا توجد حسابات أب فعلية بهذه الرموز؛ لا تُحفظ ولا تؤثر على أي رصيد */
+    const vg=[],seen=new Set(rows.map(r=>r.code));
+    rows.forEach(r=>{for(const n of [1,2]){const c=r.code.slice(0,n);if(c.length<r.code.length&&!seen.has(c)){seen.add(c);vg.push({code:c,name:"مجموعة "+c+(c.length===1?"":"…"),virt:true})}}});
+    const trows=rows.concat(vg).sort((x,y)=>x.code>y.code?1:x.code<y.code?-1:0),codes=new Set(trows.map(r=>r.code));
+    const parent=x=>{for(let n=x.code.length-1;n>0;n--){const p=x.code.slice(0,n);if(codes.has(p))return p}return null};
+    const gsum={};if(tb)rows.forEach(r=>{const v=bNum(bal[r.code]);for(let n=1;n<r.code.length;n++){const p=r.code.slice(0,n);if(!byc[p])gsum[p]=(gsum[p]||0)+v}});
+    const tag=x=>(x.is_control?' <span class="chip">رقابة</span>':'')+(x.unapproved?' <span class="chip gold">غير معتمد</span>':'');
+    const has=!!tb;
+    sysViews({id:"coa",title:"دليل الحسابات",mod:"الحسابات",badge:"الخادم",rows,treeRows:trows,key:x=>x.code,parent,label:x=>x.virt?'<span class="mut"><b class="n">'+esc(x.code)+'</b> — '+esc(x.name)+'</span>':'<b class="n">'+esc(x.code)+'</b> — '+esc(x.name)+tag(x),
+      tcell:x=>x.virt?(has?'<span class="n" title="مجموع أرصدة الحسابات تحتها">'+fmt(gsum[x.code]||0)+'</span>':""):has&&bal[x.code]!==undefined?'<span class="n">'+money(bal[x.code])+'</span>':"",
+      search:x=>x.code+" "+x.name,
+      cols:[{h:"الرمز",f:x=>esc(x.code),s:x=>x.code},{h:"الحساب",f:x=>esc(x.name)+tag(x),t:x=>x.name,s:x=>x.name}].concat(has?[{h:"الرصيد (مدين +)",n:1,f:x=>bal[x.code]!==undefined?money(bal[x.code]):"",t:x=>bal[x.code]||"",s:x=>bNum(bal[x.code]),sum:x=>bNum(bal[x.code])}]:[]),
+      card:x=>'<div class="mut small n">'+esc(x.code)+'</div><b>'+esc(x.name)+'</b><div>'+tag(x)+'</div>'+(has&&bal[x.code]!==undefined?'<div class="n vw-big">'+money(bal[x.code])+'</div>':""),
+      group:x=>{const k=x.code.slice(0,1),r=byc[k];return{k,label:r?k+" — "+r.name:"المجموعة "+k}}});
+  }catch(e){$("#erpmain").innerHTML='<h2>دليل الحسابات</h2>'+errBox(e)}
+}
+async function bPartiesV(kind){
+  const ar=kind==="customer"?"العملاء":"الموردون";bLoading(ar);
+  try{
+    const [p,pb]=await Promise.all([API.req("GET",API.co("/parties")),API.req("GET",API.co("/reports/party-balances")).catch(()=>null)]);
+    const bal={};if(pb)(pb[kind+"s"]||[]).forEach(r=>bal[r.code]=r.balance);const has=!!pb;
+    const rows=p.rows.filter(x=>x.kind===kind);
+    sysViews({id:"parties-"+kind,title:ar,mod:kind==="customer"?"المبيعات":"المشتريات",badge:"الخادم",rows,search:x=>x.code+" "+x.name+" "+(x.city||""),
+      cols:[{h:"الرمز",f:x=>esc(x.code),s:x=>x.code},{h:"الاسم",f:x=>esc(x.name),t:x=>x.name,s:x=>x.name},{h:"المدينة",f:x=>esc(x.city||""),t:x=>x.city||"",s:x=>x.city||""}].concat(has?[{h:kind==="customer"?"الرصيد المستحق":"المستحق لهم",n:1,f:x=>money(bal[x.code]||0),t:x=>bal[x.code]||0,s:x=>bNum(bal[x.code]),sum:x=>bNum(bal[x.code])}]:[]),
+      card:x=>'<div class="mut small">'+esc(x.code)+'</div><b>'+esc(x.name)+'</b><div class="mut small">'+esc(x.city||"")+'</div>'+(has?'<div class="n vw-big">'+money(bal[x.code]||0)+'</div>':""),
+      group:x=>({k:x.city||"~",label:x.city||"بدون مدينة"})});
+  }catch(e){$("#erpmain").innerHTML='<h2>'+ar+'</h2>'+errBox(e)}
+}
+async function bItemsV(){
+  bLoading("الأصناف");
+  try{
+    const i=await API.req("GET",API.co("/items"));
+    sysViews({id:"items",title:"الأصناف",mod:"المخزون",badge:"الخادم",rows:i.rows,search:x=>x.code+" "+x.name+" "+x.unit,
+      cols:[{h:"الرمز",f:x=>esc(x.code),s:x=>x.code},{h:"الصنف",f:x=>esc(x.name),t:x=>x.name,s:x=>x.name},{h:"الوحدة",f:x=>esc(x.unit),t:x=>x.unit,s:x=>x.unit},{h:"سعر البيع",n:1,f:x=>money(x.price),t:x=>x.price,s:x=>bNum(x.price)}],
+      card:x=>'<div class="mut small">'+esc(x.code)+'</div><b>'+esc(x.name)+'</b><div class="mut small">'+esc(x.unit)+'</div><div class="n vw-big">'+money(x.price)+'</div>',
+      group:x=>({k:x.unit,label:"الوحدة: "+x.unit})});
+  }catch(e){$("#erpmain").innerHTML='<h2>الأصناف</h2>'+errBox(e)}
+}
+async function bWhsV(){
+  bLoading("الفروع والمستودعات");
+  try{
+    const [b,w]=await Promise.all([API.req("GET",API.co("/branches")),API.req("GET",API.co("/warehouses"))]);
+    const bn=Object.fromEntries(b.rows.map(x=>[x.id,x]));
+    const rows=b.rows.map(x=>({k:"b"+x.id,kind:"فرع",code:x.code,name:x.name,par:null,branch:x.id})).concat(w.rows.map(x=>({k:"w"+x.id,kind:"مستودع",code:x.code,name:x.name,par:"b"+x.branch_id,branch:x.branch_id,acct:x.stock_account})));
+    sysViews({id:"whs",title:"الفروع والمستودعات",mod:"المخزون",badge:"الخادم",rows,key:x=>x.k,parent:x=>x.par,search:x=>x.code+" "+x.name,
+      label:x=>(x.par?"":"<b>")+'<span class="n">'+esc(x.code)+'</span> — '+esc(x.name)+(x.par?"":"</b>"),tcell:x=>x.acct?'<span class="mut small">حساب المخزون '+esc(x.acct)+'</span>':'<span class="chip">'+x.kind+'</span>',
+      cols:[{h:"النوع",f:x=>x.kind,s:x=>x.kind},{h:"الرمز",f:x=>esc(x.code),s:x=>x.code},{h:"الاسم",f:x=>esc(x.name),t:x=>x.name,s:x=>x.name},{h:"حساب المخزون",f:x=>esc(x.acct||""),t:x=>x.acct||"",s:x=>x.acct||""}],
+      card:x=>'<span class="chip">'+x.kind+'</span><div class="mut small">'+esc(x.code)+'</div><b>'+esc(x.name)+'</b>'+(x.acct?'<div class="mut small">حساب المخزون '+esc(x.acct)+'</div>':""),
+      group:x=>{const r=bn[x.branch];return{k:String(x.branch),label:r?"الفرع: "+r.code+" — "+r.name:"فرع غير معروف"}}});
+  }catch(e){$("#erpmain").innerHTML='<h2>الفروع والمستودعات</h2>'+errBox(e)}
+}
+
+/* ---- مولّد QR مدمج (وضع البايت، تصحيح M، إصدارات 1–10) بلا أي مكتبة خارجية ---- */
+const QR=(()=>{
+  const ECC=[-1,10,16,26,18,24,16,18,22,22,26],NB=[-1,1,1,1,2,2,4,4,4,5,5];
+  const gmul=(x,y)=>{let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x}return z&255};
+  const rsDiv=d=>{const r=Array(d).fill(0);r[d-1]=1;let root=1;for(let i=0;i<d;i++){for(let j=0;j<d;j++){r[j]=gmul(r[j],root);if(j+1<d)r[j]^=r[j+1]}root=gmul(root,2)}return r};
+  const rsRem=(data,div)=>{const r=div.map(()=>0);for(const b of data){const f=b^r.shift();r.push(0);div.forEach((c,i)=>r[i]^=gmul(c,f))}return r};
+  const raw=v=>{let r=(16*v+128)*v+64;if(v>=2){const n=Math.floor(v/7)+2;r-=(25*n-10)*n-55;if(v>=7)r-=36}return r};
+  const bit=(x,i)=>((x>>>i)&1)!==0;
+  function make(text){
+    const bytes=[...new TextEncoder().encode(text)];let ver=0;
+    for(let v=1;v<=10;v++){const cap=Math.floor(raw(v)/8)-ECC[v]*NB[v];if(bytes.length+(v>=10?3:2)<=cap){ver=v;break}}
+    if(!ver)return null;
+    const size=ver*4+17,cap=Math.floor(raw(ver)/8)-ECC[ver]*NB[ver];
+    const bb=[];const put=(val,n)=>{for(let i=n-1;i>=0;i--)bb.push((val>>>i)&1)};
+    put(4,4);put(bytes.length,ver>=10?16:8);bytes.forEach(b=>put(b,8));
+    put(0,Math.min(4,cap*8-bb.length));while(bb.length%8)bb.push(0);
+    for(let p=0xEC;bb.length<cap*8;p^=0xEC^0x11)put(p,8);
+    const data=[];for(let i=0;i<bb.length;i+=8)data.push(parseInt(bb.slice(i,i+8).join(""),2));
+    const nb=NB[ver],el=ECC[ver],rc=Math.floor(raw(ver)/8),ns=nb-rc%nb,sl=Math.floor(rc/nb),div=rsDiv(el),blocks=[];
+    for(let i=0,k=0;i<nb;i++){const d=data.slice(k,k+sl-el+(i<ns?0:1));k+=d.length;const e=rsRem(d,div);if(i<ns)d.push(0);blocks.push(d.concat(e))}
+    const all=[];for(let i=0;i<blocks[0].length;i++)blocks.forEach((b,j)=>{if(i!==sl-el||j>=ns)all.push(b[i])});
+    const M=Array.from({length:size},()=>Array(size).fill(false)),F=Array.from({length:size},()=>Array(size).fill(false));
+    const set=(x,y,d)=>{M[y][x]=d;F[y][x]=true};
+    for(let i=0;i<size;i++){set(6,i,i%2===0);set(i,6,i%2===0)}
+    const finder=(cx,cy)=>{for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy)),x=cx+dx,y=cy+dy;if(x>=0&&x<size&&y>=0&&y<size)set(x,y,d!==2&&d!==4)}};
+    finder(3,3);finder(size-4,3);finder(3,size-4);
+    const na=ver===1?0:Math.floor(ver/7)+2,step=ver===1?0:Math.ceil((ver*4+4)/(na*2-2))*2,pos=ver===1?[]:[6];
+    for(let p=size-7;pos.length<na;p-=step)pos.splice(1,0,p);
+    pos.forEach((px,i)=>pos.forEach((py,j)=>{if((i===0&&j===0)||(i===0&&j===na-1)||(i===na-1&&j===0))return;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(px+dx,py+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1)}));
+    const fmt=m=>{const d=(0<<3)|m;let r=d;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const b=((d<<10)|r)^0x5412;
+      for(let i=0;i<=5;i++)set(8,i,bit(b,i));set(8,7,bit(b,6));set(8,8,bit(b,7));set(7,8,bit(b,8));for(let i=9;i<15;i++)set(14-i,8,bit(b,i));
+      for(let i=0;i<8;i++)set(size-1-i,8,bit(b,i));for(let i=8;i<15;i++)set(8,size-15+i,bit(b,i));set(8,size-8,true)};
+    fmt(0);
+    if(ver>=7){let r=ver;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);const b=(ver<<12)|r;for(let i=0;i<18;i++){const a=size-11+i%3,c=Math.floor(i/3);set(a,c,bit(b,i));set(c,a,bit(b,i))}}
+    let k=0;for(let right=size-1;right>=1;right-=2){if(right===6)right=5;for(let v=0;v<size;v++)for(let j=0;j<2;j++){const x=right-j,up=((right+1)&2)===0,y=up?size-1-v:v;if(!F[y][x]&&k<all.length*8){M[y][x]=bit(all[k>>>3],7-(k&7));k++}}}
+    const MK=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0,(x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+    const pen=()=>{let p=0,dark=0;for(let t=0;t<2;t++)for(let a=0;a<size;a++){let run=1;for(let b=1;b<size;b++){const c=t?M[b][a]:M[a][b],q=t?M[b-1][a]:M[a][b-1];if(c===q){run++;if(run===5)p+=3;else if(run>5)p++}else run=1}}
+      for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){const c=M[y][x];if(c===M[y][x+1]&&c===M[y+1][x]&&c===M[y+1][x+1])p+=3}
+      M.forEach(r=>r.forEach(c=>{if(c)dark++}));p+=Math.floor(Math.abs(dark*20-size*size*10)/(size*size))*10;return p};
+    let best=0,bp=1e9;
+    for(let m=0;m<8;m++){for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!F[y][x]&&MK[m](x,y))M[y][x]=!M[y][x];fmt(m);const p=pen();if(p<bp){bp=p;best=m}
+      for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!F[y][x]&&MK[m](x,y))M[y][x]=!M[y][x]}
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!F[y][x]&&MK[best](x,y))M[y][x]=!M[y][x];fmt(best);
+    return M;
+  }
+  const svg=(text,px)=>{const M=make(text);if(!M)return"";const n=M.length,q=4;let d="";M.forEach((r,y)=>r.forEach((c,x)=>{if(c)d+="M"+(x+q)+" "+(y+q)+"h1v1h-1z"}));
+    return '<svg class="qr" role="img" aria-label="رمز QR للمستند" viewBox="0 0 '+(n+q*2)+' '+(n+q*2)+'" width="'+(px||150)+'" height="'+(px||150)+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>'};
+  return{make,svg};
+})();
+
+/* ---- طباعة المستند: نسخة منفصلة في body تظهر في الطباعة فقط ---- */
+function bPrintDoc(K,d,url){
+  const cost=K.t==="move"||K.t==="ret",a=d.amounts;
+  let h='<div class="pd"><div class="pd-h"><div><div class="pd-co">'+esc(BM.company||"")+'</div><h1>'+esc(K.ar)+'</h1><div class="pd-no">'+esc(d.doc_no)+'</div></div><div class="pd-qr">'+QR.svg(url,110)+'</div></div>'+
+    (d.status!=="submitted"?'<div class="pd-x">ملغى'+(d.cancelled_on?' بتاريخ '+esc(d.cancelled_on):"")+'</div>':"")+
+    '<table class="pd-m"><tr><td>التاريخ</td><td>'+esc(d.doc_date)+'</td><td>الطرف</td><td>'+esc(a?bParty(a.party_id):"—")+'</td></tr>'+
+    (d.memo||(d.data&&d.data.method)?'<tr><td>ملاحظات</td><td colspan="3">'+esc(d.memo||"")+(d.data&&d.data.method?(d.memo?" · ":"")+(d.data.method==="cash"?"نقدًا":"بالبنك"):"")+'</td></tr>':"")+'</table>';
+  if(d.lines&&d.lines.length)h+='<table class="pd-t"><tr><th>الصنف</th><th>المستودع</th><th>الكمية</th><th>السعر</th><th>القيمة</th>'+(cost?'<th>التكلفة</th>':'')+'</tr>'+
+    d.lines.map(l=>'<tr><td>'+esc(bItem(l.item_id))+'</td><td>'+esc(l.warehouse_id?bWh(l.warehouse_id):"—")+'</td><td>'+qd(l.qty)+'</td><td>'+fmt(mi(l.unit_minor))+'</td><td>'+fmt(mi(l.net_minor||l.value_minor))+'</td>'+(cost?'<td>'+fmt(mi(l.value_minor))+'</td>':'')+'</tr>').join("")+'</table>';
+  if(d.data&&d.data.expense)h+='<table class="pd-t"><tr><th>حساب المصروف</th><th>المبلغ</th></tr>'+d.data.expense.map(x=>'<tr><td>'+esc(x.account)+' — '+esc(accName(x.account))+'</td><td>'+money(x.amount)+'</td></tr>').join("")+'</table>';
+  if(a)h+='<table class="pd-s"><tr><td>الصافي</td><td>'+money(a.net)+'</td></tr><tr><td>الضريبة</td><td>'+money(a.tax)+'</td></tr><tr class="pd-g"><td>الإجمالي</td><td>'+money(a.gross)+'</td></tr></table>';
+  h+='<div class="pd-sig"><span>المحاسب</span><span>المستلم</span></div><p class="pd-f">نسخة تدريبية: الأسماء والأرقام مختلقة للتدريب · طُبع '+new Date().toLocaleDateString("ar-SA")+'</p></div>';
+  document.querySelectorAll("#pdoc-root").forEach(x=>x.remove());
+  const r=document.createElement("div");r.id="pdoc-root";r.innerHTML=h;document.body.appendChild(r);document.body.classList.add("printing-doc");
+  const done=()=>{document.body.classList.remove("printing-doc");r.remove()};
+  addEventListener("afterprint",done,{once:true});setTimeout(()=>window.print(),50);
 }

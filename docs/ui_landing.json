@@ -1,0 +1,19 @@
+{
+ "hero_present": true,
+ "shapes_and_canvas": true,
+ "stats_match_real_data": true,
+ "ledger_from_real_case": true,
+ "sections_revealed_on_scroll": true,
+ "feature_cards_6": true,
+ "activities_8_with_honest_status": true,
+ "no_fake_claims": true,
+ "faq_opens": true,
+ "cta_goes_to_start": true,
+ "see_system_opens": true,
+ "nav_still_works": true,
+ "reduced_motion_content_visible": true,
+ "no_overflow_360": true,
+ "no_overflow_390": true,
+ "no_overflow_768": true,
+ "no_page_errors": true
+}

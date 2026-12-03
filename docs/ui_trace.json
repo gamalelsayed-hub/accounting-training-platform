@@ -1,0 +1,23 @@
+{
+ "qr_card_shown": true,
+ "qr_encodes_doc_link": true,
+ "impact_lists_all_entry_lines": true,
+ "impact_gl_link_per_account": true,
+ "impact_tb_link": true,
+ "print_has_doc_no_and_totals": true,
+ "print_has_qr_and_training_note": true,
+ "print_media_hides_app_shows_doc": true,
+ "print_cleans_up_after": true,
+ "gl_opens_on_account_with_highlight": true,
+ "gl_note_with_clear_link": true,
+ "gl_highlight_is_this_entry_amount": true,
+ "gl_entry_no_is_link": true,
+ "gl_clear_highlight": true,
+ "tb_highlights_exact_accounts": true,
+ "tb_note_count": true,
+ "tb_plain_no_highlight": true,
+ "cancelled_shows_original_and_reversal": true,
+ "order_without_entry_has_no_impact_section": true,
+ "mobile_no_overflow": true,
+ "no_page_errors": true
+}
