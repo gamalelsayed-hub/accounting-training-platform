@@ -119,7 +119,7 @@ function vErp(a){
   const m=a[0]||"home";
   sysFrame(a);
   const on=API.on();
-  const f={home:sysDash,cases:eCases,file:eFile,customers:()=>eParty("c"),suppliers:()=>eParty("s"),items:eItems,"stock-balance":eStock,coa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?bFS:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
+  const f={home:sysDash,cases:eCases,file:eFile,customers:on?()=>bPartiesV("customer"):()=>eParty("c"),suppliers:on?()=>bPartiesV("supplier"):()=>eParty("s"),items:on?bItemsV:eItems,warehouses:on?bWhsV:sysDash,"stock-balance":eStock,coa:on?bCoa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?bFS:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
   if(f)f(a);else if(DT[m]){if(on&&m==="journal-entry")bJournal(a[1]);else if(on&&BMAP[m])bDocs(["bd",BMAP[m],a[1]&&a[1]!=="new"?undefined:a[1]]);else if(on&&m==="payment-entry")$("#erpmain").innerHTML='<h2>سندات القبض والصرف</h2><div class="msg" style="margin-top:12px">في وضع الخلفية: <a href="#/erp/bd/receipt-vouchers">سندات القبض</a> · <a href="#/erp/bd/payments">سندات الصرف</a></div>';else if(on&&a[1]==="new")$("#erpmain").innerHTML='<h2>'+DT[m].ar+'</h2><div class="msg" style="margin-top:12px">في وضع الخلفية يُنقل إلى الخادم الآن: قيود اليومية ودفتر الأستاذ وميزان المراجعة فقط. هذا المستند لم يُنقل بعد؛ أوقف وضع الخلفية من «الربط بالخلفية» لاستخدامه محليًا.</div>';else eDocs(m,a[1])}else eHome();
   drawPanel();
 }
@@ -145,9 +145,10 @@ function drawPanel(){
   const el=$("#casep"),d=curDay();if(!el)return;
   if(!d){el.innerHTML='';return}
   const done=eP().done[d.id];
-  el.innerHTML='<div class="card casep"><div class="row sp"><b>ملف الحالة '+d.n+'</b><span class="chip '+(done?"ok":"gold")+'">'+(done?"منجز":dstr(d.date))+'</span></div><div style="font-weight:700;margin:6px 0">'+esc(d.title)+'</div><p class="small mut">'+esc(d.story)+'</p>'+
+  el.innerHTML='<div class="card casep"><div class="row sp"><b>ملف الحالة '+d.n+'</b><span class="row" style="gap:6px"><span class="chip '+(done?"ok":"gold")+'">'+(done?"منجز":dstr(d.date))+'</span><button class="btn cp-x" id="cpx" type="button" aria-label="الخروج من الحالة" title="الخروج من الحالة (يبقى عملك محفوظًا)">✕</button></span></div><div style="font-weight:700;margin:6px 0">'+esc(d.title)+'</div><p class="small mut">'+esc(d.story)+'</p>'+
    '<ol class="small" style="padding-inline-start:18px;margin:10px 0">'+d.tasks.map((t,i)=>{const r=E.res&&E.res.tasks[i];return'<li>'+esc(t.text)+(t.opt?' <span class="mut">(اختياري)</span>':"")+(r?(r.ok?' <span class="chip ok">تم</span>':t.opt&&r.msgs[0]==="لم تُنشأ بعد."?"":' <span class="chip bad">ناقص</span>'):"")+'</li>'}).join("")+'</ol>'+
    '<div class="row"><button class="btn pri" id="chkd">تحقق من عملي</button><a class="btn small" href="#/erp/file/'+d.id+'">الملف كاملًا</a></div><div id="cres">'+(E.res?resHTML(E.res,d):"")+'</div></div>';
+  $("#cpx").onclick=()=>{eP().active=null;E.res=null;saveP();route()};
   $("#chkd").onclick=()=>{if(API.on())return bCheckDay(d);E.res=checkDay(d);if(E.res.ok){eP().done[d.id]=1;saveP()}drawPanel()};
 }
 function resHTML(r,d){
@@ -185,33 +186,39 @@ function newForm(type){
 }
 function opts(arr,sel,ph){return'<option value="">'+(ph||"— اختر —")+'</option>'+arr.map(x=>'<option value="'+x.id+'"'+(x.id===sel?" selected":"")+'>'+esc(x.name)+'</option>').join("")}
 function drawForm(){
-  const f=E.f,T=DT[f.type],m=eM();let h='<div class="row sp"><h2>'+T.ar+' جديد</h2><a class="btn" href="#/erp/'+f.type+'">رجوع للقائمة</a></div><div class="card" style="margin-top:12px" id="frm">';
-  h+='<div class="fld"><label for="f-date">التاريخ</label><input type="text" id="f-date" class="amt" value="'+esc(f.date)+'" data-k="date" style="direction:ltr"></div>';
+  const f=E.f,T=DT[f.type],m=eM();let h='<div class="row sp"><h2>'+T.ar+' جديد</h2><a class="btn" href="#/erp/'+f.type+'">رجوع للقائمة</a></div><div style="margin-top:10px">'+fPick()+'</div><div class="fdoc" style="margin-top:12px" id="frm">';
+  let n=0;const S=(t,b,hint)=>fSec(++n,t,b,hint);
+  const D='<div class="fld"><label for="f-date">التاريخ</label><input type="text" id="f-date" class="amt" value="'+esc(f.date)+'" data-k="date" style="direction:ltr"></div>';
   if(f.type==="payment-entry"){
-    h+='<div class="fld"><label>النوع</label><span class="seg" id="f-dir"><button data-v="receive" class="'+(f.dir==="receive"?"on":"")+'">قبض من عميل</button><button data-v="pay" class="'+(f.dir==="pay"?"on":"")+'">صرف لمورد</button></span></div>';
-    h+='<div class="fld"><label for="f-party">'+(f.dir==="receive"?"العميل":"المورد")+'</label><select id="f-party" data-k="party">'+opts(f.dir==="receive"?m.customers:m.suppliers,f.party)+'</select></div>';
-    h+='<div class="fld"><label for="f-mode">طريقة السداد</label><select id="f-mode" data-k="mode"><option value="bank"'+(f.mode==="bank"?" selected":"")+'>تحويل بنكي</option><option value="cash"'+(f.mode==="cash"?" selected":"")+'>نقدًا (الصندوق)</option></select></div>';
-    h+='<div class="fld"><label for="f-amount">المبلغ</label><input type="text" id="f-amount" class="amt" data-k="amount" inputmode="decimal" value="'+esc(f.amount)+'"></div>';
+    let g='<div class="fld wide"><label>النوع</label><span class="seg" id="f-dir"><button data-v="receive" class="'+(f.dir==="receive"?"on":"")+'">قبض من عميل</button><button data-v="pay" class="'+(f.dir==="pay"?"on":"")+'">صرف لمورد</button></span></div>';
+    g+='<div class="fld"><label for="f-party">'+(f.dir==="receive"?"العميل":"المورد")+'</label><select id="f-party" data-k="party">'+opts(f.dir==="receive"?m.customers:m.suppliers,f.party)+'</select></div>'+D;
+    g+='<div class="fld"><label for="f-mode">طريقة السداد</label><select id="f-mode" data-k="mode"><option value="bank"'+(f.mode==="bank"?" selected":"")+'>تحويل بنكي</option><option value="cash"'+(f.mode==="cash"?" selected":"")+'>نقدًا (الصندوق)</option></select></div>';
+    g+='<div class="fld"><label for="f-amount">المبلغ</label><input type="text" id="f-amount" class="amt" data-k="amount" inputmode="decimal" value="'+esc(f.amount)+'"></div>';
+    h+=S("بيانات "+(f.dir==="receive"?"العميل":"المورد"),fGrid(g),"البيانات الأساسية");
     const inv=f.party?live().filter(d=>d.type===(f.dir==="receive"?"sales-invoice":"purchase-invoice")&&d.party===f.party&&d.mode==="credit"&&outstanding(d)>0):[];
-    h+='<div class="fld"><label for="f-ref">الفاتورة المرتبطة</label><select id="f-ref" data-k="ref"><option value="">— بدون ربط —</option>'+inv.map(d=>'<option value="'+d.name+'"'+(f.ref===d.name?" selected":"")+'>'+d.name+' · المتبقي '+fmt(outstanding(d))+'</option>').join("")+'</select></div>';
+    h+=S("الربط بفاتورة",fGrid('<div class="fld wide"><label for="f-ref">الفاتورة المرتبطة</label><select id="f-ref" data-k="ref"><option value="">— بدون ربط —</option>'+inv.map(d=>'<option value="'+d.name+'"'+(f.ref===d.name?" selected":"")+'>'+d.name+' · المتبقي '+fmt(outstanding(d))+'</option>').join("")+'</select></div>'),"اختياري");
   }else if(f.type==="journal-entry"){
-    h+='<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>'+f.rows.map((r,i)=>'<tr><td><select data-r="'+i+'" data-f="a" aria-label="الحساب">'+accOpts(r.a||"")+'</select></td><td class="n"><input type="text" class="amt" data-r="'+i+'" data-f="d" aria-label="مدين" value="'+(r.d||"")+'"></td><td class="n"><input type="text" class="amt" data-r="'+i+'" data-f="c" aria-label="دائن" value="'+(r.c||"")+'"></td><td><button class="btn" data-rd="'+i+'" aria-label="حذف">×</button></td></tr>').join("")+'<tr class="tot"><td>الإجمالي</td><td class="n" id="jd"></td><td class="n" id="jc"></td><td></td></tr></table></div><div class="row" style="margin-top:10px"><button class="btn" id="addr">+ سطر</button></div>';
+    h+=S("بيانات القيد",fGrid(D),"البيانات الأساسية");
+    h+=S("سطور القيد",'<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>'+f.rows.map((r,i)=>'<tr><td><select data-r="'+i+'" data-f="a" aria-label="الحساب">'+accOpts(r.a||"")+'</select></td><td class="n"><input type="text" class="amt" data-r="'+i+'" data-f="d" aria-label="مدين" value="'+(r.d||"")+'"></td><td class="n"><input type="text" class="amt" data-r="'+i+'" data-f="c" aria-label="دائن" value="'+(r.c||"")+'"></td><td><button class="btn" data-rd="'+i+'" aria-label="حذف">×</button></td></tr>').join("")+'<tr class="tot"><td>الإجمالي</td><td class="n" id="jd"></td><td class="n" id="jc"></td><td></td></tr></table></div><div class="row" style="margin-top:10px"><button class="btn" id="addr">+ سطر</button></div>',"يجب أن يتساوى المدين والدائن");
   }else{
+    let g=D;
     if(f.type==="stock-transfer"){
-      h+='<div class="fld"><label for="f-from">من مستودع</label><select id="f-from" data-k="from">'+opts(m.warehouses,f.from)+'</select></div><div class="fld"><label for="f-to">إلى مستودع</label><select id="f-to" data-k="to">'+opts(m.warehouses,f.to)+'</select></div>';
+      g+='<div class="fld"><label for="f-from">من مستودع</label><select id="f-from" data-k="from">'+opts(m.warehouses,f.from)+'</select></div><div class="fld"><label for="f-to">إلى مستودع</label><select id="f-to" data-k="to">'+opts(m.warehouses,f.to)+'</select></div>';
+      h+=S("بيانات التحويل",fGrid(g),"البيانات الأساسية");
     }else{
-      h+='<div class="fld"><label for="f-party">'+(T.party==="c"?"العميل":"المورد")+'</label><select id="f-party" data-k="party">'+opts(T.party==="c"?m.customers:m.suppliers,f.party)+'</select></div>';
-      if(T.inv){h+='<div class="fld"><label for="f-mode">شروط الدفع</label><select id="f-mode" data-k="mode"><option value="credit"'+(f.mode==="credit"?" selected":"")+'>آجل</option><option value="cash"'+(f.mode==="cash"?" selected":"")+'>نقدي (الصندوق)</option><option value="bank"'+(f.mode==="bank"?" selected":"")+'>بنك</option></select></div>';
-        h+='<div class="fld"><label for="f-stock">تحديث المخزون</label><label class="row"><input type="checkbox" id="f-stock" data-k="stock"'+(f.stock?" checked":"")+'> يحرّك الكميات ويولّد قيد التكلفة</label></div>';}
-      if(T.inv||f.type.endsWith("order"))h+='<div class="fld"><label for="f-wh">المستودع</label><select id="f-wh" data-k="wh">'+opts(m.warehouses,f.wh)+'</select></div>';
+      g='<div class="fld"><label for="f-party">'+(T.party==="c"?"العميل":"المورد")+'</label><select id="f-party" data-k="party">'+opts(T.party==="c"?m.customers:m.suppliers,f.party)+'</select></div>'+g;
+      if(T.inv)g+='<div class="fld"><label for="f-mode">شروط الدفع</label><select id="f-mode" data-k="mode"><option value="credit"'+(f.mode==="credit"?" selected":"")+'>آجل</option><option value="cash"'+(f.mode==="cash"?" selected":"")+'>نقدي (الصندوق)</option><option value="bank"'+(f.mode==="bank"?" selected":"")+'>بنك</option></select></div>';
+      if(T.inv||f.type.endsWith("order"))g+='<div class="fld"><label for="f-wh">المستودع</label><select id="f-wh" data-k="wh">'+opts(m.warehouses,f.wh)+'</select></div>';
+      if(T.inv)g+='<div class="fld wide"><label for="f-stock">تحديث المخزون</label><label class="row"><input type="checkbox" id="f-stock" data-k="stock"'+(f.stock?" checked":"")+'> يحرّك الكميات ويولّد قيد التكلفة</label></div>';
+      h+=S("بيانات "+(T.party==="c"?"العميل":"المورد"),fGrid(g),"البيانات الأساسية");
     }
-    h+='<div class="tblw"><table class="tbl"><tr><th>الصنف</th><th class="n">المتاح</th><th class="n">الكمية</th>'+(f.type==="stock-transfer"?"":'<th class="n">السعر</th><th class="n">المبلغ</th>')+'<th></th></tr>'+
-     f.items.map((l,i)=>{const w=f.type==="stock-transfer"?f.from:f.wh;return'<tr><td><select data-i="'+i+'" data-f="item" aria-label="الصنف">'+opts(m.items.map(x=>({id:x.id,name:x.name+" ("+x.unit+")"})),l.item)+'</select></td><td class="n mut">'+(l.item&&w?fmt(whQty(w,l.item)):"")+'</td><td class="n"><input type="text" class="amt" style="width:90px" data-i="'+i+'" data-f="qty" aria-label="الكمية" value="'+(l.qty||"")+'"></td>'+(f.type==="stock-transfer"?"":'<td class="n"><input type="text" class="amt" style="width:90px" data-i="'+i+'" data-f="rate" aria-label="السعر" value="'+(l.rate===undefined?"":l.rate)+'"></td><td class="n" id="la'+i+'">'+fmt((+l.qty||0)*(+l.rate||0))+'</td>')+'<td><button class="btn" data-id="'+i+'" aria-label="حذف">×</button></td></tr>'}).join("")+'</table></div><div class="row" style="margin-top:10px"><button class="btn" id="addi">+ صنف</button></div>';
-    if(f.type!=="stock-transfer")h+='<div class="fld"><label for="f-tax">نسبة الضريبة %</label><input type="text" id="f-tax" class="amt" data-k="tax" value="'+esc(f.tax)+'"></div><div class="grid g3" style="margin-top:10px" id="tt"></div>';
+    h+=S("الأصناف",'<div class="tblw"><table class="tbl"><tr><th>الصنف</th><th class="n">المتاح</th><th class="n">الكمية</th>'+(f.type==="stock-transfer"?"":'<th class="n">السعر</th><th class="n">المبلغ</th>')+'<th></th></tr>'+
+     f.items.map((l,i)=>{const w=f.type==="stock-transfer"?f.from:f.wh;return'<tr><td><select data-i="'+i+'" data-f="item" aria-label="الصنف">'+opts(m.items.map(x=>({id:x.id,name:x.name+" ("+x.unit+")"})),l.item)+'</select></td><td class="n mut">'+(l.item&&w?fmt(whQty(w,l.item)):"")+'</td><td class="n"><input type="text" class="amt" style="width:90px" data-i="'+i+'" data-f="qty" aria-label="الكمية" value="'+(l.qty||"")+'"></td>'+(f.type==="stock-transfer"?"":'<td class="n"><input type="text" class="amt" style="width:90px" data-i="'+i+'" data-f="rate" aria-label="السعر" value="'+(l.rate===undefined?"":l.rate)+'"></td><td class="n" id="la'+i+'">'+fmt((+l.qty||0)*(+l.rate||0))+'</td>')+'<td><button class="btn" data-id="'+i+'" aria-label="حذف">×</button></td></tr>'}).join("")+'</table></div><div class="row" style="margin-top:10px"><button class="btn" id="addi">+ صنف</button></div>');
+    if(f.type!=="stock-transfer")h+=S("الضريبة والإجماليات",fGrid('<div class="fld"><label for="f-tax">نسبة الضريبة %</label><input type="text" id="f-tax" class="amt" data-k="tax" value="'+esc(f.tax)+'"></div>')+'<div class="grid g3" style="margin-top:14px" id="tt"></div>');
   }
-  h+='<div class="row" style="margin-top:16px"><button class="btn pri big" id="sub">اعتماد</button></div><div id="fmsg"></div></div>';
+  h+='<div class="fm-bar"><button class="btn pri big" id="sub">اعتماد</button></div><div id="fmsg"></div></div>';
   $("#erpmain").innerHTML=h;
-  const root=$("#frm");
+  fPickWire();const root=$("#frm");
   root.querySelectorAll("[data-k]").forEach(x=>{const k=x.dataset.k,fn=()=>{f[k]=x.type==="checkbox"?x.checked:x.value;if(x.tagName==="SELECT"||x.type==="checkbox"){if(k==="party")f.ref="";drawForm()}else tot()};x.oninput=x.onchange=fn});
   root.querySelectorAll("[data-i]").forEach(x=>{if(x.dataset.f)x.oninput=x.onchange=()=>{const l=f.items[+x.dataset.i],k=x.dataset.f;l[k]=x.value;if(k==="item"){const it=eById(m.items,x.value);if(it&&f.type!=="stock-transfer")l.rate=DT[f.type].line==="price"?it.price:it.cost;drawForm()}else tot()}});
   root.querySelectorAll("[data-id]").forEach(x=>x.onclick=()=>{f.items.splice(+x.dataset.id,1);if(!f.items.length)f.items=[{}];drawForm()});

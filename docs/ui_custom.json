@@ -56,6 +56,10 @@
   "remember_stores_in_local_storage": true,
   "remembered_token_survives_new_tab": true,
   "logout_clears_both_stores": true,
+  "case_panel_has_exit_button": true,
+  "exit_case_closes_panel": true,
+  "exit_case_stays_in_system": true,
+  "exit_case_persists_after_reload": true,
   "no_page_errors": true
  },
  "failed": [],

@@ -229,3 +229,77 @@ function sysDocHead(o){
   return '<div class="pg-h"><div><div class="crumb"><a href="'+o.listHref+'">'+esc(o.mod||"")+'</a> ‹ <a href="'+o.listHref+'">'+esc(o.kind)+'</a></div><h2>'+esc(o.kind)+' '+esc(o.no)+'</h2></div>'+
     '<div class="row">'+o.chip+(o.badge?'<span class="chip gold">'+o.badge+'</span>':'')+'<a class="btn" href="'+o.listHref+'">القائمة</a></div></div>';
 }
+
+/* ---- قالب عرض البيانات الأساسية بعدة طرق: قائمة / شجري / بطاقات / تقرير (عرض فقط، لا يغيّر أي بيانات) ---- */
+const VW_MODES={list:"قائمة",tree:"شجري",cards:"بطاقات",report:"تقرير"};
+function sysViews(o){
+  const modes=["list","tree","cards","report"].filter(m=>({list:o.cols,tree:o.parent,cards:o.card,report:o.group})[m]);
+  const V=SYS().vw=SYS().vw||{};
+  const st=o.st||(o.st={q:"",sort:null,dir:1,shut:{}});
+  let mode=modes.includes(V[o.id])?V[o.id]:modes[0];
+  const txt=h=>{const t=document.createElement("div");t.innerHTML=h;return t.textContent.trim()};
+  const bySearch=r=>!st.q||o.search(r).toLowerCase().includes(st.q.toLowerCase());
+  $("#erpmain").innerHTML='<div class="pg-h"><div><div class="crumb">'+esc(o.mod||"")+'</div><h2>'+o.title+(o.badge?' <span class="chip gold">'+o.badge+'</span>':'')+'</h2></div>'+
+    '<div class="seg vw-sw" role="group" aria-label="طريقة العرض">'+modes.map(m=>'<button type="button" data-m="'+m+'" aria-pressed="false">'+VW_MODES[m]+'</button>').join("")+'</div></div>'+
+    '<div class="card" style="padding:12px 14px"><div class="tool"><input type="text" class="q" id="vw-q" placeholder="بحث…" value="'+esc(st.q)+'">'+
+    '<button class="btn" id="vw-ex" type="button" hidden>فتح الكل</button><button class="btn" id="vw-co" type="button" hidden>طي الكل</button>'+
+    '<button class="btn" id="vw-csv" type="button">تصدير CSV</button><span class="cnt" id="vw-c"></span></div><div id="vw-b"></div></div>';
+  const rows=()=>o.rows.filter(bySearch);
+  const tbl=(rs,foot)=>'<div class="tblw"><table class="tbl vw-t"><thead><tr>'+o.cols.map((c,i)=>'<th class="'+(c.n?"n":"")+'" data-c="'+i+'"'+(c.s?' tabindex="0"':'')+'>'+c.h+(st.sort===i?' <span class="ar">'+(st.dir>0?"▲":"▼")+'</span>':'')+'</th>').join("")+'</tr></thead><tbody>'+
+    (rs.length?rs.map(x=>'<tr'+(o.href?' data-h="'+esc(o.href(x))+'"':'')+'>'+o.cols.map(c=>'<td class="'+(c.n?"n":"")+'">'+c.f(x)+'</td>').join("")+'</tr>').join(""):'<tr><td colspan="'+o.cols.length+'" class="mut">لا توجد بيانات مطابقة.</td></tr>')+(foot||"")+'</tbody></table></div>';
+  const sorted=rs=>{if(st.sort===null)return rs;const c=o.cols[st.sort];return rs.slice().sort((a,b)=>{const x=c.s(a),y=c.s(b);return(x>y?1:x<y?-1:0)*st.dir})};
+  const sums=rs=>o.cols.map(c=>c.sum?rs.reduce((a,x)=>a+(+c.sum(x)||0),0):null);
+  const sumRow=(lab,rs,cls)=>{const s=sums(rs);return s.some(v=>v!==null)?'<tr class="'+cls+'">'+o.cols.map((c,i)=>'<td class="'+(c.n?"n":"")+'">'+(i===0?lab:(s[i]===null?"":fmt(s[i])))+'</td>').join("")+'</tr>':""};
+  const draw=()=>{
+    const rs=rows(),b=$("#vw-b");
+    $("#vw-c").textContent=rs.length+" من "+o.rows.length;
+    $("#vw-ex").hidden=$("#vw-co").hidden=mode!=="tree";
+    document.querySelectorAll(".vw-sw button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.m===mode));
+    if(mode==="list"){b.innerHTML=tbl(sorted(rs),o.cols.some(c=>c.sum)?sumRow("الإجمالي",rs,"tot"):"")}
+    else if(mode==="cards"){b.innerHTML='<div class="vw-cards">'+(rs.length?rs.map(x=>'<div class="vw-card"'+(o.href?' data-h="'+esc(o.href(x))+'"':'')+'>'+o.card(x)+'</div>').join(""):'<p class="mut">لا توجد بيانات مطابقة.</p>')+'</div>'}
+    else if(mode==="report"){
+      const g=new Map();rs.forEach(x=>{const k=o.group(x);if(!g.has(k.k))g.set(k.k,{l:k.label,r:[]});g.get(k.k).r.push(x)});
+      b.innerHTML=g.size?[...g.entries()].sort((a,c)=>a[0]>c[0]?1:-1).map(([k,v])=>'<h3 class="vw-g">'+esc(v.l)+' <span class="mut small">('+v.r.length+')</span></h3>'+tbl(sorted(v.r),sumRow("إجمالي المجموعة",v.r,"tot"))).join("")+(o.cols.some(c=>c.sum)?'<div class="tblw"><table class="tbl">'+sumRow("الإجمالي العام",rs,"tot")+'</table></div>':""):'<p class="mut">لا توجد بيانات مطابقة.</p>';
+    }else{
+      const TR=o.treeRows||o.rows,kids=new Map(),keys=new Set(TR.map(o.key));
+      TR.forEach(x=>{let p=o.parent(x);if(p!==null&&!keys.has(p))p=null;if(!kids.has(p))kids.set(p,[]);kids.get(p).push(x)});
+      const hit=new Set();
+      if(st.q){const par=new Map(TR.map(x=>[o.key(x),o.parent(x)]));rs.forEach(x=>{let k=o.key(x);while(k!==null&&k!==undefined&&!hit.has(k)){hit.add(k);k=par.get(k)}})}
+      const out=[],walk=(p,d)=>{(kids.get(p)||[]).forEach(x=>{const k=o.key(x),has=(kids.get(k)||[]).length>0;if(st.q&&!hit.has(k))return;const shut=!st.q&&st.shut[k];
+        out.push('<div class="vw-n" role="treeitem" style="--d:'+d+'"'+(has?' aria-expanded="'+!shut+'"':'')+'>'+(has?'<button type="button" class="vw-tg" data-k="'+esc(k)+'" aria-label="فتح أو طي">'+(shut?"▸":"▾")+'</button>':'<span class="vw-tg"></span>')+
+          '<span class="vw-l"'+(o.href?' data-h="'+esc(o.href(x))+'"':'')+'>'+o.label(x)+'</span>'+(o.tcell?'<span class="vw-x">'+o.tcell(x)+'</span>':'')+'</div>');if(has&&!shut)walk(k,d+1)})};
+      walk(null,0);b.innerHTML='<div class="vw-tree" role="tree">'+(out.join("")||'<p class="mut">لا توجد بيانات مطابقة.</p>')+'</div>';
+    }
+    b.querySelectorAll("th[data-c]").forEach(h=>h.onclick=()=>{const i=+h.dataset.c;if(!o.cols[i].s)return;if(st.sort===i)st.dir=-st.dir;else{st.sort=i;st.dir=1}draw()});
+    b.querySelectorAll("[data-h]").forEach(t=>t.onclick=e=>{if(e.target.closest("a,button"))return;location.hash=t.dataset.h});
+    b.querySelectorAll(".vw-tg[data-k]").forEach(t=>t.onclick=()=>{st.shut[t.dataset.k]=!st.shut[t.dataset.k];draw()});
+  };
+  document.querySelectorAll(".vw-sw button").forEach(x=>x.onclick=()=>{mode=x.dataset.m;V[o.id]=mode;saveP();draw()});
+  $("#vw-q").addEventListener("input",e=>{st.q=e.target.value.trim();draw()});
+  $("#vw-ex").onclick=()=>{st.shut={};draw()};
+  $("#vw-co").onclick=()=>{const k=new Set((o.treeRows||o.rows).map(o.parent).filter(p=>p!==null));k.forEach(x=>st.shut[x]=true);draw()};
+  $("#vw-csv").onclick=()=>{
+    const rs=sorted(rows()),q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+    const lines=[o.cols.map(c=>q(txt(c.h))).join(",")].concat(rs.map(x=>o.cols.map(c=>q(c.t?c.t(x):txt(c.f(x)))).join(",")));
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}));a.download=(o.id||"data")+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  };
+  draw();
+}
+
+
+/* ---- أقسام نموذج المستند (على نمط ERPNext): كل قسم بطاقة بعنوان ورقم وحقول مرتبة في شبكة ---- */
+function fSec(n,title,body,hint){
+  return '<section class="fsec"><div class="fsec-h"><span class="fsec-n">'+n+'</span><h3>'+esc(title)+'</h3>'+(hint?'<span class="fsec-t">'+esc(hint)+'</span>':'')+'</div><div class="fsec-b">'+body+'</div></section>';
+}
+function fGrid(inner){return '<div class="fgrid">'+inner+'</div>'}
+
+/* ---- منتقي لون المستند: يحفظ الاختيار في تفضيلات المستخدم ويطبّقه فورًا على كل المستندات ---- */
+const DOC_COLORS=[["gold","ذهبي"],["teal","فيروزي"],["violet","بنفسجي"],["blue","أزرق"],["rose","وردي"],["green","أخضر"],["orange","برتقالي"],["slate","رمادي"]];
+function applyDocColor(){const c=DOC_COLORS.some(x=>x[0]===P.docColor)?P.docColor:"gold";document.body.dataset.dc=c;return c}
+function fPick(){
+  const c=applyDocColor();
+  return '<div class="dcp" id="dcp" role="group" aria-label="لون المستند"><small>لون المستند</small>'+DOC_COLORS.map(x=>'<button type="button" data-c="'+x[0]+'" title="'+x[1]+'" aria-label="'+x[1]+'" aria-pressed="'+(x[0]===c)+'" class="'+(x[0]===c?"on":"")+'" style="background:var(--c-'+x[0]+')"></button>').join("")+'</div>';
+}
+function fPickWire(){
+  document.querySelectorAll("#dcp button").forEach(b=>b.onclick=()=>{P.docColor=b.dataset.c;saveP();applyDocColor();document.querySelectorAll("#dcp button").forEach(x=>{const on=x===b;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)})});
+}

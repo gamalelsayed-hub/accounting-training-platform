@@ -207,7 +207,7 @@ def account_ledger(s, code, date_from=None, date_to=None):
     if f:
         od, oc = _sum_before(s.db, s.cid, "AND l.account_code=? AND e.entry_date<?", [code, f]); run = od - oc
     opening = run
-    q = "SELECT e.entry_no,e.entry_date,e.memo,l.debit,l.credit,l.party_id FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.company_id=? AND l.account_code=? AND e.status IN('posted','reversed')"
+    q = "SELECT e.id eid,e.entry_no,e.entry_date,e.memo,l.debit,l.credit,l.party_id FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.company_id=? AND l.account_code=? AND e.status IN('posted','reversed')"
     p = [s.cid, code]
     if f:
         q += " AND e.entry_date>=?"; p.append(f)
@@ -216,7 +216,7 @@ def account_ledger(s, code, date_from=None, date_to=None):
     out = []
     for r in s.db.execute(q + " ORDER BY e.entry_date,e.id,l.line_no", p):
         run += r["debit"] - r["credit"]
-        out.append({"entry_no": r["entry_no"], "date": r["entry_date"], "memo": r["memo"], "debit": fmt(r["debit"]), "credit": fmt(r["credit"]), "party_id": r["party_id"], "running": fmt(run)})
+        out.append({"entry_id": r["eid"], "entry_no": r["entry_no"], "date": r["entry_date"], "memo": r["memo"], "debit": fmt(r["debit"]), "credit": fmt(r["credit"]), "party_id": r["party_id"], "running": fmt(run)})
     return {"account": code, "opening_balance": fmt(opening), "rows": out, "balance": fmt(run)}
 
 
