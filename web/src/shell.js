@@ -294,12 +294,12 @@ function fSec(n,title,body,hint){
 function fGrid(inner){return '<div class="fgrid">'+inner+'</div>'}
 
 /* ---- منتقي لون المستند: يحفظ الاختيار في تفضيلات المستخدم ويطبّقه فورًا على كل المستندات ---- */
-const DOC_COLORS=[["gold","ذهبي"],["teal","فيروزي"],["violet","بنفسجي"],["blue","أزرق"],["rose","وردي"],["green","أخضر"],["orange","برتقالي"],["slate","رمادي"]];
-function applyDocColor(){const c=DOC_COLORS.some(x=>x[0]===P.docColor)?P.docColor:"gold";document.body.dataset.dc=c;return c}
+const DOC_COLORS=[["dark","داكن (الافتراضي)","#0e1830"],["white","أبيض","#ffffff"],["yellow","أصفر","#fff3c4"],["green","أخضر","#dff3e4"],["blue","أزرق","#dde9fb"],["rose","وردي","#fce0e8"],["violet","بنفسجي","#e8e1fa"],["gray","رمادي","#e7ebf2"]];
+function docColor(){return DOC_COLORS.some(x=>x[0]===P.docColor)?P.docColor:"dark"}
 function fPick(){
-  const c=applyDocColor();
-  return '<div class="dcp" id="dcp" role="group" aria-label="لون المستند"><small>لون المستند</small>'+DOC_COLORS.map(x=>'<button type="button" data-c="'+x[0]+'" title="'+x[1]+'" aria-label="'+x[1]+'" aria-pressed="'+(x[0]===c)+'" class="'+(x[0]===c?"on":"")+'" style="background:var(--c-'+x[0]+')"></button>').join("")+'</div>';
+  const c=docColor();
+  return '<div class="dcp" id="dcp" role="group" aria-label="لون خلفية المستند"><small>خلفية المستند</small>'+DOC_COLORS.map(x=>'<button type="button" data-c="'+x[0]+'" title="'+x[1]+'" aria-label="'+x[1]+'" aria-pressed="'+(x[0]===c)+'" class="'+(x[0]===c?"on":"")+'" style="background:'+x[2]+'"></button>').join("")+'</div>';
 }
 function fPickWire(){
-  document.querySelectorAll("#dcp button").forEach(b=>b.onclick=()=>{P.docColor=b.dataset.c;saveP();applyDocColor();document.querySelectorAll("#dcp button").forEach(x=>{const on=x===b;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)})});
+  document.querySelectorAll("#dcp button").forEach(b=>b.onclick=()=>{P.docColor=b.dataset.c;saveP();const pg=document.querySelector(".dpage");if(pg)pg.dataset.dc=docColor();document.querySelectorAll("#dcp button").forEach(x=>{const on=x===b;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)})});
 }
