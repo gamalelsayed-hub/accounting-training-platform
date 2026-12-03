@@ -1,0 +1,33 @@
+{
+ "results": {
+  "shell_visible_full_width": true,
+  "marketing_header_hidden": true,
+  "sidebar_modules": true,
+  "dashboard_counts_from_server": true,
+  "consistency_chip": true,
+  "command_palette_navigates": true,
+  "palette_escape": true,
+  "list_shows_all": true,
+  "list_search_by_party": true,
+  "list_date_filter": true,
+  "list_status_filter_empty": true,
+  "list_sort_toggles": true,
+  "row_click_opens_document": true,
+  "theme_toggle_light": true,
+  "theme_persists_after_reload": true,
+  "fullscreen_button": true,
+  "leaving_system_restores_site": true,
+  "local_home_counts": true,
+  "local_list_renders_empty": true,
+  "local_cases_inside_shell": true,
+  "local_form_renders": true,
+  "mobile_no_horizontal_overflow": true,
+  "mobile_sidebar_hidden_when_closed": true,
+  "mobile_sidebar_opens": true,
+  "mobile_scrim_closes_sidebar": true,
+  "mobile_kpi_visible": true,
+  "no_page_errors": true
+ },
+ "failed": [],
+ "page_errors": []
+}

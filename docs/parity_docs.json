@@ -1,8 +1,14 @@
 {
- "generated": "2026-12-02 16:05",
+ "generated": "2026-12-02 17:04",
  "days": [
   {
    "day": "T01",
+   "statements_diffs_local_vs_server": [],
+   "statements": {
+    "balanced": true,
+    "total_assets": "1001250.00",
+    "net_income": "400.00"
+   },
    "stock_qty_diffs": [],
    "backend_docs": [
     [
@@ -31,6 +37,12 @@
   },
   {
    "day": "T02",
+   "statements_diffs_local_vs_server": [],
+   "statements": {
+    "balanced": true,
+    "total_assets": "1001250.00",
+    "net_income": "400.00"
+   },
    "stock_qty_diffs": [],
    "backend_docs": [
     [
@@ -55,6 +67,12 @@
   },
   {
    "day": "T03",
+   "statements_diffs_local_vs_server": [],
+   "statements": {
+    "balanced": true,
+    "total_assets": "1007000.00",
+    "net_income": "400.00"
+   },
    "stock_qty_diffs": [],
    "backend_docs": [
     [
@@ -83,6 +101,12 @@
   },
   {
    "day": "T04",
+   "statements_diffs_local_vs_server": [],
+   "statements": {
+    "balanced": true,
+    "total_assets": "1001250.00",
+    "net_income": "400.00"
+   },
    "stock_qty_diffs": [],
    "backend_docs": [
     [
@@ -107,6 +131,12 @@
   },
   {
    "day": "T05",
+   "statements_diffs_local_vs_server": [],
+   "statements": {
+    "balanced": true,
+    "total_assets": "1001800.00",
+    "net_income": "800.00"
+   },
    "stock_qty_diffs": [],
    "backend_docs": [
     [
@@ -139,6 +169,12 @@
   },
   {
    "day": "T06",
+   "statements_diffs_local_vs_server": [],
+   "statements": {
+    "balanced": true,
+    "total_assets": "1001800.00",
+    "net_income": "800.00"
+   },
    "stock_qty_diffs": [],
    "backend_docs": [
     [
@@ -163,6 +199,12 @@
   },
   {
    "day": "T07",
+   "statements_diffs_local_vs_server": [],
+   "statements": {
+    "balanced": true,
+    "total_assets": "1001400.00",
+    "net_income": "400.00"
+   },
    "stock_qty_diffs": [],
    "backend_docs": [
     [
@@ -197,6 +239,12 @@
  "independent_wac_total_cogs": "1200.00",
  "backend_total_cogs": "1200.00",
  "summary": {
+  "financial_statements": {
+   "scope": "قائمة الدخل والمركز المالي من الخادم مقابل fsGroups في المحرك المحلي، كل يوم من T01 إلى T07 (بنود وإجماليات)",
+   "days_compared": 7,
+   "unexpected_diffs": 0,
+   "balanced_every_day": true
+  },
   "journal_entries": {
    "scope": "قيود ولّدتها مستندات الخلفية تلقائيًا (لا قيود يدوية) مقارنة بأثر erp.js التراكمي",
    "unexpected_diffs": 0,

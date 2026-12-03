@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import core, ledger, stock, purchase, sales, daycheck, reports
+from . import statements, core, ledger, stock, purchase, sales, daycheck, reports
 from .core import Err, Scope
 from .db import RetryError
 
@@ -274,6 +274,18 @@ def make_app(db_path=None):
         q = req.query_params; return reports.stock_movements(scope(req), q.get("item"), q.get("warehouse"))
 
     @h
+    async def inc_stmt(req):
+        q = req.query_params; return statements.income_statement(scope(req), q.get("from"), q.get("to"))
+
+    @h
+    async def bal_sheet(req):
+        return statements.balance_sheet(scope(req), req.query_params.get("as_of"))
+
+    @h
+    async def cash_mv(req):
+        q = req.query_params; return statements.cash_movement(scope(req), q.get("from"), q.get("to"))
+
+    @h
     async def consist(req):
         return reports.consistency(scope(req))
 
@@ -311,6 +323,9 @@ def make_app(db_path=None):
         Route("/api/companies/{cid}/reports/party-balances", party_bal),
         Route("/api/companies/{cid}/reports/stock-movements", stock_mv),
         Route("/api/companies/{cid}/reports/consistency", consist),
+        Route("/api/companies/{cid}/reports/income-statement", inc_stmt),
+        Route("/api/companies/{cid}/reports/balance-sheet", bal_sheet),
+        Route("/api/companies/{cid}/reports/cash-movement", cash_mv),
         Route("/api/companies/{cid}/day-check/{day}", day_check),
         Route("/api/companies/{cid}/reports/purchase-status", purchase_status),
         Route("/api/companies/{cid}/reports/grni-reconciliation", grni_rec),

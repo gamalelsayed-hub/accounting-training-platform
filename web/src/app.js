@@ -450,7 +450,7 @@ let lastR=null;
 function route(){
   const a=location.hash.replace(/^#\/?/,"").split("/").map(decodeURIComponent),r=a[0];
   if(r==="test"&&lastR!=="test")S.test=null;lastR=r;
-  $("#band").innerHTML="";renderNav();window.scrollTo(0,0);
+  $("#band").innerHTML="";sysMode(r==="erp");renderNav();window.scrollTo(0,0);
   if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
   switch(r){
     case"":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;

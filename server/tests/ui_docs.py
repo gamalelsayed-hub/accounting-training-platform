@@ -84,11 +84,20 @@ def main():
             pg.select_option("#bf-party", "c1"); lines([("i2", "99999", "1", "w0")]); pg.click("#bf-go"); pg.wait_for_selector("#bf-msg .msg.bad")
             rep["extra"]["server_rejection_shown"] = "لا يكفي" in pg.inner_text("#bf-msg")
             # إلغاء من الواجهة بتاريخ لاحق
-            go("bd/receipt-vouchers"); pg.wait_for_selector("table.tbl a"); pg.click("table.tbl a >> nth=0"); pg.wait_for_selector("#bc")
+            go("bd/receipt-vouchers"); pg.wait_for_selector("#erpmain table a"); pg.click("#erpmain table a >> nth=0"); pg.wait_for_selector("#bc")
             pg.fill("#bcd", "2026-02-01"); pg.click("#bc"); pg.click("#bc"); pg.wait_for_selector("text=ملغى بتاريخ 2026-02-01")
             rep["extra"]["cancel_with_later_date"] = True
             go("bd/stock"); pg.wait_for_selector("#erpmain table"); rep["extra"]["stock_screen"] = "متوسط التكلفة" in pg.inner_text("#erpmain")
-            go("fs"); pg.wait_for_selector("#erpmain .msg"); rep["extra"]["fs_hidden_in_backend"] = "لم تُنقل" in pg.inner_text("#erpmain")
+            # القوائم المالية من الخادم (لا من المحرك المحلي): الأرقام المعروضة تساوي ردّ الـAPI، والميزانية متوازنة
+            go("fs"); pg.wait_for_selector("#fs-is"); money = lambda e: pg.evaluate(f"API.req('GET',API.co('{e[0]}')).then(r=>money(r['{e[1]}']))")
+            last = lambda sel: pg.locator(sel + " tr.tot").last.locator("td.n").inner_text().strip()
+            rep["extra"]["fs_served_from_server"] = "الخادم" in pg.inner_text("#erpmain h2") and "لم تُنقل" not in pg.inner_text("#erpmain")
+            rep["extra"]["fs_income_net_matches_api"] = last("#fs-is") == money(("/reports/income-statement", "net_income"))
+            pg.click('#fs-tabs button[data-t="bs"]'); pg.wait_for_selector("#fs-bs")
+            rep["extra"]["fs_balance_sheet_balanced_in_ui"] = "الأصول = الخصوم" in pg.inner_text("#fs-ok")
+            rep["extra"]["fs_balance_sheet_total_matches_api"] = pg.locator("#fs-bs tr.tot").last.locator("td.n").inner_text().strip() == money(("/reports/balance-sheet", "total_liabilities_and_equity"))
+            pg.click('#fs-tabs button[data-t="cf"]'); pg.wait_for_selector("#fs-cf")
+            rep["extra"]["fs_cash_closing_matches_api"] = last("#fs-cf") == money(("/reports/cash-movement", "closing_balance"))
             # إيقاف الوضع يعيد المحرك المحلي وشاشاته كما كانت
             go("backend"); pg.wait_for_selector("#b-on"); pg.uncheck("#b-on"); go("sales-invoice"); pg.wait_for_selector("#erpmain h2")
             rep["extra"]["local_engine_back_when_off"] = "الخادم" not in pg.inner_text("#erpmain h2")

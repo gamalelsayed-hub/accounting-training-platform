@@ -16,7 +16,7 @@ const BMODS=[
  {k:"selling",ar:"المبيعات",links:[["customers","العملاء"],["bd/sales-orders","أوامر البيع"],["bd/deliveries","التسليمات"],["bd/sales-invoices","فواتير المبيعات"],["bd/receipt-vouchers","سندات القبض"],["bd/sales-returns","مرتجعات المبيعات"]]},
  {k:"buying",ar:"المشتريات",links:[["suppliers","الموردون"],["bd/purchase-orders","أوامر الشراء"],["bd/receipts","الاستلامات"],["bd/purchase-invoices","فواتير المشتريات"],["bd/payments","سندات الصرف"],["bd/purchase-returns","مرتجعات المشتريات"]]},
  {k:"stock",ar:"المخزون",links:[["items","الأصناف"],["bd/transfer","التحويلات المخزنية"],["bd/count","الجرد والتسويات"],["bd/stock","رصيد المخزون"],["bd/moves","حركة المخزون"]]},
- {k:"accounts",ar:"الحسابات",links:[["journal-entry","قيود اليومية"],["coa","دليل الحسابات"],["gl","دفتر الأستاذ"],["tb","ميزان المراجعة"],["bd/parties","أرصدة العملاء والموردين"],["bd/checks","المطابقات والتناسق"],["backend","الربط بالخلفية"],["compare","مقارنة المحركين"]]}];
+ {k:"accounts",ar:"الحسابات",links:[["journal-entry","قيود اليومية"],["coa","دليل الحسابات"],["gl","دفتر الأستاذ"],["tb","ميزان المراجعة"],["fs","القوائم المالية"],["bd/parties","أرصدة العملاء والموردين"],["bd/checks","المطابقات والتناسق"],["backend","الربط بالخلفية"],["compare","مقارنة المحركين"]]}];
 const BM={cid:null};
 async function bMaster(){
   if(BM.cid===API.cfg().cid&&BM.items)return BM;
@@ -40,7 +40,7 @@ function bDocs(a){
   if(k==="count")return bCount(id);
   if(k==="moves")return bMoves();
   if(k==="parties")return bParties();
-  if(!BK[k]){eHome();return}
+  if(!BK[k]){sysDash();return}
   if(id==="new")return bForm(k);
   if(id)return bView(k,id);
   return bList(k);
@@ -49,8 +49,17 @@ async function bList(k){
   const K=BK[k];bLoading(K.pl);
   try{
     await bMaster();const r=await API.req("GET",API.co("/docs/"+k));
-    $("#erpmain").innerHTML='<div class="row sp"><h2>'+K.pl+' <span class="chip gold">الخادم</span></h2><a class="btn pri" id="bnew" href="#/erp/bd/'+k+'/new">+ جديد</a></div><div class="card" style="margin-top:12px"><div class="tblw"><table class="tbl"><tr><th>الرقم</th><th>التاريخ</th><th>الطرف</th><th class="n">الصافي</th><th class="n">الضريبة</th><th class="n">الإجمالي</th><th>الحالة</th></tr>'+
-     (r.rows.length?r.rows.slice().reverse().map(x=>'<tr><td><a href="#/erp/bd/'+k+'/'+x.id+'">'+esc(x.doc_no)+'</a></td><td>'+x.doc_date+'</td><td>'+esc(bParty(x.party_id))+'</td><td class="n">'+(x.net==null?"":fmt(mi(x.net)))+'</td><td class="n">'+(x.tax==null?"":fmt(mi(x.tax)))+'</td><td class="n">'+(x.gross==null?"":fmt(mi(x.gross)))+'</td><td>'+bTag(x.status)+'</td></tr>').join(""):'<tr><td colspan="7" class="mut">لا توجد مستندات بعد.</td></tr>')+'</table></div></div>';
+    const modOf={p:"المشتريات",c:"المبيعات"}[K.p];
+    sysList({id:"bd:"+k,title:K.pl,badge:"الخادم",mod:modOf,newId:"bnew",newHref:"#/erp/bd/"+k+"/new",rows:r.rows.slice().reverse(),sort:null,
+      search:x=>x.doc_no+" "+bParty(x.party_id),
+      status:x=>x.status,date:x=>x.doc_date||"",href:x=>"#/erp/bd/"+k+"/"+x.id,
+      cols:[{h:"الرقم",f:x=>'<a href="#/erp/bd/'+k+'/'+x.id+'">'+esc(x.doc_no)+'</a>',s:x=>x.doc_no},
+        {h:"التاريخ",f:x=>x.doc_date,s:x=>x.doc_date},
+        {h:"الطرف",f:x=>esc(bParty(x.party_id)),s:x=>bParty(x.party_id)},
+        {h:"الصافي",n:1,hs:1,f:x=>x.net==null?"":fmt(mi(x.net)),s:x=>x.net||0},
+        {h:"الضريبة",n:1,hs:1,f:x=>x.tax==null?"":fmt(mi(x.tax)),s:x=>x.tax||0},
+        {h:"الإجمالي",n:1,f:x=>x.gross==null?"":fmt(mi(x.gross)),s:x=>x.gross||0},
+        {h:"الحالة",f:x=>bTag(x.status),s:x=>x.status}]});
   }catch(e){$("#erpmain").innerHTML='<h2>'+K.pl+'</h2>'+errBox(e)}
 }
 async function bView(k,id){
@@ -58,12 +67,14 @@ async function bView(k,id){
   try{
     await bMaster();const d=await API.req("GET",API.co("/docs/"+k+"/"+id));
     const cost=K.t==="move"||K.t==="ret";
-    let h='<div class="row sp"><h2>'+K.ar+' '+esc(d.doc_no)+' <span class="chip gold">الخادم</span></h2><a class="btn" href="#/erp/bd/'+k+'">القائمة</a></div><div class="card" style="margin-top:12px">'+
+    const modOf={p:"المشتريات",c:"المبيعات"}[K.p];
+    let h=sysDocHead({mod:modOf,kind:K.ar,no:d.doc_no,chip:bTag(d.status).replace('chip ','chip big '),badge:"الخادم",listHref:"#/erp/bd/"+k});
+    if(d.amounts)h+='<div class="stats"><div><small>الصافي</small><b>'+money(d.amounts.net)+'</b></div><div><small>الضريبة</small><b>'+money(d.amounts.tax)+'</b></div><div><small>الإجمالي</small><b>'+money(d.amounts.gross)+'</b></div></div>';
+    h+='<div class="card">'+
       '<p>التاريخ: '+d.doc_date+' · الطرف: '+esc(d.amounts?bParty(d.amounts.party_id):"—")+' · '+bTag(d.status)+(d.data&&d.data.case?' · <span class="chip">الحالة '+esc(d.data.case)+'</span>':'')+(d.data&&d.data.method?' · '+(d.data.method==="cash"?"نقدًا":"بالبنك"):"")+'</p>';
     if(d.lines.length)h+='<div class="tblw" style="margin-top:10px"><table class="tbl"><tr><th>الصنف</th><th>المستودع</th><th class="n">الكمية</th><th class="n">السعر</th><th class="n">القيمة</th>'+(cost?'<th class="n">التكلفة</th>':'')+'</tr>'+
       d.lines.map(l=>'<tr><td>'+esc(bItem(l.item_id))+'</td><td>'+esc(l.warehouse_id?bWh(l.warehouse_id):"—")+'</td><td class="n">'+qd(l.qty)+'</td><td class="n">'+fmt(mi(l.unit_minor))+'</td><td class="n">'+fmt(mi(l.net_minor||l.value_minor))+'</td>'+(cost?'<td class="n">'+fmt(mi(l.value_minor))+'</td>':'')+'</tr>').join("")+'</table></div>';
     if(d.data&&d.data.expense)h+='<div class="tblw" style="margin-top:10px"><table class="tbl"><tr><th>حساب المصروف</th><th class="n">المبلغ</th></tr>'+d.data.expense.map(x=>'<tr><td>'+x.account+' — '+esc(accName(x.account))+'</td><td class="n">'+money(x.amount)+'</td></tr>').join("")+'</table></div>';
-    if(d.amounts)h+='<p style="margin-top:10px">الصافي '+money(d.amounts.net)+' · الضريبة '+money(d.amounts.tax)+' · <b>الإجمالي '+money(d.amounts.gross)+'</b></p>';
     if(d.allocations.length)h+='<p class="small mut">مخصص على: '+d.allocations.map(a=>'#'+a.invoice_doc_id+' ('+fmt(mi(a.amount))+')').join("، ")+'</p>';
     if(d.journal_entry_id)h+='<p class="small"><a href="#/erp/journal-entry/'+d.journal_entry_id+'">عرض القيد الذي ولّده المستند</a></p>';
     if(d.status==="submitted"){

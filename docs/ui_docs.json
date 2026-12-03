@@ -42,7 +42,11 @@
   "server_rejection_shown": true,
   "cancel_with_later_date": true,
   "stock_screen": true,
-  "fs_hidden_in_backend": true,
+  "fs_served_from_server": true,
+  "fs_income_net_matches_api": true,
+  "fs_balance_sheet_balanced_in_ui": true,
+  "fs_balance_sheet_total_matches_api": true,
+  "fs_cash_closing_matches_api": true,
   "local_engine_back_when_off": true
  },
  "page_errors": [],
