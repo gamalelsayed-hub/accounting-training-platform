@@ -96,41 +96,103 @@ document.addEventListener("keydown",e=>{
   else if(e.key==="Escape")cmdClose();
 });
 
-/* ---- الصفحة الرئيسية ---- */
+/* ---- الصفحة الرئيسية: اختصارات يخصّصها المستخدم من كل الوحدات ----
+   كل اختصار رابط فقط (قائمة أو «جديد»)؛ العدّاد يأتي من الخادم أو المحرك المحلي ولا يُعرض لما لا عدّاد له. تُحفظ القائمة في متصفح المستخدم لكل وضع (خلفية/محلي). */
+let SC_EDIT=false;
+const scKey=()=>API.on()?"b":"l";
+const scDefault=()=>API.on()
+  ?[...Object.keys(BK).map(k=>"bd/"+k),"customers","suppliers","items"]
+  :["sales-order","sales-invoice","purchase-order","purchase-invoice","payment-entry","journal-entry","stock-transfer","customers","suppliers","items"];
+function scCatalog(){
+  const G=sysLinks().map(g=>({g:g.ar,items:g.links.map(l=>[l[0],l[1]])}));
+  G.push({g:"إنشاء جديد",items:sysCreate().map(c=>[c[0],"جديد: "+c[1]])});
+  G.push({g:"التدريب",items:[["cases","ملفات التدريب"]]});
+  return G;
+}
+function scTitle(h){for(const g of scCatalog())for(const i of g.items)if(i[0]===h)return i[1];return null}
+function scList(){
+  const s=SYS();s.sc=s.sc||{};
+  if(!Array.isArray(s.sc[scKey()]))return scDefault().map(h=>({h,t:scTitle(h)||h}));
+  return s.sc[scKey()];
+}
+function scSave(list){const s=SYS();s.sc=s.sc||{};s.sc[scKey()]=list;saveP()}
+async function scCounts(list){
+  const on=API.on(),o={},hs=list.filter(x=>x.h).map(x=>x.h);
+  if(on){
+    await bMaster();
+    const ks=[...new Set(hs.filter(h=>h.startsWith("bd/")&&BK[h.slice(3)]).map(h=>h.slice(3)))];
+    const rs=await Promise.all(ks.map(k=>API.req("GET",API.co("/docs/"+k))));
+    ks.forEach((k,i)=>o["bd/"+k]=rs[i].rows.filter(x=>x.status==="submitted").length);
+    o.customers=BM.parties.filter(p=>p.kind==="customer").length;o.suppliers=BM.parties.filter(p=>p.kind==="supplier").length;o.items=BM.items.length;
+  }else{
+    const L=live(),c=t=>L.filter(x=>x.type===t).length,m=eM();
+    ["sales-order","sales-invoice","purchase-order","purchase-invoice","payment-entry","journal-entry","stock-transfer"].forEach(t=>o[t]=c(t));
+    o.customers=m.customers.length;o.suppliers=m.suppliers.length;o.items=m.items.length;
+  }
+  return o;
+}
 async function sysDash(){
   const tk=SYS_RT,on=API.on(),d=curDay();
-  let kp=[],okH="";
-  const head='<div class="pg-h"><div><div class="crumb">النظام</div><h2>الرئيسية</h2></div><div class="row" style="position:relative"><button class="btn pri" id="nw">+ جديد</button></div></div>';
+  let counts={},okH="",warn="";
+  const head='<div class="pg-h"><div><div class="crumb">النظام</div><h2>الرئيسية</h2></div><div class="row" style="position:relative"><button class="btn" id="sc-ed" aria-pressed="false">تخصيص الاختصارات</button><button class="btn pri" id="nw">+ جديد</button></div></div>';
   $("#erpmain").innerHTML=head+'<p class="mut">جارٍ تحميل الاختصارات…</p>';
   try{
-    if(on){
-      await bMaster();
-      const ks=Object.keys(BK),rs=await Promise.all(ks.map(k=>API.req("GET",API.co("/docs/"+k))));
-      kp=ks.map((k,i)=>[BK[k].pl,"#/erp/bd/"+k,rs[i].rows.filter(x=>x.status==="submitted").length]);
-      kp.push(["العملاء","#/erp/customers",BM.parties.filter(p=>p.kind==="customer").length]);
-      kp.push(["الموردون","#/erp/suppliers",BM.parties.filter(p=>p.kind==="supplier").length]);
-      kp.push(["الأصناف","#/erp/items",BM.items.length]);
-      const cs=await API.req("GET",API.co("/reports/consistency"));
-      okH='<a class="chip '+(cs.ok?"ok":"bad")+' chip big" href="#/erp/bd/checks">'+(cs.ok?"التقارير متناسقة مع الأستاذ":"يوجد عدم تناسق، افتح المطابقات")+'</a>';
-    }else{
-      const L=live(),c=t=>L.filter(x=>x.type===t).length,m=eM();
-      kp=[["أوامر البيع","#/erp/sales-order",c("sales-order")],["فواتير المبيعات","#/erp/sales-invoice",c("sales-invoice")],["أوامر الشراء","#/erp/purchase-order",c("purchase-order")],["فواتير المشتريات","#/erp/purchase-invoice",c("purchase-invoice")],
-        ["السندات","#/erp/payment-entry",c("payment-entry")],["قيود اليومية","#/erp/journal-entry",c("journal-entry")],["التحويلات","#/erp/stock-transfer",c("stock-transfer")],["العملاء","#/erp/customers",m.customers.length],["الموردون","#/erp/suppliers",m.suppliers.length],["الأصناف","#/erp/items",m.items.length]];
-    }
-  }catch(e){if(tk===SYS_RT)$("#erpmain").innerHTML=head+errBox(e);return}
-  if(tk!==SYS_RT)return;
+    counts=await scCounts(scList());
+    if(on){const cs=await API.req("GET",API.co("/reports/consistency"));
+      okH='<a class="chip '+(cs.ok?"ok":"bad")+' chip big" href="#/erp/bd/checks">'+(cs.ok?"التقارير متناسقة مع الأستاذ":"يوجد عدم تناسق، افتح المطابقات")+'</a>'}
+  }catch(e){warn=errBox(e)}
+  if(tk!==SYS_RT||!$("#erpmain"))return;                /* غادر المستخدم الشاشة أثناء التحميل */
   const reps=on?[["الحسابات",[["tb","ميزان المراجعة"],["fs","القوائم المالية"],["gl","دفتر الأستاذ"],["coa","دليل الحسابات"],["bd/parties","أرصدة العملاء والموردين"],["bd/checks","المطابقات والتناسق"]]],["المخزون",[["bd/stock","رصيد المخزون"],["bd/moves","حركة المخزون"],["bd/count","الجرد والتسويات"]]]]
     :[["الحسابات",[["tb","ميزان المراجعة"],["gl","دفتر الأستاذ"],["coa","دليل الحسابات"],["fs","القوائم المالية"]]],["المخزون",[["stock-balance","رصيد المخزون"]]]];
-  $("#erpmain").innerHTML=head+(okH?'<div style="margin-bottom:12px">'+okH+'</div>':'')+
-    '<h3 style="margin:6px 0 10px">اختصاراتك</h3><div class="kp2">'+kp.map(x=>'<a href="'+x[1]+'"><span>'+x[0]+'</span><b>'+x[2]+'</b></a>').join("")+'</div>'+
-    '<h3 style="margin:22px 0 10px">التقارير</h3><div class="card"><div class="rep">'+reps.map(g=>'<div><h4>'+g[0]+'</h4>'+g[1].map(l=>'<a href="#/erp/'+l[0]+'">'+l[1]+'</a>').join("")+'</div>').join("")+'</div></div>'+
-    '<div class="card" style="margin-top:16px"><div class="row sp"><div><b>التدريب</b><div class="small mut">'+(d?'اليوم الحالي: '+esc(d.title)+' ('+dstr(d.date)+')':'لم تفتح حالة تدريب بعد.')+' · أنجزت '+Object.keys(eP().done).length+' من '+days().length+'</div></div><a class="btn" href="#/erp/cases">ملفات التدريب</a></div></div>';
-  $("#nw").onclick=e=>{
-    let mn=$("#nw-m");if(mn){mn.remove();return}
-    mn=document.createElement("div");mn.id="nw-m";mn.className="card";mn.style.cssText="position:absolute;top:44px;inset-inline-end:0;z-index:15;display:grid;gap:2px;padding:8px;min-width:200px";
-    mn.innerHTML=sysCreate().map(c=>'<a class="lk" style="padding:7px 10px;border-radius:8px;color:var(--ink);text-decoration:none" href="#/erp/'+c[0]+'">'+c[1]+'</a>').join("");
-    e.target.parentNode.appendChild(mn);setTimeout(()=>document.addEventListener("click",()=>{const x=$("#nw-m");if(x)x.remove()},{once:true}),0);
+  const lateCounts=async()=>{               /* العدّادات تصل بعد الرسم فلا تُبطئ الإضافة والترتيب */
+    try{const c=await scCounts(scList());if(tk!==SYS_RT||!$("#sc-grid"))return;counts=c;
+      document.querySelectorAll("#sc-grid .sc-t").forEach(a=>{const h=a.getAttribute("href").replace("#/erp/","");if(counts[h]!==undefined&&!a.querySelector("b")){const b=document.createElement("b");b.textContent=counts[h];a.insertBefore(b,a.querySelector(".sc-ctl"))}})}catch(e){}
   };
+  const paint=()=>{
+    const list=scList(),ed=SC_EDIT;
+    const tile=(x,i)=>{
+      const ctl=ed?'<span class="sc-ctl"><button type="button" data-a="pv" data-i="'+i+'" aria-label="تقديم" title="تقديم"'+(i?"":" disabled")+'>›</button><button type="button" data-a="nx" data-i="'+i+'" aria-label="تأخير" title="تأخير"'+(i<list.length-1?"":" disabled")+'>‹</button><button type="button" data-a="rm" data-i="'+i+'" aria-label="حذف" title="حذف">✕</button></span>':'';
+      const dr=ed?' draggable="true" data-i="'+i+'"':'';
+      if(x.sec!==undefined)return '<div class="sc-sec'+(ed?" ed":"")+'"'+dr+'><h3>'+esc(x.sec)+'</h3>'+ctl+'</div>';
+      const t=scTitle(x.h)||x.t||x.h,n=counts[x.h],isNew=/\/new$/.test(x.h);
+      return '<a class="sc-t'+(ed?" ed":"")+'" href="#/erp/'+esc(x.h)+'"'+dr+'><span>'+esc(t)+'</span>'+(n!==undefined?'<b>'+n+'</b>':isNew?'<b class="pl">+</b>':'')+ctl+'</a>';
+    };
+    let picker="";
+    if(ed){
+      const have=new Set(list.filter(x=>x.h).map(x=>x.h));
+      picker='<div class="card" id="sc-pk" style="margin-top:14px"><div class="row sp" style="margin-bottom:8px"><b>أضف اختصارًا من أي وحدة</b><input type="text" class="q" id="sc-q" placeholder="ابحث…" style="max-width:220px"></div>'+
+        scCatalog().map(g=>'<div class="sc-g" data-g><h4>'+esc(g.g)+'</h4><div class="sc-opts">'+g.items.map(i=>'<button type="button" class="btn sc-o" data-h="'+esc(i[0])+'"'+(have.has(i[0])?" disabled":"")+'>'+(have.has(i[0])?"✓ ":"+ ")+esc(i[1])+'</button>').join("")+'</div></div>').join("")+
+        '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><input type="text" id="sc-sec" placeholder="عنوان قسم (مثل: يوميتي)" style="max-width:240px"><button type="button" class="btn" id="sc-addsec">+ عنوان</button><div class="sp1"></div><button type="button" class="btn" id="sc-rs">استعادة الافتراضي</button></div></div>';
+    }
+    $("#erpmain").innerHTML=head+warn+(okH?'<div style="margin-bottom:12px">'+okH+'</div>':'')+
+      '<div class="row sp" style="margin:6px 0 10px"><h3 style="margin:0">اختصاراتك</h3>'+(ed?'<span class="small mut">رتّب بالسحب أو بالأسهم، وأضف من الأسفل</span>':'')+'</div>'+
+      '<div class="sc-grid kp2" id="sc-grid">'+(list.length?list.map(tile).join(""):'<p class="mut">لا اختصارات. اضغط «تخصيص الاختصارات» وأضف ما تريد.</p>')+'</div>'+picker+
+      (ed?'':'<h3 style="margin:22px 0 10px">التقارير</h3><div class="card"><div class="rep">'+reps.map(g=>'<div><h4>'+g[0]+'</h4>'+g[1].map(l=>'<a href="#/erp/'+l[0]+'">'+l[1]+'</a>').join("")+'</div>').join("")+'</div></div>'+
+      '<div class="card" style="margin-top:16px"><div class="row sp"><div><b>التدريب</b><div class="small mut">'+(d?'اليوم الحالي: '+esc(d.title)+' ('+dstr(d.date)+')':'لم تفتح حالة تدريب بعد.')+' · أنجزت '+Object.keys(eP().done).length+' من '+days().length+'</div></div><a class="btn" href="#/erp/cases">ملفات التدريب</a></div></div>');
+    const b=$("#sc-ed");b.textContent=ed?"تم":"تخصيص الاختصارات";b.setAttribute("aria-pressed",ed);b.classList.toggle("pri",ed);
+    b.onclick=()=>{SC_EDIT=!SC_EDIT;paint();lateCounts()};
+    $("#nw").onclick=e=>{
+      let mn=$("#nw-m");if(mn){mn.remove();return}
+      mn=document.createElement("div");mn.id="nw-m";mn.className="card";mn.style.cssText="position:absolute;top:44px;inset-inline-end:0;z-index:15;display:grid;gap:2px;padding:8px;min-width:200px";
+      mn.innerHTML=sysCreate().map(c=>'<a class="lk" style="padding:7px 10px;border-radius:8px;color:var(--ink);text-decoration:none" href="#/erp/'+c[0]+'">'+c[1]+'</a>').join("");
+      e.target.parentNode.appendChild(mn);setTimeout(()=>document.addEventListener("click",()=>{const x=$("#nw-m");if(x)x.remove()},{once:true}),0);
+    };
+    if(!ed)return;
+    const mv=(i,j)=>{const l=scList().slice();if(j<0||j>=l.length||i===j)return;const [x]=l.splice(i,1);l.splice(j,0,x);scSave(l);paint()};
+    $("#sc-grid").querySelectorAll(".sc-ctl button").forEach(bt=>bt.onclick=e=>{e.preventDefault();e.stopPropagation();const i=+bt.dataset.i,a=bt.dataset.a,l=scList().slice();
+      if(a==="pv")mv(i,i-1);else if(a==="nx")mv(i,i+1);else{l.splice(i,1);scSave(l);paint()}});
+    $("#sc-grid").querySelectorAll("[draggable]").forEach(el=>{
+      el.addEventListener("click",e=>e.preventDefault());
+      el.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain",el.dataset.i);e.dataTransfer.effectAllowed="move"});
+      el.addEventListener("dragover",e=>{e.preventDefault();el.classList.add("over")});
+      el.addEventListener("dragleave",()=>el.classList.remove("over"));
+      el.addEventListener("drop",e=>{e.preventDefault();mv(+e.dataTransfer.getData("text/plain"),+el.dataset.i)})});
+    $("#sc-pk").querySelectorAll(".sc-o").forEach(bt=>bt.onclick=()=>{const l=scList().slice(),h=bt.dataset.h;if(l.some(x=>x.h===h))return;l.push({h,t:scTitle(h)||h});scSave(l);paint();lateCounts()});
+    $("#sc-addsec").onclick=()=>{const v=$("#sc-sec").value.trim();if(!v)return;const l=scList().slice();l.push({sec:v});scSave(l);paint()};
+    $("#sc-rs").onclick=()=>{const s=SYS();if(s.sc)delete s.sc[scKey()];saveP();paint();lateCounts()};
+    $("#sc-q").oninput=e=>{const q=e.target.value.trim();$("#sc-pk").querySelectorAll(".sc-o").forEach(o=>o.hidden=!!q&&!o.textContent.includes(q));$("#sc-pk").querySelectorAll("[data-g]").forEach(g=>g.hidden=![...g.querySelectorAll(".sc-o")].some(o=>!o.hidden))};
+  };
+  paint();
 }
 
 /* ---- قالب القوائم: بحث وفلاتر وفرز وترقيم؛ التصفية على الصفوف المحمّلة فقط ---- */

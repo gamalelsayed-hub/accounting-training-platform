@@ -10,6 +10,61 @@ from .core import Err
 M = ledger.MINOR
 GROUP = {"1": "assets", "2": "liabilities", "3": "equity", "4": "revenue", "5": "expenses"}
 
+# تصنيف التدفق النقدي (معتمد من المالك، وقابل للتعديل لكل شركة): الأطول مطابقةً بالبادئة يفوز، وما لا يطابق شيئًا تشغيلي.
+CF_CATS = ("operating", "investing", "financing")
+CF_AR = {"operating": "الأنشطة التشغيلية", "investing": "الأنشطة الاستثمارية", "financing": "الأنشطة التمويلية"}
+CF_DEFAULT = (("18", "investing"), ("2700", "financing"), ("3", "financing"))
+
+
+def cf_rules(s):
+    """القواعد السارية: الافتراضية ثم قواعد الشركة فوقها (نفس البادئة = قاعدة الشركة)."""
+    eff = {p: {"prefix": p, "category": c, "source": "default"} for p, c in CF_DEFAULT}
+    for r in s.db.execute("SELECT prefix,category FROM cashflow_rules WHERE company_id=? ORDER BY prefix", (s.cid,)):
+        eff[r[0]] = {"prefix": r[0], "category": r[1], "source": "custom"}
+    return [eff[k] for k in sorted(eff)]
+
+
+def cf_classify(rules, account):
+    best = None
+    for r in rules:
+        if account.startswith(r["prefix"]) and (best is None or len(r["prefix"]) > len(best["prefix"])):
+            best = r
+    return best["category"] if best else "operating"
+
+
+def cf_get(s):
+    return {"categories": [{"key": k, "ar": CF_AR[k]} for k in CF_CATS], "default": [{"prefix": p, "category": c} for p, c in CF_DEFAULT],
+            "custom": [r for r in cf_rules(s) if r["source"] == "custom"], "effective": cf_rules(s)}
+
+
+def cf_set(s, body):
+    """يستبدل قواعد الشركة المخصصة بالقائمة المرسلة، أو يعيدها للافتراضي بـ {"reset": true}. لا يمس أي قيد أو رقم، التصنيف عرض فقط."""
+    if body.get("reset") is True:
+        rules = []
+    else:
+        raw = body.get("rules")
+        if not isinstance(raw, list):
+            raise Err(422, "rules يجب أن تكون قائمة")
+        rules, seen = [], set()
+        for r in raw:
+            if not isinstance(r, dict):
+                raise Err(422, "قاعدة غير صالحة")
+            p, c = str(r.get("prefix", "")).strip(), r.get("category")
+            if not (p.isascii() and p.isdigit() and 1 <= len(p) <= 8):
+                raise Err(422, "بادئة الحساب أرقام فقط (1 إلى 8 خانات)")
+            if c not in CF_CATS:
+                raise Err(422, "التصنيف يجب أن يكون operating أو investing أو financing")
+            if p in seen:
+                raise Err(422, "بادئة مكررة: " + p)
+            seen.add(p); rules.append((p, c))
+    s.db.execute("DELETE FROM cashflow_rules WHERE company_id=?", (s.cid,))
+    for p, c in rules:
+        s.db.execute("INSERT INTO cashflow_rules(company_id,prefix,category) VALUES(?,?,?)", (s.cid, p, c))
+    from .core import audit
+    audit(s.db, s.cid, s.user["id"], "cashflow_rules.update", {"rules": [{"prefix": p, "category": c} for p, c in rules], "reset": body.get("reset") is True})
+    s.db.commit()
+    return cf_get(s)
+
 
 def _m(x):
     return int(Decimal(x) * M)
@@ -109,9 +164,22 @@ def cash_movement(s, date_from=None, date_to=None):
     outflow = [{"account": a, "name": names.get(a, ""), "amount": _f(-v)} for a, v in sorted(flows.items()) if v < 0]
     tin = sum(v for v in flows.values() if v > 0); tout = -sum(v for v in flows.values() if v < 0)
     closing = opening + tin - tout
+    rules = cf_rules(s)
+    classified = {k: {"inflows": [], "outflows": [], "total_inflows": 0, "total_outflows": 0} for k in CF_CATS}
+    for a, v in sorted(flows.items()):
+        if v == 0:
+            continue
+        c = classified[cf_classify(rules, a)]
+        if v > 0:
+            c["inflows"].append({"account": a, "name": names.get(a, ""), "amount": _f(v)}); c["total_inflows"] += v
+        else:
+            c["outflows"].append({"account": a, "name": names.get(a, ""), "amount": _f(-v)}); c["total_outflows"] += -v
+    for c in classified.values():
+        c["net"] = _f(c["total_inflows"] - c["total_outflows"]); c["total_inflows"] = _f(c["total_inflows"]); c["total_outflows"] = _f(c["total_outflows"])
     return {"from": date_from, "to": date_to, "cash_accounts": cash, "opening_balance": _f(opening), "inflows": inflow, "total_inflows": _f(tin),
             "outflows": outflow, "total_outflows": _f(tout), "net_change": _f(tin - tout), "closing_balance": _f(closing),
-            "note": "طريقة مباشرة حسب الحساب المقابل؛ لم يُصنَّف إلى تشغيلي/استثماري/تمويلي لعدم اعتماد قاعدة التصنيف."}
+            "classified": classified, "classification_rules": rules,
+            "note": "طريقة مباشرة حسب الحساب المقابل، ومصنّفة إلى تشغيلي/استثماري/تمويلي بقواعد قابلة للتعديل لكل شركة (الافتراضي: 18xx استثماري، 3xxx و2700 تمويلي، والباقي تشغيلي). التصنيف عرض فقط ولا يغيّر أي رقم."}
 
 
 def checks(s):
@@ -120,6 +188,10 @@ def checks(s):
     bs, inc, cm = balance_sheet(s), income_statement(s), cash_movement(s)
     out.append({"check": "المركز المالي: الأصول = الخصوم + حقوق الملكية + صافي الدخل", "assets": bs["total_assets"], "liabilities_equity": bs["total_liabilities_and_equity"], "ok": bs["balanced"]})
     out.append({"check": "صافي الدخل في قائمة الدخل = صافي الدخل في المركز المالي (التراكمي)", "income_statement": inc["net_income"], "balance_sheet": bs["net_income"], "ok": inc["net_income"] == bs["net_income"]})
+    cls_net = sum(_m(cm["classified"][k]["net"]) for k in CF_CATS)
+    cls_n = sum(len(cm["classified"][k]["inflows"]) + len(cm["classified"][k]["outflows"]) for k in CF_CATS)
+    out.append({"check": "تصنيف حركة النقد: مجموع صافي التشغيلي والاستثماري والتمويلي = صافي التغير في النقد", "classified": _f(cls_net), "net_change": cm["net_change"],
+                "ok": cls_net == _m(cm["net_change"]) and cls_n == len(cm["inflows"]) + len(cm["outflows"])})
     tb = ledger.trial_balance(s); cash = set(cm["cash_accounts"])
     gl_cash = sum(_m(r["closing"]) for r in tb["rows"] if r["account"] in cash)
     out.append({"check": "حركة النقد: الرصيد الافتتاحي + الحركة = رصيد النقد والبنك في الميزان", "cash_movement": cm["closing_balance"], "trial_balance": _f(gl_cash), "ok": _m(cm["closing_balance"]) == gl_cash})

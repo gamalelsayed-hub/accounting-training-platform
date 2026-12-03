@@ -188,3 +188,5 @@ BEGIN
  SELECT RAISE(ABORT,'التحصيل يتجاوز الرصيد الافتتاحي المتبقي للعميل') WHERE NEW.amount + COALESCE((SELECT SUM(a.amount) FROM opening_allocations a JOIN documents d ON d.company_id=a.company_id AND d.id=a.payment_doc_id WHERE a.company_id=NEW.company_id AND a.party_id=NEW.party_id AND d.status='submitted'),0)
    > (SELECT CAST(ROUND(CAST(opening AS REAL)*100) AS INTEGER) FROM parties WHERE company_id=NEW.company_id AND id=NEW.party_id);
 END;
+-- ===== المرحلة 8: قواعد تصنيف التدفق النقدي (قابلة للتعديل لكل شركة؛ الافتراضي في statements.py) =====
+CREATE TABLE IF NOT EXISTS cashflow_rules(company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,prefix TEXT NOT NULL,category TEXT NOT NULL CHECK(category IN('operating','investing','financing')),PRIMARY KEY(company_id,prefix));

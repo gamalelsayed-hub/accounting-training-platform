@@ -24,7 +24,8 @@
   "doc_amounts": 42,
   "payment_allocations": 12,
   "party_accounts": 3,
-  "opening_allocations": 3
+  "opening_allocations": 3,
+  "cashflow_rules": 0
  },
  "missing_columns": {},
  "rows": {
@@ -151,6 +152,11 @@
   "opening_allocations": {
    "sqlite_rows": 3,
    "pg_rows": 3,
+   "digest_equal": true
+  },
+  "cashflow_rules": {
+   "sqlite_rows": 0,
+   "pg_rows": 0,
    "digest_equal": true
   }
  },
