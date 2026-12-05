@@ -61,7 +61,7 @@ class SqliteDB:
     def commit(self): self.c.commit()
     def rollback(self): self.c.rollback()
     def close(self): self.c.close()
-    def set_context(self, user_id=None, company_id=None, token_hash=None, login_email=None): pass
+    def set_context(self, user_id=None, company_id=None, token_hash=None, login_email=None, admin=False): pass
     def reset(self):
         if self.c.in_transaction:
             self.c.rollback()
@@ -222,10 +222,10 @@ class PgDB:
         if self.in_tx:
             self.in_tx = False; self._exec("ROLLBACK")
 
-    def set_context(self, user_id=None, company_id=None, token_hash=None, login_email=None):
-        """سياق RLS لهذا الاتصال؛ كل استدعاء يضبط القيم الأربع معًا (ما لم يُذكر يُمسح)."""
-        v = ["" if x is None else str(x) for x in (user_id, company_id, token_hash, login_email)]
-        self._exec("SELECT set_config('app.user_id',$1,false),set_config('app.company_id',$2,false),set_config('app.token_hash',$3,false),set_config('app.login_email',$4,false)", v)
+    def set_context(self, user_id=None, company_id=None, token_hash=None, login_email=None, admin=False):
+        """سياق RLS لهذا الاتصال؛ كل استدعاء يضبط القيم معًا (ما لم يُذكر يُمسح). admin يُضبط من الخادم بعد التحقق من الهوية."""
+        v = ["" if x is None else str(x) for x in (user_id, company_id, token_hash, login_email)] + ["1" if admin else ""]
+        self._exec("SELECT set_config('app.user_id',$1,false),set_config('app.company_id',$2,false),set_config('app.token_hash',$3,false),set_config('app.login_email',$4,false),set_config('app.is_admin',$5,false)", v)
 
     def reset(self):
         if self.L.PQtransactionStatus(self.conn) != 0:

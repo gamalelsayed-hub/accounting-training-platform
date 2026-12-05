@@ -24,7 +24,9 @@ const API={
     if(!r.ok)throw new Error(j.error||("خطأ من الخادم ("+r.status+")"));
     return j;
   },
-  co(p){return"/api/companies/"+this.cfg().cid+p}
+  co(p){return"/api/companies/"+this.cfg().cid+p},
+  /* حالة الأدمن للعرض فقط (إظهار القائمة)؛ كل نقطة إدارة تُفحص في الخادم نفسه */
+  async refreshAdmin(){const c=this.cfg();try{const j=await this.req("GET","/api/me");c.admin=!!j.admin}catch(e){c.admin=false}saveP();if(typeof renderNav==="function")renderNav()}
 };
 const money=s=>fmt(+s);
 const errBox=e=>'<div class="msg bad">'+esc(e.message||e)+'</div>';
@@ -40,9 +42,9 @@ async function eBackend(){
   $("#erpmain").innerHTML=h;
   const msg=(t,ok)=>$("#b-msg").innerHTML='<div class="msg '+(ok?"ok":"bad")+'">'+esc(t)+'</div>';
   const keep=()=>{c.base=$("#b-base").value.trim().replace(/\/+$/,"");c.email=$("#b-email").value.trim();saveP()};
-  $("#b-login").onclick=async()=>{keep();try{const r=await API.req("POST","/api/login",{email:c.email,password:$("#b-pw").value});c.remember=$("#b-rem").checked;c.token=r.token;saveP();eBackend()}catch(e){msg(e.message)}};
+  $("#b-login").onclick=async()=>{keep();try{const r=await API.req("POST","/api/login",{email:c.email,password:$("#b-pw").value});c.remember=$("#b-rem").checked;c.token=r.token;saveP();await API.refreshAdmin();eBackend()}catch(e){msg(e.message)}};
   $("#b-reg").onclick=async()=>{keep();try{await API.req("POST","/api/register",{email:c.email,name:$("#b-name").value,password:$("#b-pw").value});msg("تم التسجيل، اضغط دخول.",true)}catch(e){msg(e.message)}};
-  if($("#b-out"))$("#b-out").onclick=async()=>{try{await API.req("POST","/api/logout",{})}catch(e){}c.token=null;c.on=false;c.cid=null;saveP();vErp(["backend"])};
+  if($("#b-out"))$("#b-out").onclick=async()=>{try{await API.req("POST","/api/logout",{})}catch(e){}c.token=null;c.on=false;c.cid=null;c.admin=false;saveP();renderNav();vErp(["backend"])};
   if(!c.token)return;
   try{
     const r=await API.req("GET","/api/companies");

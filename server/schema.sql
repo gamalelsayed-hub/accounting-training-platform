@@ -190,3 +190,7 @@ BEGIN
 END;
 -- ===== المرحلة 8: قواعد تصنيف التدفق النقدي (قابلة للتعديل لكل شركة؛ الافتراضي في statements.py) =====
 CREATE TABLE IF NOT EXISTS cashflow_rules(company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,prefix TEXT NOT NULL,category TEXT NOT NULL CHECK(category IN('operating','investing','financing')),PRIMARY KEY(company_id,prefix));
+
+-- ===== حالات تدريب يضيفها مالك المنصة (عامة لكل المتدربين، ليست تابعة لشركة) =====
+CREATE TABLE IF NOT EXISTS custom_cases(id INTEGER PRIMARY KEY,activity TEXT NOT NULL,code TEXT NOT NULL,level TEXT NOT NULL CHECK(level IN('beginner','intermediate','advanced')),situation TEXT NOT NULL,screen TEXT NOT NULL DEFAULT '',explanation TEXT NOT NULL DEFAULT '',entries TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)),created_by INTEGER,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(activity,code));
+CREATE TABLE IF NOT EXISTS custom_days(id INTEGER PRIMARY KEY,code TEXT NOT NULL UNIQUE,title TEXT NOT NULL,date TEXT NOT NULL,story TEXT NOT NULL,att TEXT NOT NULL DEFAULT '[]',tasks TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 0 CHECK(active IN(0,1)),created_by INTEGER,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);

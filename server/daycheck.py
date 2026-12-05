@@ -16,7 +16,8 @@ def _days():
 
 
 def _cases():
-    return {c["code"]: c for c in json.load(open(os.path.join(ROOT, "engine", "data", "trade_cases.json"), encoding="utf-8"))["cases"]}
+    appr = set(json.load(open(os.path.join(ROOT, "engine", "data", "approved_assumed.json"), encoding="utf-8"))["codes"])   # اعتماد المالك للحالات المفترضة
+    return {c["code"]: dict(c, approved=c["code"] in appr) for c in json.load(open(os.path.join(ROOT, "engine", "data", "trade_cases.json"), encoding="utf-8"))["cases"]}
 
 
 def days_list():
@@ -102,6 +103,16 @@ def check_day(s, day_id):
     days, cases = _days(), _cases()
     day = days.get(day_id)
     if not day:
+        from . import days_admin
+        day = days_admin.get(s.db, day_id)
+        if day:                                    # يوم أنشأه المالك: حالاته المخصصة وقيوده الخاصة تُضاف لقاموس الحالات
+            cases = dict(cases)
+            for r in s.db.execute("SELECT code,entries FROM custom_cases WHERE activity='trade'"):
+                cases[r["code"]] = {"entries": [[{"account": l["a"], "debit": l["d"], "credit": l["c"]} for l in e] for e in json.loads(r["entries"])]}
+            day = dict(day, codes=list(day["codes"]))
+            for i, e in enumerate(day["own"]):
+                cases[f"OWN-{i}"] = {"entries": [[{"account": l["a"], "debit": l["d"], "credit": l["c"]} for l in e]]}; day["codes"].append(f"OWN-{i}")
+    if not day:
         raise Err(404, "اليوم غير موجود")
     docs = _docs(s, day_id)
     paid_by = {}
@@ -147,7 +158,7 @@ def check_day(s, day_id):
         else:
             gl_msgs.append(f"مبلغ الحساب {k} غير صحيح.")
     gl_ok = not gl_msgs
-    assumed = [c for c in day["codes"] if cases[c].get("assumed")]
+    assumed = [c for c in day["codes"] if cases[c].get("assumed") and not cases[c].get("approved")]
     ok = all(t["ok"] or t["optional"] for t in tasks) and gl_ok
     return {"day": day_id, "date": day["date"], "ok": ok, "tasks": tasks, "gl_ok": gl_ok, "gl_messages": gl_msgs,
             "valuation_differences": val_diffs,

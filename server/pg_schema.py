@@ -88,7 +88,8 @@ def rls_sql(tables):
     q = ["""CREATE OR REPLACE FUNCTION app_uid() RETURNS bigint LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.user_id', true), '')::bigint $$;
 CREATE OR REPLACE FUNCTION app_cid() RETURNS bigint LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.company_id', true), '')::bigint $$;
 CREATE OR REPLACE FUNCTION app_tok() RETURNS text LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.token_hash', true), '') $$;
-CREATE OR REPLACE FUNCTION app_login() RETURNS text LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.login_email', true), '') $$;"""]
+CREATE OR REPLACE FUNCTION app_login() RETURNS text LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.login_email', true), '') $$;
+CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT COALESCE(current_setting('app.is_admin', true), '') = '1' $$;"""]
     own = "company_id IN (SELECT c.id FROM companies c WHERE c.owner_user_id = app_uid()) AND (app_cid() IS NULL OR company_id = app_cid())"
     for t, has_cid in sorted(tables.items()):
         q.append(f"ALTER TABLE {t} ENABLE ROW LEVEL SECURITY; ALTER TABLE {t} FORCE ROW LEVEL SECURITY; DROP POLICY IF EXISTS p_{t} ON {t};")
@@ -101,6 +102,15 @@ CREATE OR REPLACE FUNCTION app_login() RETURNS text LANGUAGE sql STABLE AS $$ SE
             q.append("CREATE POLICY p_sessions ON sessions USING (user_id = app_uid() OR token_hash = app_tok()) WITH CHECK (user_id = app_uid());")
         elif t == "audit_log":
             q.append(f"CREATE POLICY p_audit_log ON audit_log USING (user_id = app_uid() AND (company_id IS NULL OR ({own}))) WITH CHECK (user_id = app_uid() AND (company_id IS NULL OR ({own})));")
+        elif t == "custom_days":
+            q.append("DROP POLICY IF EXISTS p_custom_days_w ON custom_days;")
+            q.append("CREATE POLICY p_custom_days ON custom_days FOR SELECT USING (active = 1 OR app_admin());")
+            q.append("CREATE POLICY p_custom_days_w ON custom_days FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
+        elif t == "custom_cases":
+            # محتوى عام: الحالات المفعّلة يقرؤها الجميع، وكل ما عدا ذلك (قراءة المعطّل، إضافة، تعديل) لمدير المنصة فقط
+            q.append("DROP POLICY IF EXISTS p_custom_cases_w ON custom_cases;")
+            q.append("CREATE POLICY p_custom_cases ON custom_cases FOR SELECT USING (active = 1 OR app_admin());")
+            q.append("CREATE POLICY p_custom_cases_w ON custom_cases FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
         elif has_cid:
             q.append(f"CREATE POLICY p_{t} ON {t} USING ({own}) WITH CHECK ({own});")
         else:
