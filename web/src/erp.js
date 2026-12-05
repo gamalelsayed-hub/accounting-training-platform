@@ -73,10 +73,12 @@ function outstanding(inv){
   return r2(totals(inv).gross-paid);
 }
 /* ---- الحالة النشطة والفحص ---- */
-const days=()=>ERP.days;
+const days=()=>ERP.days.concat(ERP.cdays||[]);
 const curDay=()=>{const a=eP().active;return days().find(x=>x.id===a)||null};
 const sysDate=()=>{const d=curDay();return d?d.date:"2026-01-01"};
-function expectedNet(day){const L=[];day.codes.forEach(c=>{const cs=DATA.trade.cases.find(x=>x.code===c);cs.entries.flat().forEach(l=>L.push({a:l.a,d:l.d||0,c:l.c||0}))});return net(L)}
+function expectedNet(day){const L=[],add=es=>es.flat().forEach(l=>L.push({a:l.a||l.account,d:l.d||0,c:l.c||0}));
+  day.codes.forEach(c=>{const cs=DATA.trade.cases.find(x=>x.code===c)||(DATA.trade.custom||[]).find(x=>x.code===c);if(cs)add(cs.entries)});
+  (day.own||[]).forEach(e=>add([e]));return net(L)}
 function cmpDoc(t,d,day){
   const m=[];
   if(d.date!==day.date)m.push("تاريخ المستند "+d.date+" وتاريخ الحالة "+day.date+".");
@@ -115,7 +117,7 @@ function checkDay(day){
 }
 /* ---- العرض ---- */
 function vErp(a){
-  S.co="trade";
+  S.co="trade";eApplyAdds();
   const m=a[0]||"home";
   sysFrame(a);
   const on=API.on();
@@ -131,7 +133,7 @@ function eHome(){
 }
 function eCases(){
   const p=eP();
-  $("#erpmain").innerHTML='<h2>ملفات الحالات</h2><p class="mut" style="margin:4px 0 14px">أسبوع العمل الأول للشركة التجارية. افتح الملف، اقرأه، ثم نفّذ المطلوب داخل النظام.</p><div class="grid g2">'+
+  $("#erpmain").innerHTML='<h2>المرحلة ٢: طبّق في النظام</h2>'+stageBar(2)+'<p class="mut" style="margin:4px 0 14px">أيام عمل للشركة التجارية. افتح الملف، اقرأه، ثم نفّذ المطلوب داخل النظام. الأيام T08 فما فوق قيود يومية، وتناسب من أتقن المرحلة ١.</p><div class="grid g2">'+
    days().map(x=>'<a class="card folder" href="#/erp/file/'+x.id+'"><div class="row sp"><span class="chip">'+dstr(x.date)+'</span>'+(p.done[x.id]?'<span class="chip ok">منجز</span>':p.active===x.id?'<span class="chip gold">قيد العمل</span>':'<span class="chip">جديد</span>')+'</div><h3 style="margin-top:10px">'+x.n+'. '+esc(x.title)+'</h3><p class="mut small">'+esc(x.story.slice(0,90))+'…</p></a>').join("")+'</div>';
 }
 function eFile(a){
@@ -266,19 +268,59 @@ function viewDoc(d){
   if($("#mk"))$("#mk").onclick=()=>{const t=d.type==="sales-order"?"sales-invoice":"purchase-invoice";E.f={type:t,date:sysDate(),items:JSON.parse(JSON.stringify(d.items)),tax:d.tax,mode:"credit",stock:false,wh:d.wh||"w0",party:d.party,_k:eP().n};location.hash="#/erp/"+t+"/new"};
 }
 /* ---- البيانات الأساسية والتقارير ---- */
+/* إضافات المستخدم في الوضع المحلي: تُحفظ مع ملف المتدرب وتُدمج في بيانات الشركة (لا قيود ولا أرصدة؛ الأرصدة تأتي من المستندات فقط) */
+const eAdds=()=>{const p=eP();return p.adds=p.adds||{customers:[],suppliers:[],items:[],chart:{}}};
+function eApplyAdds(){
+  const a=eAdds(),m=ERP.master;
+  ["customers","suppliers","items"].forEach(k=>{m[k]=m[k].filter(x=>!x._u);a[k].forEach(x=>m[k].push(Object.assign({_u:true},x)))});
+  (DATA.trade._uc||[]).forEach(c=>delete DATA.trade.chart[c]);
+  DATA.trade._uc=Object.keys(a.chart);Object.entries(a.chart).forEach(([c,n])=>{DATA.trade.chart[c]=n});
+}
+const eNextId=(arr,p)=>{let m=0;arr.forEach(x=>{const r=String(x.id).match(/(\d+)$/);if(r)m=Math.max(m,+r[1])});return p+(m+1)};
 function eParty(k){
-  const arr=k==="c"?eM().customers:eM().suppliers;
-  $("#erpmain").innerHTML='<h2>'+(k==="c"?"العملاء":"الموردون")+'</h2><div class="card" style="margin-top:12px"><div class="tblw"><table class="tbl"><tr><th>الاسم</th><th>المدينة</th><th class="n">'+(k==="c"?"الرصيد المستحق":"الرصيد المستحق لهم")+'</th></tr>'+arr.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.city||"")+'</td><td class="n">'+fmt(partyBal(k,x.id))+'</td></tr>').join("")+'</table></div></div>';
+  const kind=k==="c"?"customers":"suppliers",arr=eM()[kind],one=k==="c",ar=one?"العملاء":"الموردون";
+  const bal=x=>partyBal(k,x.id);
+  sysViews({id:"lparties-"+k,title:ar,mod:one?"المبيعات":"المشتريات",rows:arr,search:x=>x.name+" "+(x.city||""),
+    add:{label:one?"+ عميل":"+ مورد",title:one?"عميل جديد":"مورد جديد",hint:"يبدأ برصيد صفر؛ الأرصدة تأتي من الفواتير والسندات",
+      fields:()=>[{k:"name",label:one?"اسم العميل":"اسم المورد",req:1},{k:"city",label:"المدينة"}],
+      submit:async v=>{eAdds()[kind].push({id:eNextId(arr,one?"c":"s"),name:v.name,city:v.city||"",open:0});saveP();eApplyAdds()},done:async()=>eParty(k)},
+    edit:{can:x=>!!x._u,form:x=>({title:"تعديل "+x.name,hint:"للسجلات التي أضفتها أنت فقط؛ بيانات الشركة الأساسية ثابتة",fields:()=>[{k:"name",label:one?"اسم العميل":"اسم المورد",req:1,v:x.name},{k:"city",label:"المدينة",v:x.city||""}],
+      submit:async v=>{const r=eAdds()[kind].find(y=>y.id===x.id);r.name=v.name;r.city=v.city;saveP();eApplyAdds()},done:async()=>eParty(k)})},
+    cols:[{h:"الاسم",f:x=>esc(x.name),t:x=>x.name,s:x=>x.name},{h:"المدينة",f:x=>esc(x.city||""),t:x=>x.city||"",s:x=>x.city||""},{h:one?"الرصيد المستحق":"الرصيد المستحق لهم",n:1,f:x=>fmt(bal(x)),t:x=>bal(x),s:x=>bal(x),sum:x=>bal(x)}],
+    card:x=>'<b>'+esc(x.name)+'</b><div class="mut small">'+esc(x.city||"")+'</div><div class="n vw-big">'+fmt(bal(x))+'</div>',
+    group:x=>({k:x.city||"~",label:x.city||"بدون مدينة"})});
 }
 function eItems(){
-  $("#erpmain").innerHTML='<h2>الأصناف</h2><div class="card" style="margin-top:12px"><div class="tblw"><table class="tbl"><tr><th>الصنف</th><th>الوحدة</th><th class="n">سعر البيع</th><th class="n">التكلفة</th></tr>'+eM().items.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.unit)+'</td><td class="n">'+fmt(x.price)+'</td><td class="n">'+fmt(x.cost)+'</td></tr>').join("")+'</table></div></div>';
+  sysViews({id:"litems",title:"الأصناف",mod:"المخزون",rows:eM().items,search:x=>x.name+" "+x.unit,
+    add:{label:"+ صنف",title:"صنف جديد",hint:"التكلفة هنا تكلفة الوحدة في التدريب المحلي (تُستخدم في قيد تكلفة المبيعات)",
+      fields:()=>[{k:"name",label:"اسم الصنف",req:1},{k:"unit",label:"الوحدة",req:1,ph:"كيس، طن، متر…"},{k:"price",label:"سعر البيع",num:1,ltr:1,v:"0"},{k:"cost",label:"تكلفة الوحدة",num:1,ltr:1,v:"0"}],
+      submit:async v=>{const pr=+v.price,co=+v.cost;if(!(pr>=0)||!(co>=0))throw new Error("السعر والتكلفة أرقام لا تقل عن صفر");eAdds().items.push({id:eNextId(eM().items,"i"),name:v.name,unit:v.unit,price:pr,cost:co});saveP();eApplyAdds()},done:async()=>eItems()},
+    edit:{can:x=>!!x._u,form:x=>({title:"تعديل "+x.name,hint:"للأصناف التي أضفتها أنت فقط",fields:()=>[{k:"name",label:"اسم الصنف",req:1,v:x.name},{k:"price",label:"سعر البيع",num:1,ltr:1,v:x.price}],
+      submit:async v=>{const pr=+v.price;if(!(pr>=0))throw new Error("السعر رقم لا يقل عن صفر");const r=eAdds().items.find(y=>y.id===x.id);r.name=v.name;r.price=pr;saveP();eApplyAdds()},done:async()=>eItems()})},
+    cols:[{h:"الصنف",f:x=>esc(x.name),t:x=>x.name,s:x=>x.name},{h:"الوحدة",f:x=>esc(x.unit),t:x=>x.unit,s:x=>x.unit},{h:"سعر البيع",n:1,f:x=>fmt(x.price),t:x=>x.price,s:x=>x.price},{h:"التكلفة",n:1,f:x=>fmt(x.cost),t:x=>x.cost,s:x=>x.cost}],
+    card:x=>'<b>'+esc(x.name)+'</b><div class="mut small">'+esc(x.unit)+'</div><div class="n vw-big">'+fmt(x.price)+'</div><div class="mut small">التكلفة '+fmt(x.cost)+'</div>',
+    group:x=>({k:x.unit,label:"الوحدة: "+x.unit})});
 }
 function eStock(){
   const b=stockBal(),m=eM();let tv={};
   $("#erpmain").innerHTML='<h2>رصيد المخزون</h2><div class="card" style="margin-top:12px"><div class="tblw"><table class="tbl"><tr><th>الصنف</th>'+m.warehouses.map(w=>'<th class="n">'+esc(w.name)+'</th>').join("")+'<th class="n">القيمة</th></tr>'+m.items.map(i=>{let v=0;const c=m.warehouses.map(w=>{const q=b[w.id+"|"+i.id]||0;v+=q*i.cost;tv[w.id]=(tv[w.id]||0)+q*i.cost;return'<td class="n">'+fmt(q)+'</td>'}).join("");return'<tr><td>'+esc(i.name)+'</td>'+c+'<td class="n">'+fmt(v)+'</td></tr>'}).join("")+'<tr class="tot"><td>القيمة</td>'+m.warehouses.map(w=>'<td class="n">'+fmt(tv[w.id]||0)+'</td>').join("")+'<td class="n">'+fmt(Object.values(tv).reduce((a,x)=>a+x,0))+'</td></tr></table></div><p class="small mut" style="margin-top:8px">قيمة كل مستودع تطابق رصيد حساب مخزونه في الميزان (الرئيسي 1300، فرع 1 حساب 1320، فرع 2 حساب 1321).</p></div>';
 }
 function eCoa(){
-  $("#erpmain").innerHTML='<h2>دليل الحسابات</h2><div class="card" style="margin-top:12px"><div class="tblw"><table class="tbl"><tr><th>الرمز</th><th>الحساب</th></tr>'+Object.entries(DATA.trade.chart).sort().map(([k,v])=>'<tr><td>'+k+'</td><td>'+esc(v)+'</td></tr>').join("")+'</table></div></div>';
+  const ch=DATA.trade.chart,rows=Object.entries(ch).map(([code,name])=>({code,name})).sort((x,y)=>x.code>y.code?1:-1),byc=Object.fromEntries(rows.map(r=>[r.code,r]));
+  const vg=[],seen=new Set(rows.map(r=>r.code));
+  rows.forEach(r=>{for(const n of [1,2]){const c=r.code.slice(0,n);if(c.length<r.code.length&&!seen.has(c)){seen.add(c);vg.push({code:c,name:"مجموعة "+c+(c.length===1?"":"…"),virt:true})}}});
+  const trows=rows.concat(vg).sort((x,y)=>x.code>y.code?1:x.code<y.code?-1:0),codes=new Set(trows.map(r=>r.code));
+  sysViews({id:"lcoa",title:"دليل الحسابات",mod:"الحسابات",rows,treeRows:trows,key:x=>x.code,search:x=>x.code+" "+x.name,
+    parent:x=>{for(let n=x.code.length-1;n>0;n--){const p=x.code.slice(0,n);if(codes.has(p))return p}return null},
+    label:x=>x.virt?'<span class="mut"><b class="n">'+esc(x.code)+'</b> — '+esc(x.name)+'</span>':'<b class="n">'+esc(x.code)+'</b> — '+esc(x.name),
+    add:{label:"+ حساب",title:"حساب جديد",hint:"1 أصول · 2 خصوم · 3 حقوق ملكية · 4 إيرادات · 5 مصروفات",
+      fields:()=>[{k:"code",label:"رمز الحساب",req:1,ltr:1,ph:"مثل 5450",hint:"3 إلى 6 أرقام ويبدأ برقم المجموعة"},{k:"name",label:"اسم الحساب",req:1,wide:1}],
+      submit:async v=>{if(!/^[1-5]\d{2,5}$/.test(v.code))throw new Error("رمز الحساب أرقام (3 إلى 6) ويبدأ بـ 1 إلى 5");if(DATA.trade.chart[v.code])throw new Error("رمز الحساب مكرر");eAdds().chart[v.code]=v.name;saveP();eApplyAdds()},done:async()=>eCoa()},
+    edit:{can:x=>!x.virt&&Object.prototype.hasOwnProperty.call(eAdds().chart,x.code),form:x=>({title:"تعديل الحساب "+x.code,hint:"للحسابات التي أضفتها أنت فقط",fields:()=>[{k:"name",label:"اسم الحساب",req:1,wide:1,v:x.name}],
+      submit:async v=>{eAdds().chart[x.code]=v.name;saveP();eApplyAdds()},done:async()=>eCoa()})},
+    cols:[{h:"الرمز",f:x=>esc(x.code),s:x=>x.code},{h:"الحساب",f:x=>esc(x.name),t:x=>x.name,s:x=>x.name}],
+    card:x=>'<div class="mut small n">'+esc(x.code)+'</div><b>'+esc(x.name)+'</b>',
+    group:x=>{const k=x.code.slice(0,1),r=byc[k];return{k,label:r?k+" — "+r.name:"المجموعة "+k}}});
 }
 function eGL(){
   const ls=[];DATA.trade.opening.forEach(l=>{if(l.a===E.glAcc)ls.push({date:"افتتاحي",name:"رصيد افتتاحي",d:l.d||0,c:l.c||0})});

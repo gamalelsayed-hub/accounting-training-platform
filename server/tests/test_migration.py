@@ -62,7 +62,7 @@ class Migration(unittest.TestCase):
     def test_all_rows_copied_identically(self):
         self.assertTrue(self.rep["ok"], {k: v for k, v in self.rep.items() if k != "rows"})
         rows = self.rep["rows"]
-        self.assertEqual(len(rows), 26)
+        self.assertEqual(len(rows), 28)
         for t, v in rows.items():
             self.assertEqual(v["sqlite_rows"], v["pg_rows"], t); self.assertTrue(v["digest_equal"], t)
         self.assertGreater(rows["journal_lines"]["pg_rows"], 100); self.assertGreater(rows["stock_moves"]["pg_rows"], 30)

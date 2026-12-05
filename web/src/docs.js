@@ -359,7 +359,11 @@ async function bCoa(){
     const gsum={};if(tb)rows.forEach(r=>{const v=bNum(bal[r.code]);for(let n=1;n<r.code.length;n++){const p=r.code.slice(0,n);if(!byc[p])gsum[p]=(gsum[p]||0)+v}});
     const tag=x=>(x.is_control?' <span class="chip">رقابة</span>':'')+(x.unapproved?' <span class="chip gold">غير معتمد</span>':'');
     const has=!!tb;
-    sysViews({id:"coa",title:"دليل الحسابات",mod:"الحسابات",badge:"الخادم",rows,treeRows:trows,key:x=>x.code,parent,label:x=>x.virt?'<span class="mut"><b class="n">'+esc(x.code)+'</b> — '+esc(x.name)+'</span>':'<b class="n">'+esc(x.code)+'</b> — '+esc(x.name)+tag(x),
+    const lastC=rows.length?rows[rows.length-1].code:"";
+    sysViews({id:"coa",title:"دليل الحسابات",mod:"الحسابات",badge:"الخادم",rows,add:{label:"+ حساب",title:"حساب جديد",hint:"1 أصول · 2 خصوم · 3 حقوق ملكية · 4 إيرادات · 5 مصروفات",
+        fields:()=>[{k:"code",label:"رمز الحساب",req:1,ltr:1,ph:"مثل 5450",hint:"3 إلى 6 أرقام ويبدأ برقم المجموعة"},{k:"name",label:"اسم الحساب",req:1,wide:1}],
+        submit:v=>API.req("POST",API.co("/accounts"),v),done:bCoa},
+      edit:{can:x=>!x.virt,form:x=>({title:"تعديل الحساب "+x.code,hint:"الاسم فقط؛ الرمز ثابت حفاظًا على سلامة القيود",fields:()=>[{k:"name",label:"اسم الحساب",req:1,wide:1,v:x.name}],submit:v=>API.req("PUT",API.co("/accounts/"+x.code),{name:v.name}),done:bCoa})},treeRows:trows,key:x=>x.code,parent,label:x=>x.virt?'<span class="mut"><b class="n">'+esc(x.code)+'</b> — '+esc(x.name)+'</span>':'<b class="n">'+esc(x.code)+'</b> — '+esc(x.name)+tag(x),
       tcell:x=>x.virt?(has?'<span class="n" title="مجموع أرصدة الحسابات تحتها">'+fmt(gsum[x.code]||0)+'</span>':""):has&&bal[x.code]!==undefined?'<span class="n">'+money(bal[x.code])+'</span>':"",
       search:x=>x.code+" "+x.name,
       cols:[{h:"الرمز",f:x=>esc(x.code),s:x=>x.code},{h:"الحساب",f:x=>esc(x.name)+tag(x),t:x=>x.name,s:x=>x.name}].concat(has?[{h:"الرصيد (مدين +)",n:1,f:x=>bal[x.code]!==undefined?money(bal[x.code]):"",t:x=>bal[x.code]||"",s:x=>bNum(bal[x.code]),sum:x=>bNum(bal[x.code])}]:[]),
@@ -370,10 +374,18 @@ async function bCoa(){
 async function bPartiesV(kind){
   const ar=kind==="customer"?"العملاء":"الموردون";bLoading(ar);
   try{
-    const [p,pb]=await Promise.all([API.req("GET",API.co("/parties")),API.req("GET",API.co("/reports/party-balances")).catch(()=>null)]);
+    const [p,pb,ac]=await Promise.all([API.req("GET",API.co("/parties")),API.req("GET",API.co("/reports/party-balances")).catch(()=>null),API.req("GET",API.co("/accounts"))]);
     const bal={};if(pb)(pb[kind+"s"]||[]).forEach(r=>bal[r.code]=r.balance);const has=!!pb;
     const rows=p.rows.filter(x=>x.kind===kind);
-    sysViews({id:"parties-"+kind,title:ar,mod:kind==="customer"?"المبيعات":"المشتريات",badge:"الخادم",rows,search:x=>x.code+" "+x.name+" "+(x.city||""),
+    const one=kind==="customer";
+    sysViews({id:"parties-"+kind,title:ar,mod:kind==="customer"?"المبيعات":"المشتريات",badge:"الخادم",rows,add:{label:one?"+ عميل":"+ مورد",title:one?"عميل جديد":"مورد جديد",hint:"يبدأ برصيد صفر؛ الأرصدة تأتي من المستندات والسندات",
+        fields:()=>[{k:"code",label:"الرمز",req:1,ltr:1,v:bNext(rows.map(x=>x.code),one?"C":"S")},{k:"name",label:one?"اسم العميل":"اسم المورد",req:1},{k:"city",label:"المدينة"},
+          {k:"account",label:one?"حساب الذمم المدينة":"حساب الذمم الدائنة",opts:ac.rows.filter(a=>a.code[0]===(one?"1":"2")).map(a=>[a.code,a.code+" — "+a.name]),blank:"الافتراضي للشركة",wide:1},
+          {k:"opening",label:"الرصيد الافتتاحي (اختياري)",num:1,ltr:1,hint:"يُسجَّل بقيد افتتاحي حقيقي مقابل حساب حقوق الملكية المختار، ولا يُضاف لاحقًا بعد أي حركة"},
+          {k:"offset",label:"الحساب المقابل",opts:ac.rows.filter(a=>a.code[0]==="3").map(a=>[a.code,a.code+" — "+a.name]),v:"3100"}],
+        submit:async v=>{await API.req("POST",API.co("/parties"),{kind,code:v.code,name:v.name,city:v.city,account:v.account||undefined});
+          if(v.opening&&+v.opening){try{await API.req("POST",API.co("/parties/"+v.code+"/opening"),{amount:v.opening,offset:v.offset||"3100"})}catch(e){throw new Error("أُضيف الطرف لكن تعذّر الرصيد الافتتاحي: "+(e.message||e)+"")}}},done:()=>bPartiesV(kind)},
+      edit:{can:()=>true,form:x=>({title:"تعديل "+x.code,hint:"الاسم والمدينة فقط؛ الرمز والأرصدة ثابتة",fields:()=>[{k:"name",label:one?"اسم العميل":"اسم المورد",req:1,v:x.name},{k:"city",label:"المدينة",v:x.city||""}],submit:v=>API.req("PUT",API.co("/parties/"+x.code),{name:v.name,city:v.city}),done:()=>bPartiesV(kind)})},search:x=>x.code+" "+x.name+" "+(x.city||""),
       cols:[{h:"الرمز",f:x=>esc(x.code),s:x=>x.code},{h:"الاسم",f:x=>esc(x.name),t:x=>x.name,s:x=>x.name},{h:"المدينة",f:x=>esc(x.city||""),t:x=>x.city||"",s:x=>x.city||""}].concat(has?[{h:kind==="customer"?"الرصيد المستحق":"المستحق لهم",n:1,f:x=>money(bal[x.code]||0),t:x=>bal[x.code]||0,s:x=>bNum(bal[x.code]),sum:x=>bNum(bal[x.code])}]:[]),
       card:x=>'<div class="mut small">'+esc(x.code)+'</div><b>'+esc(x.name)+'</b><div class="mut small">'+esc(x.city||"")+'</div>'+(has?'<div class="n vw-big">'+money(bal[x.code]||0)+'</div>':""),
       group:x=>({k:x.city||"~",label:x.city||"بدون مدينة"})});
@@ -382,8 +394,15 @@ async function bPartiesV(kind){
 async function bItemsV(){
   bLoading("الأصناف");
   try{
-    const i=await API.req("GET",API.co("/items"));
-    sysViews({id:"items",title:"الأصناف",mod:"المخزون",badge:"الخادم",rows:i.rows,search:x=>x.code+" "+x.name+" "+x.unit,
+    const [i,wh,ac]=await Promise.all([API.req("GET",API.co("/items")),API.req("GET",API.co("/warehouses")),API.req("GET",API.co("/accounts"))]);
+    sysViews({id:"items",title:"الأصناف",mod:"المخزون",badge:"الخادم",rows:i.rows,add:{label:"+ صنف",title:"صنف جديد",hint:"التكلفة من المتوسط المرجح عند الاستلام؛ المخزون الافتتاحي من الجرد والتسويات",
+        fields:()=>[{k:"code",label:"الرمز",req:1,ltr:1,v:bNext(i.rows.map(x=>x.code),"i")},{k:"name",label:"اسم الصنف",req:1},{k:"unit",label:"الوحدة",req:1,ph:"كيس، طن، متر…"},{k:"price",label:"سعر البيع",num:1,ltr:1,v:"0"},
+          {k:"oq",label:"كمية افتتاحية (اختياري)",num:1,ltr:1},{k:"oc",label:"تكلفة الوحدة الافتتاحية",num:1,ltr:1,hint:"تُسجَّل بقيد افتتاحي وحركة مخزون حقيقية، ويُفحص تطابق المخزون مع الأستاذ"},
+          {k:"ow",label:"المستودع",opts:wh.rows.map(w=>[w.code,w.code+" — "+w.name])},
+          {k:"offset",label:"الحساب المقابل",opts:ac.rows.filter(a=>a.code[0]==="3").map(a=>[a.code,a.code+" — "+a.name]),v:"3100"}],
+        submit:async v=>{await API.req("POST",API.co("/items"),{code:v.code,name:v.name,unit:v.unit,price:v.price});
+          if(v.oq&&+v.oq){if(!(+v.oc>0))throw new Error("أُضيف الصنف، لكن الرصيد الافتتاحي يحتاج تكلفة وحدة موجبة");try{await API.req("POST",API.co("/items/"+v.code+"/opening"),{warehouse:v.ow,qty:v.oq,cost:v.oc,offset:v.offset||"3100"})}catch(e){throw new Error("أُضيف الصنف لكن تعذّر الرصيد الافتتاحي: "+(e.message||e))}}},done:bItemsV},
+      edit:{can:()=>true,form:x=>({title:"تعديل "+x.code,hint:"الاسم وسعر البيع فقط؛ الوحدة والتكلفة ثابتتان",fields:()=>[{k:"name",label:"اسم الصنف",req:1,v:x.name},{k:"price",label:"سعر البيع",num:1,ltr:1,v:x.price}],submit:v=>API.req("PUT",API.co("/items/"+x.code),{name:v.name,price:v.price}),done:bItemsV})},search:x=>x.code+" "+x.name+" "+x.unit,
       cols:[{h:"الرمز",f:x=>esc(x.code),s:x=>x.code},{h:"الصنف",f:x=>esc(x.name),t:x=>x.name,s:x=>x.name},{h:"الوحدة",f:x=>esc(x.unit),t:x=>x.unit,s:x=>x.unit},{h:"سعر البيع",n:1,f:x=>money(x.price),t:x=>x.price,s:x=>bNum(x.price)}],
       card:x=>'<div class="mut small">'+esc(x.code)+'</div><b>'+esc(x.name)+'</b><div class="mut small">'+esc(x.unit)+'</div><div class="n vw-big">'+money(x.price)+'</div>',
       group:x=>({k:x.unit,label:"الوحدة: "+x.unit})});
@@ -395,7 +414,11 @@ async function bWhsV(){
     const [b,w]=await Promise.all([API.req("GET",API.co("/branches")),API.req("GET",API.co("/warehouses"))]);
     const bn=Object.fromEntries(b.rows.map(x=>[x.id,x]));
     const rows=b.rows.map(x=>({k:"b"+x.id,kind:"فرع",code:x.code,name:x.name,par:null,branch:x.id})).concat(w.rows.map(x=>({k:"w"+x.id,kind:"مستودع",code:x.code,name:x.name,par:"b"+x.branch_id,branch:x.branch_id,acct:x.stock_account})));
-    sysViews({id:"whs",title:"الفروع والمستودعات",mod:"المخزون",badge:"الخادم",rows,key:x=>x.k,parent:x=>x.par,search:x=>x.code+" "+x.name,
+    const ac=await API.req("GET",API.co("/accounts"));
+    sysViews({id:"whs",title:"الفروع والمستودعات",mod:"المخزون",badge:"الخادم",rows,add:[
+      {label:"+ فرع",title:"فرع جديد",fields:()=>[{k:"code",label:"الرمز",req:1,ltr:1,v:bNext(b.rows.map(x=>x.code),"B")},{k:"name",label:"اسم الفرع",req:1}],submit:v=>API.req("POST",API.co("/branches"),v),done:bWhsV},
+      {label:"+ مستودع",title:"مستودع جديد",hint:"يحتاج فرعًا موجودًا",fields:()=>[{k:"code",label:"الرمز",req:1,ltr:1,v:bNext(w.rows.map(x=>x.code),"W")},{k:"name",label:"اسم المستودع",req:1},{k:"branch",label:"الفرع",req:1,opts:b.rows.map(x=>[x.code,x.code+" — "+x.name])},
+        {k:"stock_account",label:"حساب المخزون",opts:ac.rows.filter(a=>a.code[0]==="1").map(a=>[a.code,a.code+" — "+a.name]),blank:"بدون",wide:1}],submit:v=>API.req("POST",API.co("/warehouses"),{...v,stock_account:v.stock_account||undefined}),done:bWhsV}],key:x=>x.k,parent:x=>x.par,search:x=>x.code+" "+x.name,
       label:x=>(x.par?"":"<b>")+'<span class="n">'+esc(x.code)+'</span> — '+esc(x.name)+(x.par?"":"</b>"),tcell:x=>x.acct?'<span class="mut small">حساب المخزون '+esc(x.acct)+'</span>':'<span class="chip">'+x.kind+'</span>',
       cols:[{h:"النوع",f:x=>x.kind,s:x=>x.kind},{h:"الرمز",f:x=>esc(x.code),s:x=>x.code},{h:"الاسم",f:x=>esc(x.name),t:x=>x.name,s:x=>x.name},{h:"حساب المخزون",f:x=>esc(x.acct||""),t:x=>x.acct||"",s:x=>x.acct||""}],
       card:x=>'<span class="chip">'+x.kind+'</span><div class="mut small">'+esc(x.code)+'</div><b>'+esc(x.name)+'</b>'+(x.acct?'<div class="mut small">حساب المخزون '+esc(x.acct)+'</div>':""),
@@ -469,4 +492,148 @@ function bPrintDoc(K,d,url){
   const r=document.createElement("div");r.id="pdoc-root";r.innerHTML=h;document.body.appendChild(r);document.body.classList.add("printing-doc");
   const done=()=>{document.body.classList.remove("printing-doc");r.remove()};
   addEventListener("afterprint",done,{once:true});setTimeout(()=>window.print(),50);
+}
+
+/* اقتراح الرمز التالي: أكبر رقم في آخر الرمز + 1 */
+function bNext(codes,prefix){let m=0;codes.forEach(c=>{const r=String(c).match(/(\d+)$/);if(r)m=Math.max(m,+r[1])});return prefix+(m+1)}
+
+/* ===== إدارة الحالات (مدير المنصة): حالات قيود لأي نشاط تُحفظ في الخادم وتظهر للمتدربين بوسم «مخصصة» ===== */
+const CA_LV={beginner:"مبتدئ",intermediate:"متوسط",advanced:"متقدم"};
+const CA_NAT={"1":["أصول",1],"2":["خصوم",-1],"3":["حقوق ملكية",-1],"4":["إيرادات",-1],"5":["مصروفات",1]};   // الإشارة: +1 تزيد بالمدين، -1 تزيد بالدائن
+let CA=null,CAF="all";
+const caNew=()=>({act:"trade",level:"beginner",screen:"",situation:"",explanation:"",entries:[[{a:"",d:"",c:""},{a:"",d:"",c:""}]],edit:null});
+const caN=x=>{const v=parseFloat(String(x||"").replace(/,/g,""));return isFinite(v)?v:0};
+async function vCasesAdmin(){
+  const c=API.cfg();
+  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn pri" disabled>قيود سريعة</button><button class="btn" id="tab-days">أيام ERP</button></div>'+h;$("#tab-days").onclick=()=>{DY=null;vDaysAdmin()}};
+  if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول في «الربط بالخلفية» بحساب مدير المنصة أولًا.</p><a class="btn pri" href="#/erp/backend">الربط بالخلفية</a></div>');return}
+  page('<p class="mut" style="margin-top:14px">جارٍ التحميل من الخادم…</p>');
+  let r;try{r=await API.req("GET","/api/admin/cases")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
+  const cs=r.cases.filter(x=>CAF==="all"||x.activity===CAF);
+  page('<div class="card" style="margin-top:14px"><p class="mut small">حالات تضيفها أنت لأي نشاط. تُحفظ مسودة لا يراها غيرك حتى تضغط «نشر»، وبعد النشر تظهر لجميع المتدربين في «قيود سريعة» بوسم «مخصصة»، ولا تدخل الاختبارات ولا الشهادات ولا أرقام المنصة، وتبقى الحالات الـ 77 الثابتة كما هي.</p>'+
+    '<div class="row sp" style="margin:10px 0"><div class="row"><label for="caf" class="mut">النشاط</label><select id="caf"><option value="all">الكل</option>'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(CAF===k?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select></div><button class="btn pri" id="can">+ حالة جديدة</button></div>'+
+    '<div class="tblw"><table class="tbl"><tr><th>الرمز</th><th>النشاط</th><th>المستوى</th><th>الموقف</th><th class="n">القيود</th><th>الحالة</th><th></th></tr>'+
+    (cs.length?cs.map(x=>'<tr><td><b>'+esc(x.code)+'</b></td><td>'+esc(DATA[x.activity]?DATA[x.activity].name:x.activity)+'</td><td>'+CA_LV[x.level]+'</td><td>'+esc(x.situation)+'</td><td class="n">'+x.entries.length+'</td><td>'+(x.active?'<span class="chip ok">منشورة للجميع</span>':'<span class="chip">مسودة (أنت فقط)</span>')+'</td><td><button class="btn small ca-ed" data-a="'+x.activity+'" data-c="'+x.code+'">تعديل</button> <button class="btn small ca-tg" data-a="'+x.activity+'" data-c="'+x.code+'" data-v="'+(x.active?0:1)+'">'+(x.active?"إلغاء النشر":"نشر")+'</button></td></tr>').join(""):'<tr><td colspan="7" class="mut">لا توجد حالات مخصصة بعد.</td></tr>')+'</table></div></div>');
+  $("#caf").onchange=e=>{CAF=e.target.value;vCasesAdmin()};
+  $("#can").onclick=()=>{CA=caNew();if(CAF!=="all")CA.act=CAF;caForm()};
+  document.querySelectorAll(".ca-ed").forEach(b=>b.onclick=()=>{const x=r.cases.find(y=>y.activity===b.dataset.a&&y.code===b.dataset.c);
+    CA={act:x.activity,level:x.level,screen:x.screen,situation:x.situation,explanation:x.explanation,edit:x.code,entries:x.entries.map(e=>e.map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})))};caForm()});
+  document.querySelectorAll(".ca-tg").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await API.req("PUT","/api/admin/cases/"+b.dataset.a+"/"+b.dataset.c,{active:b.dataset.v==="1"});await loadCustomCases();vCasesAdmin()}catch(e){b.disabled=false;alert(e.message)}});
+}
+function caForm(){
+  const A=CA,ch=DATA[A.act].chart,opts=Object.entries(ch).sort();
+  const acc=(v)=>'<option value="">— اختر الحساب —</option>'+opts.map(([k,n])=>'<option value="'+k+'"'+(k===v?" selected":"")+'>'+k+" — "+esc(n)+'</option>').join("");
+  const ents=A.entries.map((e,i)=>'<div class="ca-ent"><div class="row sp"><b>القيد '+(i+1)+'</b>'+(A.entries.length>1?'<button class="btn small ca-xe" type="button" data-i="'+i+'">حذف القيد</button>':'')+'</div>'+
+    '<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>'+e.map((l,j)=>'<tr><td><select class="ca-a" data-i="'+i+'" data-j="'+j+'" aria-label="الحساب">'+acc(l.a)+'</select></td><td class="n"><input class="ca-d" data-i="'+i+'" data-j="'+j+'" dir="ltr" inputmode="decimal" aria-label="مدين" value="'+esc(l.d)+'"></td><td class="n"><input class="ca-c" data-i="'+i+'" data-j="'+j+'" dir="ltr" inputmode="decimal" aria-label="دائن" value="'+esc(l.c)+'"></td><td>'+(e.length>2?'<button class="btn small ca-xl" type="button" data-i="'+i+'" data-j="'+j+'" aria-label="حذف السطر">✕</button>':'')+'</td></tr>').join("")+'</table></div>'+
+    '<div class="row" style="margin-top:8px"><button class="btn small ca-al" type="button" data-i="'+i+'">+ سطر</button><span class="ca-bal" data-i="'+i+'"></span></div></div>').join("");
+  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">'+(A.edit?"تعديل الحالة "+esc(A.edit):"حالة جديدة")+'</h1><button class="btn" id="cab" type="button">رجوع للقائمة</button></div>'+
+    '<div style="margin-top:10px">'+fPick()+'</div><div class="dpage" data-dc="'+docColor()+'" style="margin-top:12px"><div class="fdoc">'+
+    fSec(1,"بيانات الحالة",fGrid('<div class="fld"><label for="ca-act">النشاط</label><select id="ca-act"'+(A.edit?" disabled":"")+'>'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(k===A.act?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select></div>'+
+      '<div class="fld"><label for="ca-lv">المستوى</label><select id="ca-lv">'+Object.entries(CA_LV).map(([k,v])=>'<option value="'+k+'"'+(k===A.level?" selected":"")+'>'+v+'</option>').join("")+'</select></div>'+
+      '<div class="fld wide"><label for="ca-scr">الشاشة / المستند</label><input id="ca-scr" value="'+esc(A.screen)+'" placeholder="مثل: فاتورة مبيعات، سند قبض، قيد يومية"></div>'+
+      '<div class="fld wide"><label for="ca-sit">الموقف <span class="mut">*</span></label><textarea id="ca-sit" rows="3" placeholder="اكتب ما حدث بلغة المتدرب، مع المبالغ">'+esc(A.situation)+'</textarea></div>'+
+      '<div class="fld wide"><label for="ca-exp">الشرح بعد الحل</label><textarea id="ca-exp" rows="2" placeholder="لماذا هذا القيد؟ (يظهر للمتدرب بعد المحاولة)">'+esc(A.explanation)+'</textarea></div>'),"أساسيات الحالة")+
+    fSec(2,"القيود المتوقعة",ents+'<button class="btn" id="cae" type="button">+ قيد</button>',"كل قيد يجب أن يتوازن، وحساباته من دليل النشاط")+
+    fSec(3,"أثر القيود (يُحسب من طبيعة كل حساب)",'<div id="ca-prev"></div>',"للمراجعة قبل الحفظ")+
+    '<div class="fm-bar"><button class="btn pri" id="cas" type="button">'+(A.edit?"حفظ التعديل":"حفظ الحالة")+'</button><span id="cam" role="alert"></span></div></div></div>';
+  fPickWire();
+  const rd=()=>{A.level=$("#ca-lv").value;A.screen=$("#ca-scr").value;A.situation=$("#ca-sit").value;A.explanation=$("#ca-exp").value;
+    document.querySelectorAll(".ca-a").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].a=x.value);
+    document.querySelectorAll(".ca-d").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].d=x.value);
+    document.querySelectorAll(".ca-c").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].c=x.value)};
+  const redo=f=>()=>{rd();f();caForm()};
+  $("#cab").onclick=()=>{CA=null;vCasesAdmin()};
+  $("#ca-act").onchange=e=>{rd();A.act=e.target.value;A.entries=A.entries.map(en=>en.map(l=>({a:"",d:l.d,c:l.c})));caForm()};
+  $("#cae").onclick=redo(()=>A.entries.push([{a:"",d:"",c:""},{a:"",d:"",c:""}]));
+  document.querySelectorAll(".ca-xe").forEach(b=>b.onclick=redo(()=>A.entries.splice(+b.dataset.i,1)));
+  document.querySelectorAll(".ca-al").forEach(b=>b.onclick=redo(()=>A.entries[+b.dataset.i].push({a:"",d:"",c:""})));
+  document.querySelectorAll(".ca-xl").forEach(b=>b.onclick=redo(()=>A.entries[+b.dataset.i].splice(+b.dataset.j,1)));
+  $("#app").oninput=$("#app").onchange=e=>{if(e.target.closest(".ca-ent")||e.target.id==="ca-lv"){rd();caRefresh()}};
+  const save=async(pub)=>{
+    rd();const g=$("#cas");g.disabled=true;$("#cam").innerHTML="";
+    const body={activity:A.act,level:A.level,screen:A.screen,situation:A.situation,explanation:A.explanation,entries:A.entries.map(e=>e.filter(l=>l.a||l.d||l.c).map(l=>({a:l.a,d:l.d||"0",c:l.c||"0"})))};if(pub)body.publish=true;
+    try{await API.req(A.edit?"PUT":"POST",A.edit?"/api/admin/cases/"+A.act+"/"+A.edit:"/api/admin/cases",body);await loadCustomCases();CA=null;vCasesAdmin()}
+    catch(x){g.disabled=false;$("#cam").innerHTML=errBox(x)}
+  };
+  $("#cas").onclick=()=>save(false);if($("#casp"))$("#casp").onclick=()=>save(true);
+  caRefresh();
+}
+function caRefresh(){
+  const A=CA,ch=DATA[A.act].chart,T={"1":0,"2":0,"3":0,"4":0,"5":0};let lines=[],tdAll=0;
+  A.entries.forEach((e,i)=>{
+    let td=0,tc=0;e.forEach(l=>{td+=caN(l.d);tc+=caN(l.c);if(l.a&&(caN(l.d)||caN(l.c)))lines.push(l)});
+    const el=document.querySelector('.ca-bal[data-i="'+i+'"]'),df=Math.round((td-tc)*100)/100;
+    if(el)el.innerHTML=td===0&&tc===0?'<span class="mut small">أدخل المبالغ</span>':df===0?'<span class="chip ok">متوازن · '+fmt(td)+'</span>':'<span class="chip bad">غير متوازن · الفرق '+fmt(Math.abs(df))+(df>0?" في المدين":" في الدائن")+'</span>';
+    tdAll+=td;
+  });
+  const rows=lines.map(l=>{const n=CA_NAT[l.a[0]]||["—",1],v=(caN(l.d)-caN(l.c))*n[1];if(CA_NAT[l.a[0]])T[l.a[0]]+=v;
+    return'<tr><td>'+l.a+" — "+esc(ch[l.a]||"")+'</td><td>'+n[0]+'</td><td>'+(caN(l.d)?"مدين":"دائن")+' '+fmt(caN(l.d)||caN(l.c))+'</td><td>'+(v>0?'<span class="chip ok">يزيد '+fmt(v)+'</span>':'<span class="chip bad">ينقص '+fmt(-v)+'</span>')+'</td></tr>'}).join("");
+  const ni=T[4]-T[5];
+  $("#ca-prev").innerHTML=lines.length?'<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th>طبيعته</th><th>الحركة</th><th>الأثر على رصيده</th></tr>'+rows+'</table></div>'+
+    '<div class="grid g3" style="margin-top:12px"><div class="kpi">ميزان المراجعة<b>مدين = دائن = '+fmt(tdAll)+'</b></div><div class="kpi">قائمة الدخل<b>صافي الربح '+(ni>=0?"+":"−")+fmt(Math.abs(ni))+'</b></div>'+
+    '<div class="kpi">المركز المالي<b>أصول '+(T[1]>=0?"+":"−")+fmt(Math.abs(T[1]))+' · خصوم '+(T[2]>=0?"+":"−")+fmt(Math.abs(T[2]))+' · حقوق ملكية '+((T[3]+ni)>=0?"+":"−")+fmt(Math.abs(T[3]+ni))+'</b></div></div>':'<p class="mut small">أضف سطورًا بحسابات ومبالغ لترى الأثر.</p>';
+}
+
+/* ===== أيام ERP للمالك: مهام قيود يومية، كل مهمة مرتبطة بحالة أو بقيد خاص ===== */
+let DY=null;
+const dyNew=()=>({edit:null,title:"",date:"2026-03-01",story:"",att:"",tasks:[{text:"",ref:"",lines:[{a:"",d:"",c:""},{a:"",d:"",c:""}]}]});
+async function vDaysAdmin(){
+  const c=API.cfg();
+  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn" id="tab-cases">قيود سريعة</button><button class="btn pri" disabled>أيام ERP</button></div>'+h;$("#tab-cases").onclick=()=>vCasesAdmin()};
+  if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول بحساب مدير المنصة أولًا.</p></div>');return}
+  page('<p class="mut" style="margin-top:14px">جارٍ التحميل…</p>');
+  let r;try{r=await API.req("GET","/api/admin/days")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
+  page('<div class="card" style="margin-top:14px"><p class="mut small">يوم عمل في الشركة التجارية (ERP) تنشئه أنت: قصة ومرفقات ومهام قيود يومية. كل مهمة مرتبطة بحالة موجودة أو بقيد خاص بها. يُحفظ مسودة حتى «نشر»، وبعد النشر يظهر لجميع المتدربين في «ملفات الحالات». لا يمسّ الأيام T01–T17. لا يُفحص اليوم المنشور على الخلفية قبل نشره.</p>'+
+    '<div class="row" style="margin:10px 0"><button class="btn pri" id="dyn">+ يوم جديد</button></div><div class="tblw"><table class="tbl"><tr><th>الرمز</th><th>العنوان</th><th>التاريخ</th><th class="n">المهام</th><th>الحالة</th><th></th></tr>'+
+    (r.days.length?r.days.map(x=>'<tr><td><b>'+esc(x.id)+'</b></td><td>'+esc(x.title)+'</td><td>'+esc(x.date)+'</td><td class="n">'+x.tasks.length+'</td><td>'+(x.active?'<span class="chip ok">منشور للجميع</span>':'<span class="chip">مسودة (أنت فقط)</span>')+'</td><td><button class="btn small dy-ed" data-c="'+x.id+'">تعديل</button> <button class="btn small dy-tg" data-c="'+x.id+'" data-v="'+(x.active?0:1)+'">'+(x.active?"إلغاء النشر":"نشر")+'</button></td></tr>').join(""):'<tr><td colspan="6" class="mut">لا توجد أيام مخصصة بعد.</td></tr>')+'</table></div></div>');
+  $("#dyn").onclick=()=>{DY=dyNew();dyForm()};
+  document.querySelectorAll(".dy-ed").forEach(b=>b.onclick=()=>{const x=r.days.find(y=>y.id===b.dataset.c);
+    DY={edit:x.id,title:x.title,date:x.date,story:x.story,att:x.raw_att.join("\n"),tasks:x.raw_tasks.map(t=>({text:t.text,ref:t.ref||"",lines:t.entries?t.entries[0].map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})):[{a:"",d:"",c:""},{a:"",d:"",c:""}]}))};dyForm()});
+  document.querySelectorAll(".dy-tg").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await API.req("PUT","/api/admin/days/"+b.dataset.c,{active:b.dataset.v==="1"});await loadCustomCases();vDaysAdmin()}catch(e){b.disabled=false;alert(e.message)}});
+}
+function dyForm(){
+  $("#app").onchange=null;
+  const A=DY,ch=DATA.trade.chart,accs=Object.entries(ch).sort();
+  const aopt=v=>'<option value="">— اختر الحساب —</option>'+accs.map(([k,n])=>'<option value="'+k+'"'+(k===v?" selected":"")+'>'+k+" — "+esc(n)+'</option>').join("");
+  const ropt=v=>'<option value="">قيد خاص بهذه المهمة</option><optgroup label="الحالات الثابتة">'+DATA.trade.cases.map(x=>'<option value="'+x.code+'"'+(x.code===v?" selected":"")+'>'+x.code+" — "+esc((x.situation||"").slice(0,50))+'</option>').join("")+'</optgroup>'+
+    ((DATA.trade.custom||[]).length?'<optgroup label="حالاتي المخصصة">'+DATA.trade.custom.map(x=>'<option value="'+x.code+'"'+(x.code===v?" selected":"")+'>'+x.code+" — "+esc(x.situation.slice(0,50))+'</option>').join("")+'</optgroup>':"");
+  const tk=A.tasks.map((t,i)=>'<div class="ca-ent"><div class="row sp"><b>المهمة '+(i+1)+'</b>'+(A.tasks.length>1?'<button class="btn small dy-xt" type="button" data-i="'+i+'">حذف المهمة</button>':'')+'</div>'+
+    fGrid('<div class="fld wide"><label>نص المهمة</label><input class="dy-tx" data-i="'+i+'" value="'+esc(t.text)+'" placeholder="مثل: أنشئ قيد يومية لاستحقاق إيجار 3 أشهر"></div><div class="fld wide"><label>القيد المتوقع</label><select class="dy-rf" data-i="'+i+'">'+ropt(t.ref)+'</select></div>')+
+    (t.ref?'':'<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>'+t.lines.map((l,j)=>'<tr><td><select class="dy-a" data-i="'+i+'" data-j="'+j+'" aria-label="الحساب">'+aopt(l.a)+'</select></td><td class="n"><input class="dy-d" data-i="'+i+'" data-j="'+j+'" dir="ltr" inputmode="decimal" aria-label="مدين" value="'+esc(l.d)+'"></td><td class="n"><input class="dy-c" data-i="'+i+'" data-j="'+j+'" dir="ltr" inputmode="decimal" aria-label="دائن" value="'+esc(l.c)+'"></td><td>'+(t.lines.length>2?'<button class="btn small dy-xl" type="button" data-i="'+i+'" data-j="'+j+'" aria-label="حذف السطر">✕</button>':'')+'</td></tr>').join("")+'</table></div><div class="row" style="margin-top:8px"><button class="btn small dy-al" type="button" data-i="'+i+'">+ سطر</button><span class="dy-bal" data-i="'+i+'"></span></div>')+'</div>').join("");
+  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">'+(A.edit?"تعديل اليوم "+esc(A.edit):"يوم ERP جديد")+'</h1><button class="btn" id="dyb" type="button">رجوع للقائمة</button></div>'+
+    '<div style="margin-top:10px">'+fPick()+'</div><div class="dpage" data-dc="'+docColor()+'" style="margin-top:12px"><div class="fdoc">'+
+    fSec(1,"بيانات اليوم",fGrid('<div class="fld wide"><label for="dy-ti">العنوان <span class="mut">*</span></label><input id="dy-ti" value="'+esc(A.title)+'"></div><div class="fld"><label for="dy-dt">تاريخ اليوم</label><input id="dy-dt" type="date" dir="ltr" value="'+esc(A.date)+'"></div>'+
+      '<div class="fld wide"><label for="dy-st">القصة <span class="mut">*</span></label><textarea id="dy-st" rows="4" placeholder="ماذا حدث في هذا اليوم؟ وما المطلوب من المتدرب؟">'+esc(A.story)+'</textarea></div>'+
+      '<div class="fld wide"><label for="dy-at">المرفقات (سطر لكل بند)</label><textarea id="dy-at" rows="4" placeholder="العميل: …&#10;المبلغ: …">'+esc(A.att)+'</textarea></div>'),"قصة اليوم والمستند المرفق")+
+    fSec(2,"مهام اليوم",tk+'<button class="btn" id="dyt" type="button">+ مهمة</button>',"كل مهمة قيد يومية؛ اربطها بحالة موجودة أو اكتب قيدها")+
+    fSec(3,"الأثر المتوقع لليوم كله",'<div id="dy-prev"></div>',"مجموع أثر كل المهام؛ هذا ما يقارنه «تحقق»")+
+    '<div class="fm-bar"><button class="btn" id="dys" type="button">'+(A.edit?"حفظ التعديل":"حفظ كمسودة")+'</button>'+(A.edit?'':'<button class="btn pri" id="dysp" type="button">حفظ ونشر للجميع</button>')+'<span id="dym" role="alert"></span></div></div></div>';
+  fPickWire();
+  const rd=()=>{A.title=$("#dy-ti").value;A.date=$("#dy-dt").value;A.story=$("#dy-st").value;A.att=$("#dy-at").value;
+    document.querySelectorAll(".dy-tx").forEach(x=>A.tasks[+x.dataset.i].text=x.value);document.querySelectorAll(".dy-rf").forEach(x=>A.tasks[+x.dataset.i].ref=x.value);
+    document.querySelectorAll(".dy-a").forEach(x=>A.tasks[+x.dataset.i].lines[+x.dataset.j].a=x.value);document.querySelectorAll(".dy-d").forEach(x=>A.tasks[+x.dataset.i].lines[+x.dataset.j].d=x.value);document.querySelectorAll(".dy-c").forEach(x=>A.tasks[+x.dataset.i].lines[+x.dataset.j].c=x.value)};
+  const redo=f=>()=>{rd();f();dyForm()};
+  $("#dyb").onclick=()=>{DY=null;vDaysAdmin()};
+  $("#dyt").onclick=redo(()=>A.tasks.push({text:"",ref:"",lines:[{a:"",d:"",c:""},{a:"",d:"",c:""}]}));
+  document.querySelectorAll(".dy-xt").forEach(b=>b.onclick=redo(()=>A.tasks.splice(+b.dataset.i,1)));
+  document.querySelectorAll(".dy-al").forEach(b=>b.onclick=redo(()=>A.tasks[+b.dataset.i].lines.push({a:"",d:"",c:""})));
+  document.querySelectorAll(".dy-xl").forEach(b=>b.onclick=redo(()=>A.tasks[+b.dataset.i].lines.splice(+b.dataset.j,1)));
+  document.querySelectorAll(".dy-rf").forEach(x=>x.onchange=redo(()=>{}));
+  $("#app").oninput=e=>{if(e.target.closest(".ca-ent")&&!e.target.classList.contains("dy-rf")){rd();dyRefresh()}};
+  const save=async pub=>{rd();const g=$("#dys");g.disabled=true;$("#dym").innerHTML="";
+    const body={title:A.title,date:A.date,story:A.story,att:A.att.split("\n").map(x=>x.trim()).filter(Boolean),
+      tasks:A.tasks.map(t=>t.ref?{text:t.text,ref:t.ref}:{text:t.text,entries:[t.lines.filter(l=>l.a||l.d||l.c).map(l=>({a:l.a,d:l.d||"0",c:l.c||"0"}))]})};if(pub)body.publish=true;
+    try{await API.req(A.edit?"PUT":"POST",A.edit?"/api/admin/days/"+A.edit:"/api/admin/days",body);await loadCustomCases();DY=null;vDaysAdmin()}catch(x){g.disabled=false;$("#dym").innerHTML=errBox(x)}};
+  $("#dys").onclick=()=>save(false);if($("#dysp"))$("#dysp").onclick=()=>save(true);
+  dyRefresh();
+}
+function dyRefresh(){
+  const A=DY,ch=DATA.trade.chart,L=[];
+  A.tasks.forEach((t,i)=>{
+    if(t.ref){const cs=DATA.trade.cases.find(x=>x.code===t.ref)||(DATA.trade.custom||[]).find(x=>x.code===t.ref);if(cs)cs.entries.flat().forEach(l=>L.push({a:l.a,d:l.d||0,c:l.c||0}));return}
+    let td=0,tc=0;t.lines.forEach(l=>{td+=caN(l.d);tc+=caN(l.c);if(l.a&&(caN(l.d)||caN(l.c)))L.push({a:l.a,d:caN(l.d),c:caN(l.c)})});
+    const el=document.querySelector('.dy-bal[data-i="'+i+'"]'),df=Math.round((td-tc)*100)/100;
+    if(el)el.innerHTML=td===0&&tc===0?'<span class="mut small">أدخل المبالغ</span>':df===0?'<span class="chip ok">متوازن · '+fmt(td)+'</span>':'<span class="chip bad">غير متوازن · الفرق '+fmt(Math.abs(df))+'</span>'});
+  const nt=net(L),ks=Object.keys(nt).sort();
+  $("#dy-prev").innerHTML=ks.length?'<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+ks.map(k=>'<tr><td>'+k+" — "+esc(ch[k]||"")+'</td><td class="n">'+(nt[k]>0?fmt(nt[k]):"")+'</td><td class="n">'+(nt[k]<0?fmt(-nt[k]):"")+'</td></tr>').join("")+'</table></div>':'<p class="mut small">اربط مهامًا بحالات أو أدخل قيودًا لترى الأثر.</p>';
 }

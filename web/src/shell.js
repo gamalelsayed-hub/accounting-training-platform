@@ -240,13 +240,13 @@ function sysViews(o){
   const txt=h=>{const t=document.createElement("div");t.innerHTML=h;return t.textContent.trim()};
   const bySearch=r=>!st.q||o.search(r).toLowerCase().includes(st.q.toLowerCase());
   $("#erpmain").innerHTML='<div class="pg-h"><div><div class="crumb">'+esc(o.mod||"")+'</div><h2>'+o.title+(o.badge?' <span class="chip gold">'+o.badge+'</span>':'')+'</h2></div>'+
-    '<div class="seg vw-sw" role="group" aria-label="طريقة العرض">'+modes.map(m=>'<button type="button" data-m="'+m+'" aria-pressed="false">'+VW_MODES[m]+'</button>').join("")+'</div></div>'+
+    '<div class="row">'+[].concat(o.add||[]).map((a,i)=>'<button class="btn pri vw-add" data-i="'+i+'" type="button" aria-expanded="false">'+a.label+'</button>').join("")+'<div class="seg vw-sw" role="group" aria-label="طريقة العرض">'+modes.map(m=>'<button type="button" data-m="'+m+'" aria-pressed="false">'+VW_MODES[m]+'</button>').join("")+'</div></div></div><div id="vw-form"></div>'+
     '<div class="card" style="padding:12px 14px"><div class="tool"><input type="text" class="q" id="vw-q" placeholder="بحث…" value="'+esc(st.q)+'">'+
     '<button class="btn" id="vw-ex" type="button" hidden>فتح الكل</button><button class="btn" id="vw-co" type="button" hidden>طي الكل</button>'+
     '<button class="btn" id="vw-csv" type="button">تصدير CSV</button><span class="cnt" id="vw-c"></span></div><div id="vw-b"></div></div>';
   const rows=()=>o.rows.filter(bySearch);
-  const tbl=(rs,foot)=>'<div class="tblw"><table class="tbl vw-t"><thead><tr>'+o.cols.map((c,i)=>'<th class="'+(c.n?"n":"")+'" data-c="'+i+'"'+(c.s?' tabindex="0"':'')+'>'+c.h+(st.sort===i?' <span class="ar">'+(st.dir>0?"▲":"▼")+'</span>':'')+'</th>').join("")+'</tr></thead><tbody>'+
-    (rs.length?rs.map(x=>'<tr'+(o.href?' data-h="'+esc(o.href(x))+'"':'')+'>'+o.cols.map(c=>'<td class="'+(c.n?"n":"")+'">'+c.f(x)+'</td>').join("")+'</tr>').join(""):'<tr><td colspan="'+o.cols.length+'" class="mut">لا توجد بيانات مطابقة.</td></tr>')+(foot||"")+'</tbody></table></div>';
+  const tbl=(rs,foot)=>'<div class="tblw"><table class="tbl vw-t"><thead><tr>'+o.cols.map((c,i)=>'<th class="'+(c.n?"n":"")+'" data-c="'+i+'"'+(c.s?' tabindex="0"':'')+'>'+c.h+(st.sort===i?' <span class="ar">'+(st.dir>0?"▲":"▼")+'</span>':'')+'</th>').join("")+''+(o.edit?'<th></th>':'')+'</tr></thead><tbody>'+
+    (rs.length?rs.map(x=>'<tr'+(o.href?' data-h="'+esc(o.href(x))+'"':'')+'>'+o.cols.map(c=>'<td class="'+(c.n?"n":"")+'">'+c.f(x)+'</td>').join("")+(o.edit?'<td class="vw-eb">'+(o.edit.can(x)?'<button class="btn small vw-ed" type="button" data-k="'+esc(o.key?o.key(x):(x.code!==undefined?x.code:x.id))+'" aria-label="تعديل">تعديل</button>':'')+'</td>':'')+'</tr>').join(""):'<tr><td colspan="'+(o.cols.length+(o.edit?1:0))+'" class="mut">لا توجد بيانات مطابقة.</td></tr>')+(foot||"")+'</tbody></table></div>';
   const sorted=rs=>{if(st.sort===null)return rs;const c=o.cols[st.sort];return rs.slice().sort((a,b)=>{const x=c.s(a),y=c.s(b);return(x>y?1:x<y?-1:0)*st.dir})};
   const sums=rs=>o.cols.map(c=>c.sum?rs.reduce((a,x)=>a+(+c.sum(x)||0),0):null);
   const sumRow=(lab,rs,cls)=>{const s=sums(rs);return s.some(v=>v!==null)?'<tr class="'+cls+'">'+o.cols.map((c,i)=>'<td class="'+(c.n?"n":"")+'">'+(i===0?lab:(s[i]===null?"":fmt(s[i])))+'</td>').join("")+'</tr>':""};
@@ -267,11 +267,12 @@ function sysViews(o){
       if(st.q){const par=new Map(TR.map(x=>[o.key(x),o.parent(x)]));rs.forEach(x=>{let k=o.key(x);while(k!==null&&k!==undefined&&!hit.has(k)){hit.add(k);k=par.get(k)}})}
       const out=[],walk=(p,d)=>{(kids.get(p)||[]).forEach(x=>{const k=o.key(x),has=(kids.get(k)||[]).length>0;if(st.q&&!hit.has(k))return;const shut=!st.q&&st.shut[k];
         out.push('<div class="vw-n" role="treeitem" style="--d:'+d+'"'+(has?' aria-expanded="'+!shut+'"':'')+'>'+(has?'<button type="button" class="vw-tg" data-k="'+esc(k)+'" aria-label="فتح أو طي">'+(shut?"▸":"▾")+'</button>':'<span class="vw-tg"></span>')+
-          '<span class="vw-l"'+(o.href?' data-h="'+esc(o.href(x))+'"':'')+'>'+o.label(x)+'</span>'+(o.tcell?'<span class="vw-x">'+o.tcell(x)+'</span>':'')+'</div>');if(has&&!shut)walk(k,d+1)})};
+          '<span class="vw-l"'+(o.href?' data-h="'+esc(o.href(x))+'"':'')+'>'+o.label(x)+'</span>'+(o.tcell?'<span class="vw-x">'+o.tcell(x)+'</span>':'')+(o.edit&&!x.virt&&o.edit.can(x)?'<button class="btn small vw-ed" type="button" data-k="'+esc(o.key(x))+'" aria-label="تعديل">تعديل</button>':'')+'</div>');if(has&&!shut)walk(k,d+1)})};
       walk(null,0);b.innerHTML='<div class="vw-tree" role="tree">'+(out.join("")||'<p class="mut">لا توجد بيانات مطابقة.</p>')+'</div>';
     }
     b.querySelectorAll("th[data-c]").forEach(h=>h.onclick=()=>{const i=+h.dataset.c;if(!o.cols[i].s)return;if(st.sort===i)st.dir=-st.dir;else{st.sort=i;st.dir=1}draw()});
     b.querySelectorAll("[data-h]").forEach(t=>t.onclick=e=>{if(e.target.closest("a,button"))return;location.hash=t.dataset.h});
+    if(o.edit)b.querySelectorAll(".vw-ed").forEach(t=>t.onclick=e=>{e.stopPropagation();const x=(o.treeRows||o.rows).find(r=>String(o.key?o.key(r):(r.code!==undefined?r.code:r.id))===t.dataset.k);if(x)sysAddWire(Object.assign({},o.edit.form(x),{now:true}),"e"+t.dataset.k)});
     b.querySelectorAll(".vw-tg[data-k]").forEach(t=>t.onclick=()=>{st.shut[t.dataset.k]=!st.shut[t.dataset.k];draw()});
   };
   document.querySelectorAll(".vw-sw button").forEach(x=>x.onclick=()=>{mode=x.dataset.m;V[o.id]=mode;saveP();draw()});
@@ -283,7 +284,35 @@ function sysViews(o){
     const lines=[o.cols.map(c=>q(txt(c.h))).join(",")].concat(rs.map(x=>o.cols.map(c=>q(c.t?c.t(x):txt(c.f(x)))).join(",")));
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}));a.download=(o.id||"data")+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
   };
+  if(o.add)[].concat(o.add).forEach((a,i)=>sysAddWire(a,i));
   draw();
+}
+
+/* نموذج «إضافة» داخل صفحة العرض: الحقول من o.add.fields، والإرسال يمرّ بالخادم (أو بالمحرك المحلي) ثم تُعاد الصفحة */
+function sysAddWire(A,idx){
+  const box=$("#vw-form"),btn=document.querySelector('.vw-add[data-i="'+idx+'"]')||document.createElement("button");
+  const fld=f=>'<div class="fld'+(f.wide?" wide":"")+'"><label for="af-'+f.k+'">'+esc(f.label)+(f.req?' <span class="mut">*</span>':'')+'</label>'+
+    (f.opts?'<select id="af-'+f.k+'">'+(f.opts.length&&f.blank?'<option value="">'+esc(f.blank)+'</option>':'')+f.opts.map(x=>'<option value="'+esc(x[0])+'"'+(String(x[0])===String(f.v)?" selected":"")+'>'+esc(x[1])+'</option>').join("")+'</select>':
+    '<input id="af-'+f.k+'" '+(f.ltr?'dir="ltr" ':'')+'inputmode="'+(f.num?"decimal":"text")+'" placeholder="'+esc(f.ph||"")+'" value="'+esc(f.v==null?"":f.v)+'" autocomplete="off">')+(f.hint?'<small class="mut">'+esc(f.hint)+'</small>':'')+'</div>';
+  const close=()=>{box.innerHTML="";box.dataset.o="";document.querySelectorAll(".vw-add").forEach(b=>b.setAttribute("aria-expanded","false"))};
+  btn.onclick=()=>{
+    const same=box.dataset.o===String(idx);close();if(same)return;
+    box.dataset.o=String(idx);btn.setAttribute("aria-expanded","true");
+    box.innerHTML='<div class="dpage" data-dc="'+docColor()+'" style="margin:0 0 14px;padding:0;min-height:0;box-shadow:none;background:none">'+fSec(1,A.title,fGrid(A.fields().map(fld).join("")),A.hint)+
+      '<div class="fm-bar" style="margin-top:10px"><button class="btn pri" id="af-go" type="button">حفظ</button><button class="btn" id="af-x" type="button">إلغاء</button><span id="af-m" role="alert"></span></div></div>';
+    $("#af-x").onclick=close;
+    const first=box.querySelector("input,select");if(first)first.focus();
+    const go=async()=>{
+      const v={};A.fields().forEach(f=>v[f.k]=($("#af-"+f.k).value||"").trim());
+      const miss=A.fields().find(f=>f.req&&!v[f.k]);
+      if(miss){$("#af-m").innerHTML='<span class="msg bad">'+esc(miss.label)+" مطلوب.</span>";$("#af-"+miss.k).focus();return}
+      const g=$("#af-go");g.disabled=true;
+      try{await A.submit(v);await A.done()}catch(e){g.disabled=false;$("#af-m").innerHTML=errBox(e)}
+    };
+    $("#af-go").onclick=go;
+    box.onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName!=="SELECT"){e.preventDefault();go()}if(e.key==="Escape")close()};
+  };
+  if(A.now){box.dataset.o="";btn.onclick();box.scrollIntoView({block:"nearest"})}
 }
 
 

@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import statements, core, ledger, stock, purchase, sales, daycheck, reports
+from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, opening_add
 from .core import Err, Scope
 from .db import RetryError
 
@@ -88,7 +88,46 @@ def make_app(db_path=None):
 
     @h
     async def me(req):
-        u = user(req); return {k: u[k] for k in ("id", "email", "name", "role")}
+        u = user(req); r = {k: u[k] for k in ("id", "email", "name", "role")}; r["admin"] = core.is_admin(u); return r
+
+    def admin_user(req):
+        u = user(req)
+        if not core.is_admin(u):
+            raise Err(403, "هذه الصفحة لمدير المنصة فقط")
+        db.set_context(user_id=u["id"], admin=True)          # سياق RLS لجدول الحالات العامة: يضبطه الخادم بعد التحقق من الهوية
+        return u
+
+    @h
+    async def pub_cases(req):
+        return {"cases": cases_admin.list_public(db)}
+
+    @h
+    async def adm_cases(req):
+        u = admin_user(req)
+        if req.method == "POST":
+            return cases_admin.create(db, u, await body(req))
+        return {"cases": cases_admin.list_all(db)}
+
+    @h
+    async def adm_case(req):
+        u = admin_user(req)
+        return cases_admin.update(db, u, req.path_params["act"], req.path_params["code"], await body(req))
+
+    @h
+    async def pub_days(req):
+        return {"days": days_admin.list_public(db)}
+
+    @h
+    async def adm_days(req):
+        u = admin_user(req)
+        if req.method == "POST":
+            return days_admin.create(db, u, await body(req))
+        return {"days": days_admin.list_all(db)}
+
+    @h
+    async def adm_day(req):
+        u = admin_user(req)
+        return days_admin.update(db, u, req.path_params["code"], await body(req))
 
     @h
     async def tmpl(req):
@@ -119,11 +158,24 @@ def make_app(db_path=None):
             raise Err(404, "غير موجود")
         tbl = {"tax": "tax_templates", "opening-stock": "opening_stock"}.get(t, t)
         if req.method == "POST":
-            fn = {"tax": s.upsert_tax, "branches": s.add_branch, "warehouses": s.add_warehouse}.get(t)
+            fn = {"tax": s.upsert_tax, "branches": s.add_branch, "warehouses": s.add_warehouse, "accounts": s.add_account, "parties": s.add_party, "items": s.add_item}.get(t)
             if not fn:
                 raise Err(405, "غير مسموح")
             return {"rows": fn(await body(req))}
         return {"rows": s.rows(tbl, m[t])}
+
+    @h
+    async def party_open(req):
+        return opening_add.party_opening(scope(req), req.path_params["code"], await body(req))
+
+    @h
+    async def item_open(req):
+        return opening_add.item_opening(scope(req), req.path_params["code"], await body(req))
+
+    @h
+    async def master_edit(req):
+        s = scope(req)
+        return {"rows": s.edit_master(req.path_params["t"], req.path_params["code"], await body(req))}
 
     @h
     async def reset(req):
@@ -354,10 +406,19 @@ def make_app(db_path=None):
         Route("/api/logout", logout, methods=["POST"]),
         Route("/api/me", me),
         Route("/api/templates", tmpl),
+        Route("/api/custom-cases", pub_cases),
+        Route("/api/custom-days", pub_days),
+        Route("/api/admin/days", adm_days, methods=["GET", "POST"]),
+        Route("/api/admin/days/{code}", adm_day, methods=["PUT"]),
+        Route("/api/admin/cases", adm_cases, methods=["GET", "POST"]),
+        Route("/api/admin/cases/{act}/{code}", adm_case, methods=["PUT"]),
         Route("/api/companies", companies, methods=["GET", "POST"]),
         Route("/api/companies/{cid}", company),
         Route("/api/companies/{cid}/settings", settings, methods=["GET", "PATCH"]),
         Route("/api/companies/{cid}/reset", reset, methods=["POST"]),
+        Route("/api/companies/{cid}/parties/{code}/opening", party_open, methods=["POST"]),
+        Route("/api/companies/{cid}/items/{code}/opening", item_open, methods=["POST"]),
+        Route("/api/companies/{cid}/{t}/{code}", master_edit, methods=["PUT"]),
         Route("/api/companies/{cid}/{t}", master, methods=["GET", "POST"]),
     ])
     app.state.store = store

@@ -25,7 +25,9 @@
   "payment_allocations": 12,
   "party_accounts": 3,
   "opening_allocations": 3,
-  "cashflow_rules": 0
+  "cashflow_rules": 0,
+  "custom_cases": 0,
+  "custom_days": 0
  },
  "missing_columns": {},
  "rows": {
@@ -155,6 +157,16 @@
    "digest_equal": true
   },
   "cashflow_rules": {
+   "sqlite_rows": 0,
+   "pg_rows": 0,
+   "digest_equal": true
+  },
+  "custom_cases": {
+   "sqlite_rows": 0,
+   "pg_rows": 0,
+   "digest_equal": true
+  },
+  "custom_days": {
    "sqlite_rows": 0,
    "pg_rows": 0,
    "digest_equal": true

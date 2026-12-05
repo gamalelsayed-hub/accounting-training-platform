@@ -8,7 +8,7 @@ const CO_ICON={trade:"ت",contracting:"م",medical:"ط",hotel:"ف",bank:"ب",edu
 
 /* ===== التخزين ===== */
 const K2="atp-v2",K1="acct-train-v1";
-let P={user:null,theme:"auto",plan:"free",prog:{},lessons:{},tests:{},nfq:{},ov:{brand:"",price:{},hide:{}}};
+let P={user:null,theme:"dark",plan:"free",prog:{},lessons:{},tests:{},nfq:{},ov:{brand:"",price:{},hide:{}}};
 function loadP(){
   try{const x=JSON.parse(localStorage.getItem(K2)||"null");if(x)Object.assign(P,x);else{const o=JSON.parse(localStorage.getItem(K1)||"null");if(o)P.prog=o}}catch(e){}
   P.ov=Object.assign({brand:"",price:{},hide:{}},P.ov||{});
@@ -23,6 +23,18 @@ const C=()=>DATA[S.co];
 const accName=a=>C().chart[a]||a;
 function st(co){co=co||S.co;return P.prog[co]=P.prog[co]||{done:{},fail:{},posted:[]}}
 const uniqCodes=()=>{const s=new Set();Object.values(DATA).forEach(v=>v.cases.forEach(c=>s.add(c.code)));return s.size};
+/* حالات المالك المخصصة تُحفظ في DATA[co].custom منفصلة عن الحالات الثابتة: لا تدخل الاختبارات ولا الشهادات ولا أرقام الواجهة التسويقية */
+const caseList=co=>{const v=DATA[co||S.co];return v.cases.concat(v.custom||[])};
+const doneN=k=>Object.keys(st(k).done).filter(c=>!/^U-/.test(c)).length;
+async function loadCustomCases(){
+  try{
+    const r=await fetch((API.cfg().base||"")+"/api/custom-cases");if(!r.ok)return false;
+    const j=await r.json();Object.values(DATA).forEach(v=>{v.custom=[]});
+    (j.cases||[]).forEach(c=>{if(DATA[c.activity])DATA[c.activity].custom.push(c)});
+    try{const r2=await fetch((API.cfg().base||"")+"/api/custom-days");ERP.cdays=r2.ok?((await r2.json()).days||[]):[]}catch(e){ERP.cdays=[]}
+    return true;
+  }catch(e){return false}
+}
 const totalCases=()=>Object.values(DATA).reduce((a,v)=>a+v.cases.length,0);
 
 /* ===== محرك المقارنة (نسخة من engine.py) ===== */
@@ -93,7 +105,7 @@ function docForm(kind){
 function vPractice(args){
   if(args[0]&&DATA[args[0]]){if(S.co!==args[0]){S.co=args[0];S.sel=null}}
   if(args[1]){S.sel=args[1];S.rows=[{},{}];S.dform={};S.res=null;S.tab="cases"}
-  $("#app").innerHTML='<div class="row sp" style="margin-bottom:12px"><h1 style="font-size:28px">التدريب على النظام</h1><span class="chip" id="prog"></span></div>'+
+  $("#app").innerHTML='<div class="row sp" style="margin-bottom:12px"><h1 style="font-size:28px">المرحلة ١: افهم القيد</h1><span class="chip" id="prog"></span></div>'+stageBar(1)+'<p class="mut" style="margin:0 0 12px">هنا تتعلم القيد المحاسبي نفسه: أي الحسابات تتأثر ولماذا ومن أي جانب، موقف واحد وقيد واحد بلا فواتير ولا مخزون. بعد عدة حالات انتقل إلى «٢ · النظام» لتطبّق ما تعلمته في يوم عمل حقيقي.</p>'+
    '<div class="card"><div class="row sp"><div class="row"><label for="co" class="mut">الشركة</label><select id="co">'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(k===S.co?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select></div>'+
    '<span class="seg" id="mode"><button data-m="learn">وضع التعلم</button><button data-m="test">وضع الاختبار</button></span></div>'+
    '<div class="tabs" style="margin-top:14px" id="tabs"><button data-t="cases">الحالات</button><button data-t="journal">دفتر اليومية</button><button data-t="tb">ميزان المراجعة</button><button data-t="fs">القوائم المالية</button></div><div id="view"></div></div>';
@@ -103,25 +115,26 @@ function vPractice(args){
   pRender();
 }
 function pRender(){
-  $("#prog").textContent="أُنجز "+Object.keys(st().done).length+" من "+C().cases.length+" حالة";
+  $("#prog").textContent="أُنجز "+Object.keys(st().done).length+" من "+caseList().length+" حالة";
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===S.tab));
   document.querySelectorAll("#mode button").forEach(b=>b.classList.toggle("on",b.dataset.m===S.mode));
   ({cases:vCases,journal:vJournal,tb:vTb,fs:vFs})[S.tab]();
 }
 function vCases(){
-  const cs=C().cases.filter(c=>S.lvl==="all"||c.level===S.lvl),s=st();
+  const cs=caseList().filter(c=>S.lvl==="all"||c.level===S.lvl),s=st();
   $("#view").innerHTML='<div class="prac"><div><div class="row" style="margin-bottom:8px"><select id="lvl" aria-label="المستوى"><option value="all">كل المستويات</option>'+Object.entries(LV).map(([k,v])=>'<option value="'+k+'"'+(S.lvl===k?" selected":"")+'>'+v+'</option>').join("")+'</select></div><div class="list">'+
-   cs.map(c=>'<button class="item'+(S.sel===c.code?" on":"")+'" data-c="'+c.code+'"><span><b>'+c.code+'</b><span class="dot '+(s.done[c.code]?"ok":s.fail[c.code]?"bad":"")+'"></span><small>'+esc(c.situation)+'</small></span><span class="chip">'+LV[c.level]+'</span></button>').join("")+
+   cs.map(c=>'<button class="item'+(S.sel===c.code?" on":"")+'" data-c="'+c.code+'"><span><b>'+c.code+'</b><span class="dot '+(s.done[c.code]?"ok":s.fail[c.code]?"bad":"")+'"></span><small>'+esc(c.situation)+'</small></span><span class="chip">'+LV[c.level]+'</span>'+(c.custom?'<span class="chip gold">مخصصة</span>':"")+'</button>').join("")+
    '</div></div><div id="case"></div></div>';
   $("#lvl").onchange=e=>{S.lvl=e.target.value;pRender()};
   document.querySelectorAll(".item").forEach(e=>e.onclick=()=>{S.sel=e.dataset.c;S.rows=[{},{}];S.dform={};S.res=null;pRender()});
   drawCase();
 }
 function drawCase(){
-  const el=$("#case"),cs=C().cases.find(c=>c.code===S.sel);
+  const el=$("#case"),cs=caseList().find(c=>c.code===S.sel);
   if(!cs){el.innerHTML='<div class="sit mut">اختر حالة من القائمة لتبدأ.</div>';return}
   const kind=screenKind(cs),useDoc=kind&&S.view!=="journal";
-  let h='<h2>'+cs.code+' <span class="chip">'+LV[cs.level]+'</span></h2><div class="sit">'+esc(cs.situation)+'</div><div class="mut small">الشاشة: '+esc(cs.screen)+'</div>';
+  let h='<h2>'+cs.code+' <span class="chip">'+LV[cs.level]+'</span></h2><div class="sit">'+esc(cs.situation)+'</div><div class="mut small">الشاشة: '+esc(cs.screen)+'</div>'+
+    '<details class="howto"><summary>كيف أحل هذه الحالة؟</summary><ol><li>اقرأ الموقف وحدّد ماذا حدث: ما الذي دخل وما الذي خرج؟</li><li>اختر الحسابات المتأثرة، ثم قرّر لكل حساب: مدين أم دائن؟</li><li>القاعدة: الأصول والمصروفات تزيد بالمدين، والخصوم وحقوق الملكية والإيرادات تزيد بالدائن.</li><li>اجعل مجموع المدين = مجموع الدائن، ثم اضغط «تحقق».</li></ol></details>';
   if(kind)h+='<div class="row" style="margin:10px 0"><span class="seg" id="vw"><button data-v="doc" class="'+(useDoc?"on":"")+'">شاشة المستند</button><button data-v="journal" class="'+(useDoc?"":"on")+'">قيد يومية</button></span></div>';
   if(useDoc){
     el.innerHTML=h+docForm(kind);
@@ -158,7 +171,7 @@ function run(cs,rows){
   const s=st();
   if(okRes(S.res)){s.done[cs.code]=1;delete s.fail[cs.code];if(!cs.no_entry&&!s.posted.some(p=>p.code===cs.code))s.posted.push({code:cs.code,lines:lines})}
   else if(S.res.s!=="empty"){if(!s.done[cs.code])s.fail[cs.code]=1}
-  saveP();showRes(cs);$("#prog").textContent="أُنجز "+Object.keys(s.done).length+" من "+C().cases.length+" حالة";
+  saveP();showRes(cs);$("#prog").textContent="أُنجز "+Object.keys(s.done).length+" من "+caseList().length+" حالة";
   const d=document.querySelector('.item[data-c="'+cs.code+'"] .dot');if(d)d.className="dot "+(s.done[cs.code]?"ok":s.fail[cs.code]?"bad":"");
 }
 function showRes(cs){
@@ -173,7 +186,7 @@ function vJournal(){
   const p=st().posted;
   let h='<h3>الأرصدة الافتتاحية</h3><div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+lineRows(C().opening)+'</table></div><h3 style="margin-top:16px">قيود المتدرب</h3>';
   if(!p.length)h+='<div class="sit mut">لم تُرحَّل قيود بعد. أنجز حالات صحيحة وستظهر هنا.</div>';
-  p.forEach(e=>{const cs=C().cases.find(c=>c.code===e.code);h+='<div class="sit"><b>'+e.code+'</b> — '+esc(cs?cs.situation:"")+'<div class="tblw"><table class="tbl">'+lineRows(e.lines)+'</table></div></div>'});
+  p.forEach(e=>{const cs=caseList().find(c=>c.code===e.code);h+='<div class="sit"><b>'+e.code+'</b> — '+esc(cs?cs.situation:"")+'<div class="tblw"><table class="tbl">'+lineRows(e.lines)+'</table></div></div>'});
   h+='<div class="row" style="margin-top:12px"><button class="btn" id="reset">تصفير قيود هذه الشركة</button></div>';
   $("#view").innerHTML=h;
   $("#reset").onclick=()=>{P.prog[S.co]={done:{},fail:{},posted:[]};saveP();pRender()};
@@ -320,17 +333,38 @@ function vLogin(){
 function lessonsAll(){const a=[];CONTENT.courses.forEach(c=>c.lessons.forEach(l=>a.push({c,l})));return a}
 function courseProg(c){const n=c.lessons.length,d=c.lessons.filter(l=>P.lessons[l.id]).length;return{n,d,p:n?Math.round(d*100/n):0}}
 function passedTests(){return Object.entries(P.tests).filter(([k,t])=>t.best>=PASS)}
+const STAGES=[["1","افهم القيد","#/practice"],["2","طبّق في النظام","#/erp/cases"],["3","اختبر نفسك","#/tests"]];
+const stageBar=n=>'<nav class="stagebar" aria-label="مراحل التعلم">'+STAGES.map(x=>'<a href="'+x[2]+'" class="'+(+x[0]===n?"on":"")+'"'+(+x[0]===n?' aria-current="step"':'')+'><b>'+x[0]+'</b> '+x[1]+'</a>').join("")+'<a href="#/journey" class="map">خريطة الرحلة</a></nav>';
+const pbar=(a,b)=>'<div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="'+b+'" aria-valuenow="'+a+'"><i style="width:'+(b?Math.min(100,Math.round(a/b*100)):0)+'%"></i></div>';
+function vJourney(){
+  const n1=Object.keys(DATA).reduce((a,k)=>a+doneN(k),0),t1=Object.values(DATA).reduce((a,v)=>a+v.cases.length,0);
+  const ds=days(),dn=ds.filter(d=>eP().done[d.id]).length,dt=ds.length;
+  const pt=passedTests().length,tt=Object.keys(DATA).length;
+  const nc=DATA.trade.cases.find(c=>!st("trade").done[c.code]),nd=ds.find(d=>!eP().done[d.id]);
+  let nx;
+  if(n1<10&&nc)nx={t:"تابع المرحلة ١: افهم القيد",d:"ابدأ بالحالة "+nc.code+": "+nc.situation.slice(0,70)+". يُنصح بإنجاز 10 حالات تقريبًا قبل أول يوم عمل.",h:"#/practice/trade/"+nc.code};
+  else if(dn<Math.min(3,dt)&&nd)nx={t:"جرّب يوم عمل في النظام",d:"«"+nd.title+"»: قصة ومهام تطبّق فيها القيد داخل نظام يشبه ERPNext.",h:"#/erp/file/"+nd.id};
+  else if(pt<tt)nx={t:"اختبر نفسك",d:"اختبار لكل نشاط للتأكد من إتقان القيود، والنجاح من "+PASS+"%.",h:"#/tests"};
+  else nx={t:"أحسنت، أكملت الرحلة",d:"يمكنك مراجعة أي مرحلة أو مواصلة بقية الأيام والأنشطة.",h:"#/practice"};
+  const card=(n,t,why,a,b,lab,h,done)=>'<div class="card stage"><div class="row sp"><h3><span class="stn">'+n+'</span> '+t+'</h3>'+(done?'<span class="chip ok">مكتملة</span>':'')+'</div><p class="mut">'+why+'</p>'+pbar(a,b)+'<div class="row sp"><span class="small mut">'+lab+'</span><a class="btn'+(a?"":" pri")+'" href="'+h+'">'+(a?"تابع":"ابدأ")+'</a></div></div>';
+  $("#app").innerHTML='<h1 style="font-size:30px">رحلة التعلّم</h1><p class="mut" style="margin:6px 0 16px">ثلاث مراحل مرتبة من الأسهل إلى الأقرب للعمل الحقيقي. الترتيب توصية، وتستطيع الدخول إلى أي مرحلة في أي وقت.</p>'+
+    '<div class="card next"><div class="small mut">خطوتك التالية</div><h2 style="margin:4px 0">'+esc(nx.t)+'</h2><p class="mut">'+esc(nx.d)+'</p><a class="btn pri" href="'+nx.h+'">تابع</a></div>'+
+    '<div class="grid g3" style="margin-top:16px">'+
+    card("١","افهم القيد","تتعلم القيد نفسه: أي الحسابات تتأثر ولماذا. موقف واحد وقيد واحد، سريع ومناسب للمبتدئ.",n1,t1,n1+" من "+t1+" حالة","#/practice",n1>=t1)+
+    card("٢","طبّق في النظام","يوم عمل داخل نظام ERP: مستندات ومخزون وقيود، وزر «تحقق» يفحص أثرها على الدفاتر.",dn,dt,dn+" من "+dt+" يومًا","#/erp/cases",dn>=dt)+
+    card("٣","اختبر نفسك","اختبار لكل نشاط بحالات عشوائية بلا تلميحات، وشهادة عند النجاح.",pt,tt,pt+" من "+tt+" أنشطة","#/tests",pt>=tt)+'</div>';
+}
 function vDash(){
   const done=Object.values(P.prog).reduce((a,x)=>a+Object.keys(x.done||{}).length,0);
   const la=lessonsAll(),ld=la.filter(x=>P.lessons[x.l.id]).length;
   const next=la.find(x=>!P.lessons[x.l.id]&&!locked(x.c,x.l));
-  let nextCase=null;for(const [k,v] of Object.entries(DATA)){const s=st(k);const c=v.cases.find(c=>!s.done[c.code]);if(c&&(Object.keys(s.done).length>0||!nextCase)){nextCase={co:k,c};if(Object.keys(s.done).length>0)break}}
+  let nextCase=null;for(const [k,v] of Object.entries(DATA)){const s=st(k);const c=v.cases.find(c=>!s.done[c.code]);if(c&&(doneN(k)>0||!nextCase)){nextCase={co:k,c};if(Object.keys(s.done).length>0)break}}
   $("#app").innerHTML='<h1 style="font-size:30px">أهلًا '+esc(P.user?P.user.name:"بك")+'</h1><p class="mut" style="margin:4px 0 18px">تابع من حيث توقفت.</p>'+
   '<div class="grid g4"><div class="kpi">حالات منجزة<b>'+done+'</b><span class="mut small">من '+totalCases()+'</span></div><div class="kpi">دروس مكتملة<b>'+ld+'</b><span class="mut small">من '+la.length+'</span></div><div class="kpi">اختبارات ناجحة<b>'+passedTests().length+'</b><span class="mut small">من '+Object.keys(DATA).length+'</span></div><div class="kpi">الباقة<b style="font-size:20px;direction:rtl;text-align:start">'+(P.plan==="pro"?"اشتراك (تجريبي)":"مجانية")+'</b></div></div>'+
   '<div class="grid g2" style="margin-top:16px"><div class="card"><h3>الخطوة التالية</h3>'+
    (next?'<p style="margin:8px 0">الدرس: <b>'+esc(next.l.title)+'</b><br><span class="mut small">'+esc(next.c.title)+'</span></p><a class="btn pri" href="#/lesson/'+next.c.id+'/'+next.l.id+'">افتح الدرس</a> ':'<p class="mut">أنهيت كل الدروس المتاحة لك.</p>')+
    (nextCase?'<a class="btn" href="#/practice/'+nextCase.co+'/'+nextCase.c.code+'">حالة: '+nextCase.c.code+'</a>':"")+'</div>'+
-  '<div class="card"><h3>تقدمك في الأنشطة</h3><div style="display:grid;gap:10px;margin-top:10px">'+Object.entries(DATA).map(([k,v])=>{const d=Object.keys(st(k).done).length,p=Math.round(d*100/v.cases.length);return'<a href="#/practice/'+k+'" style="text-decoration:none;color:inherit"><div class="row sp small"><span>'+esc(v.name)+'</span><span class="mut">'+d+' / '+v.cases.length+'</span></div><div class="bar"><i style="width:'+p+'%"></i></div></a>'}).join("")+'</div></div></div>'+
+  '<div class="card"><h3>تقدمك في الأنشطة</h3><div style="display:grid;gap:10px;margin-top:10px">'+Object.entries(DATA).map(([k,v])=>{const d=doneN(k),p=Math.round(d*100/v.cases.length);return'<a href="#/practice/'+k+'" style="text-decoration:none;color:inherit"><div class="row sp small"><span>'+esc(v.name)+'</span><span class="mut">'+d+' / '+v.cases.length+'</span></div><div class="bar"><i style="width:'+p+'%"></i></div></a>'}).join("")+'</div></div></div>'+
   '<div class="card" style="margin-top:16px"><div class="row sp"><h3>الاختبارات والشهادات</h3><a href="#/tests">كل الاختبارات</a></div>'+(Object.keys(P.tests).length?'<div class="tblw"><table class="tbl"><tr><th>النشاط</th><th>أفضل نتيجة</th><th>المحاولات</th><th></th></tr>'+Object.entries(P.tests).map(([k,t])=>'<tr><td>'+esc(DATA[k].name)+'</td><td>'+t.best+'%</td><td>'+t.att.length+'</td><td>'+(t.best>=PASS?'<a href="#/cert/'+k+'">الشهادة</a>':'<span class="chip bad">لم ينجح بعد</span>')+'</td></tr>').join("")+'</table></div>':'<p class="mut" style="margin-top:6px">لم تخض اختبارًا بعد.</p>')+'</div>';
 }
 
@@ -422,7 +456,7 @@ function drawNQ(){
 
 /* ===== الاختبارات والشهادات ===== */
 function vTests(){
-  $("#app").innerHTML='<h1 style="font-size:30px">الاختبارات</h1><p class="mut" style="margin:6px 0 16px">اختبار لكل نشاط: '+NQ+' حالات عشوائية بقيد يومية، بلا تلميحات. النجاح من '+PASS+'% ويمنحك شهادة.</p><div class="grid g3">'+
+  $("#app").innerHTML='<h1 style="font-size:30px">المرحلة ٣: اختبر نفسك</h1>'+stageBar(3)+'<p class="mut" style="margin:6px 0 16px">اختبار لكل نشاط: '+NQ+' حالات عشوائية بقيد يومية، بلا تلميحات. النجاح من '+PASS+'% ويمنحك شهادة.</p><div class="grid g3">'+
   Object.entries(DATA).map(([k,v])=>{const t=P.tests[k];return'<div class="card" style="display:grid;gap:8px;align-content:start"><div class="row sp"><h3>'+esc(v.name)+'</h3>'+(t&&t.best>=PASS?'<span class="chip ok">ناجح</span>':t?'<span class="chip bad">لم ينجح</span>':'<span class="chip">لم يبدأ</span>')+'</div><p class="mut small">'+(t?'أفضل نتيجة '+t.best+'% في '+t.att.length+' محاولات.':'لم تحاول بعد.')+'</p><div class="row"><a class="btn pri" href="#/test/'+k+'">'+(t?"محاولة جديدة":"ابدأ الاختبار")+'</a>'+(t&&t.best>=PASS?'<a class="btn" href="#/cert/'+k+'">الشهادة</a>':"")+'</div></div>'}).join("")+'</div>';
 }
 function startTest(co){
@@ -500,12 +534,12 @@ function vNotFound(){$("#app").innerHTML='<div class="card"><h2>الصفحة غ�
 
 /*ERPJS*/
 /* ===== التنقل والتوجيه ===== */
-const NAV=[["","البداية"],["home","عن المنصة"],["dash","لوحتي"],["erp","النظام"],["practice","قيود سريعة"],["courses","الدورات"],["finance","المالية لغير الماليين"],["tests","الاختبارات"],["plans","الأسعار"]];
+const NAV=[["","البداية"],["home","عن المنصة"],["journey","رحلة التعلّم"],["dash","لوحتي"],["practice","١ · القيود"],["erp","٢ · النظام"],["courses","الدورات"],["finance","المالية لغير الماليين"],["tests","٣ · الاختبارات"],["plans","الأسعار"]];
 function renderNav(){
   $("#brand").textContent=brand();document.title=brand();
   const r=(location.hash.slice(2).split("/")[0])||"";
   const grp={course:"courses",lesson:"courses",test:"tests",cert:"tests"};const cur=r==="start"?"":(grp[r]||r);
-  $("#nav").innerHTML=NAV.filter(n=>n[0]!=="dash"||P.user).map(n=>'<a href="#/'+n[0]+'" class="'+(n[0]===cur?"on":"")+'">'+n[1]+'</a>').join("");
+  $("#nav").innerHTML=NAV.concat(API.cfg().admin&&API.cfg().token?[["cases-admin","إدارة الحالات"]]:[]).filter(n=>n[0]!=="dash"||P.user).map(n=>'<a href="#/'+n[0]+'" class="'+(n[0]===cur?"on":"")+'">'+n[1]+'</a>').join("");
   $("#who").innerHTML=P.user?'<a class="btn" href="#/settings">'+esc(P.user.name)+'</a><button class="btn" id="lo">خروج</button>':'<a class="btn pri" href="#/login">دخول</a>';
   if($("#lo"))$("#lo").onclick=()=>{P.user=null;saveP();renderNav();location.hash="#/"};
 }
@@ -516,12 +550,15 @@ function route(){
   $("#band").innerHTML="";sysMode(r==="erp");renderNav();window.scrollTo(0,0);
   if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
   switch(r){
-    case"":vLanding();break;case"start":vStart(a.slice(1));break;case"home":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
+    case"":vLanding();break;case"start":vStart(a.slice(1));break;case"home":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"journey":vJourney();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
     case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;
     case"finance":vFinance();break;case"tests":vTests();break;case"test":vTest(a[1]);break;case"cert":vCert(a[1]);break;
-    case"plans":vPlans();break;case"admin":vAdmin();break;case"settings":vSettings();break;default:vNotFound()
+    case"plans":vPlans();break;case"admin":vAdmin();break;case"cases-admin":vCasesAdmin();break;case"settings":vSettings();break;default:vNotFound()
   }
 }
 loadP();applyTheme();
 window.addEventListener("hashchange",route);
 route();
+/* بعد أول عرض: تحميل حالات المالك المخصصة وحالة الأدمن (إن كان مسجّل دخول للخلفية)، ثم إعادة العرض عند وجود جديد */
+loadCustomCases().then(ch=>{if(ch&&/^#\/(practice|dash|journey|erp\/cases|erp\/file|$)/.test(location.hash||"#/"))route()});
+if(API.cfg().token)API.refreshAdmin();

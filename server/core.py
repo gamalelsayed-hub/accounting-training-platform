@@ -79,6 +79,12 @@ def user_from_token(db, t):
     return dict(r)
 
 
+def is_admin(u):
+    """مدير المنصة: بريده مطابق لـ ATP_OWNER_EMAIL (يضبطه صاحب المنصة على الخادم)، أو دوره admin في القاعدة."""
+    owner = (os.environ.get("ATP_OWNER_EMAIL") or "").strip().lower()
+    return bool(u) and (u.get("role") == "admin" or (bool(owner) and (u.get("email") or "").strip().lower() == owner))
+
+
 def logout(db, t):
     db.set_context(token_hash=_tok(t))
     db.execute("DELETE FROM sessions WHERE token_hash=?", (_tok(t),)); db.commit()
@@ -274,6 +280,82 @@ class Scope:
             raise Err(409, "رمز المستودع مكرر")
         audit(self.db, self.cid, self.user["id"], "warehouse.add", {"code": code}); self.db.commit()
         return self.rows("warehouses")
+
+    # ---- إضافة وتعديل البيانات الأساسية (الحسابات / الأطراف / الأصناف) ----
+    def _dup(self, table, code):
+        return self.db.execute(f"SELECT 1 FROM {table} WHERE company_id=? AND code=?", (self.cid, code)).fetchone()
+
+    def add_account(self, body):
+        code, name = str(body.get("code") or "").strip(), (body.get("name") or "").strip()
+        if not re.fullmatch(r"[1-5]\d{2,5}", code):
+            raise Err(422, "رمز الحساب أرقام (3 إلى 6) ويبدأ بـ 1 أصول، 2 خصوم، 3 حقوق ملكية، 4 إيرادات، 5 مصروفات")
+        if not name:
+            raise Err(422, "اسم الحساب مطلوب")
+        if self._dup("accounts", code):
+            raise Err(409, "رمز الحساب مكرر")
+        self.db.execute("INSERT INTO accounts(company_id,code,name,is_control,unapproved) VALUES(?,?,?,0,0)", (self.cid, code, name))
+        audit(self.db, self.cid, self.user["id"], "account.add", {"code": code}); self.db.commit()
+        return self.rows("accounts")
+
+    def add_party(self, body):
+        kind = body.get("kind")
+        code, name = str(body.get("code") or "").strip(), (body.get("name") or "").strip()
+        if kind not in ("customer", "supplier"):
+            raise Err(422, "نوع الطرف عميل أو مورد")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", code) or not name:
+            raise Err(422, "رمز (حروف لاتينية وأرقام) واسم الطرف مطلوبان")
+        if self._dup("parties", code):
+            raise Err(409, "رمز الطرف مكرر")
+        acct = body.get("account")
+        if acct and not self.db.execute("SELECT 1 FROM accounts WHERE company_id=? AND code=?", (self.cid, acct)).fetchone():
+            raise Err(422, "الحساب غير موجود")
+        city = (body.get("city") or "").strip() or None
+        # الرصيد الافتتاحي لا يُدخل من هنا (يُسجَّل بقيد/سند عبر الخادم) فيبدأ الطرف برصيد صفر
+        self.db.execute("INSERT INTO parties(company_id,kind,code,name,city,opening) VALUES(?,?,?,?,?,'0')", (self.cid, kind, code, name, city))
+        if acct:
+            pid = self.db.execute("SELECT id FROM parties WHERE company_id=? AND code=?", (self.cid, code)).fetchone()[0]
+            self.db.execute("INSERT INTO party_accounts VALUES(?,?,?,?)", (self.cid, pid, "receivable" if kind == "customer" else "payable", acct))
+        audit(self.db, self.cid, self.user["id"], "party.add", {"code": code, "kind": kind}); self.db.commit()
+        return self.rows("parties")
+
+    def add_item(self, body):
+        code, name, unit = str(body.get("code") or "").strip(), (body.get("name") or "").strip(), (body.get("unit") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", code) or not name or not unit:
+            raise Err(422, "رمز (حروف لاتينية وأرقام) واسم ووحدة الصنف مطلوبة")
+        price = _dec(body.get("price", 0), "السعر")
+        if price < 0:
+            raise Err(422, "السعر لا يكون سالبًا")
+        if self._dup("items", code):
+            raise Err(409, "رمز الصنف مكرر")
+        self.db.execute("INSERT INTO items(company_id,code,name,unit,price) VALUES(?,?,?,?,?)", (self.cid, code, name, unit, str(price)))
+        audit(self.db, self.cid, self.user["id"], "item.add", {"code": code}); self.db.commit()
+        return self.rows("items")
+
+    def edit_master(self, t, code, body):
+        """تعديل الاسم (والمدينة/السعر) فقط؛ الرمز والنوع والوحدة ثابتة بعد الإنشاء حفاظًا على سلامة المستندات."""
+        tbl = {"accounts": "accounts", "parties": "parties", "items": "items", "branches": "branches", "warehouses": "warehouses"}.get(t)
+        if not tbl:
+            raise Err(404, "غير موجود")
+        if not self._dup(tbl, code):
+            raise Err(404, "السجل غير موجود")
+        upd = {}
+        if "name" in body:
+            if not (body.get("name") or "").strip():
+                raise Err(422, "الاسم مطلوب")
+            upd["name"] = body["name"].strip()
+        if t == "parties" and "city" in body:
+            upd["city"] = (body.get("city") or "").strip() or None
+        if t == "items" and "price" in body:
+            pr = _dec(body["price"], "السعر")
+            if pr < 0:
+                raise Err(422, "السعر لا يكون سالبًا")
+            upd["price"] = str(pr)
+        if not upd:
+            raise Err(422, "لا شيء للتعديل")
+        for k, v in upd.items():
+            self.db.execute(f"UPDATE {tbl} SET {k}=? WHERE company_id=? AND code=?", (v, self.cid, code))
+        audit(self.db, self.cid, self.user["id"], t + ".edit", {"code": code, **upd}); self.db.commit()
+        return self.rows(tbl, "code" if tbl == "accounts" else "id")
 
     def reset(self):
         """إعادة الشركة إلى القالب: يُحذف كل ما تحتها ثم يُنسخ القالب من جديد."""

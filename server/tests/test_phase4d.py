@@ -18,7 +18,7 @@ class Days(P4C):
 
     def test_days_list_and_unknown_day(self):
         r = self.a.call("GET", "/api/training-days")[1]["days"]
-        self.assertEqual([d["id"] for d in r], [f"T0{i}" for i in range(1, 8)])
+        self.assertEqual([d["id"] for d in r], [f"T{i:02d}" for i in range(1, 18)])
         self.assertEqual(self.a.call("GET", f"{self.u}/day-check/T99")[0], 404)
         self.assertEqual(self.b.call("GET", f"{self.u}/day-check/T01")[0], 404)       # شركة غيره
         self.assertEqual(self.a.call("GET", "/api/training-days", token=None)[0], 401)
@@ -109,12 +109,13 @@ class Days(P4C):
         self.assertTrue(r["valuation_differences"]); self.assertIn("المتوسط المرجح", r["valuation_note"])
         self.assertTrue(any(v["account"] == "5100" for v in r["valuation_differences"]))
 
-    def test_assumed_cases_are_never_reported_as_approved(self):
+    def test_assumed_cases_report_approval_only_after_owner_approval(self):
         days = daycheck._days(); cases = daycheck._cases()
         for d in days.values():
-            self.assertEqual(self.chk(d["id"])["approved"], not any(cases[c].get("assumed") for c in d["codes"]))
-        # أرقام الحالات الـ77 والـ16 غير المعتمدة ثابتة
-        self.assertEqual((len(cases), sum(1 for c in cases.values() if c.get("assumed"))), (77, 16))
+            self.assertEqual(self.chk(d["id"])["approved"], not any(cases[c].get("assumed") and not cases[c].get("approved") for c in d["codes"]))
+        # الأرقام ثابتة: 77 حالة منها 16 مفترضة، اعتمدها المالك كلها (ملف approved_assumed.json) دون تغيير أي رقم
+        self.assertEqual((len(cases), sum(1 for c in cases.values() if c.get("assumed")), sum(1 for c in cases.values() if c.get("assumed") and c["approved"])), (77, 16, 16))
+        self.assertTrue(any(cases[c].get("assumed") for d in days.values() for c in d["codes"]))      # أيام تتضمن مفترضة معتمدة
 
 
 if __name__ == "__main__":

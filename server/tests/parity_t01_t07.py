@@ -37,7 +37,7 @@ LOCAL_JS = r"""
 () => {
   P.erp = {}; const p = eP(); const m = eM(); const out = {days: [], checks: {}};
   const invOf = {};
-  for (const day of ERP.days) {
+  for (const day of ERP.days.filter(x => !x.je_day)) {
     p.active = day.id;
     for (const t of day.tasks) {
       if (t.opt) continue;
