@@ -1,4 +1,4 @@
-# نسخ احتياطي يومي لقاعدة Neon: pg_dump ثم تشفير بكلمة سر قبل الرفع.
+# نسخ احتياطي يومي لقاعدة Neon (PostgreSQL 18، وأداة pg_dump يجب أن توافق إصدار الخادم): pg_dump ثم تشفير بكلمة سر قبل الرفع.
 # المستودع عام، وملفات Artifacts في المستودعات العامة يراها أي مستخدم GitHub؛ لذلك لا يُرفع إلا الملف المشفَّر.
 # الأسرار المطلوبة في Settings ▸ Secrets and variables ▸ Actions (لا تُكتب في أي ملف):
 #   ATP_ADMIN_DB        عنوان الاتصال المباشر بالقاعدة (دور يتجاوز RLS، بدون -pooler)
@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: pg_dump 17
+      - name: pg_dump 18
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq curl ca-certificates gnupg
@@ -25,7 +25,7 @@ jobs:
           sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client-17
+          sudo apt-get install -y -qq postgresql-client-18
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - name: نسخة مع تحقق
@@ -33,7 +33,7 @@ jobs:
           ATP_ADMIN_DB: ${{ secrets.ATP_ADMIN_DB }}
         run: |
           test -n "$ATP_ADMIN_DB" || { echo "السر ATP_ADMIN_DB غير مضبوط"; exit 1; }
-          PATH=/usr/lib/postgresql/17/bin:$PATH python -m server.backup --out backups --keep 1
+          PATH=/usr/lib/postgresql/18/bin:$PATH python -m server.backup --out backups --keep 1
       - name: تشفير
         env:
           P: ${{ secrets.ATP_BACKUP_PASSPHRASE }}
