@@ -44,7 +44,7 @@ def main():
             # الروابط
             pg.click("#lp-go"); pg.wait_for_selector("#st-courses"); ok("cta_goes_to_start", pg.evaluate("location.hash")=="#/start")
             pg.goto(base + "/#/"); pg.wait_for_selector("#lp-see"); pg.click("#lp-see"); pg.wait_for_selector(".sys-app"); ok("see_system_opens", True)
-            pg.goto(base + "/#/"); pg.wait_for_selector(".lp .hero h1"); pg.click('#nav a[href="#/courses"]'); pg.wait_for_function("location.hash==='#/courses'"); ok("nav_still_works", True)
+            pg.goto(base + "/#/"); pg.wait_for_selector(".lp .hero h1"); pg.click('#nav .dd-b >> nth=0'); pg.click('#nav a[href="#/courses"]'); pg.wait_for_function("location.hash==='#/courses'"); ok("nav_still_works", True)
             # تقليل الحركة
             rc = br.new_context(viewport={"width": 1366, "height": 800}, reduced_motion="reduce"); rp = rc.new_page(); rp.goto(base + "/#/"); rp.wait_for_selector(".lp .hero h1")
             ok("reduced_motion_content_visible", rp.evaluate("document.querySelectorAll('.rv-p').length===0") and rp.evaluate("getComputedStyle(document.querySelector('.shp')).animationName==='none'"))

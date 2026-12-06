@@ -108,3 +108,94 @@ def update(db, user, act, code, b):
     from .core import audit
     audit(db, None, user["id"], "case.edit", {"activity": act, "code": code}); db.commit()
     return _row(db.execute("SELECT * FROM custom_cases WHERE activity=? AND code=?", (act, code)).fetchone())
+
+
+# ===== تعديل الحالات الثابتة واعتماد المفترضة =====
+_static = {}
+
+
+def static_cases():
+    """{activity: {code: case}} من web/data.json (الأصل الثابت)."""
+    if not _static:
+        d = json.load(open(os.path.join(ROOT, "web", "data.json"), encoding="utf-8"))
+        _static.update({k: {c["code"]: c for c in v["cases"]} for k, v in d.items()})
+    return _static
+
+
+def assumed_trade():
+    """حالات التجارة المفترضة (رقم لم يرد في المستند) مع اعتماد الأساس من الملف."""
+    cs = json.load(open(os.path.join(ROOT, "engine", "data", "trade_cases.json"), encoding="utf-8"))["cases"]
+    return [{"code": c["code"], "assumed": c["assumed"], "text": c.get("text", "")} for c in cs if c.get("assumed")]
+
+
+def approved_codes(db):
+    base = set(json.load(open(os.path.join(ROOT, "engine", "data", "approved_assumed.json"), encoding="utf-8"))["codes"])
+    for r in db.execute("SELECT code,approved FROM case_approvals"):
+        (base.add if r["approved"] else base.discard)(r["code"])
+    return base
+
+
+def _ov(r):
+    return {"activity": r["activity"], "code": r["code"], "level": r["level"], "situation": r["situation"], "screen": r["screen"],
+            "explanation": r["explanation"], "entries": json.loads(r["entries"]), "active": bool(r["active"])}
+
+
+def overrides_public(db):
+    return {"overrides": [_ov(r) for r in db.execute("SELECT * FROM case_overrides WHERE active=1 ORDER BY activity,code")]}
+
+
+def overrides_all(db):
+    ap = approved_codes(db)
+    return {"overrides": [_ov(r) for r in db.execute("SELECT * FROM case_overrides ORDER BY activity,code")],
+            "assumed": [dict(a, approved=a["code"] in ap) for a in assumed_trade()]}
+
+
+def _need_static(act, code):
+    if code not in static_cases().get(act, {}):
+        raise Err(404, "الحالة الثابتة غير موجودة")
+
+
+def save_override(db, user, act, code, b):
+    _need_static(act, code)
+    if set(b) <= {"active"}:
+        if not isinstance(b.get("active"), bool):
+            raise Err(422, "active قيمة منطقية")
+        if not db.execute("SELECT 1 FROM case_overrides WHERE activity=? AND code=?", (act, code)).fetchone():
+            raise Err(404, "لا يوجد تعديل لهذه الحالة")
+        db.execute("UPDATE case_overrides SET active=?,updated_by=?,updated=CURRENT_TIMESTAMP WHERE activity=? AND code=?", (1 if b["active"] else 0, user["id"], act, code))
+    else:
+        v = validate(act, b)
+        pub = 1 if b.get("publish") is True else 0
+        ent = json.dumps(v["entries"], ensure_ascii=False)
+        if db.execute("SELECT 1 FROM case_overrides WHERE activity=? AND code=?", (act, code)).fetchone():
+            db.execute("UPDATE case_overrides SET level=?,situation=?,screen=?,explanation=?,entries=?,active=?,updated_by=?,updated=CURRENT_TIMESTAMP WHERE activity=? AND code=?",
+                       (v["level"], v["situation"], v["screen"], v["explanation"], ent, pub, user["id"], act, code))
+        else:
+            db.execute("INSERT INTO case_overrides(activity,code,level,situation,screen,explanation,entries,active,updated_by) VALUES(?,?,?,?,?,?,?,?,?)",
+                       (act, code, v["level"], v["situation"], v["screen"], v["explanation"], ent, pub, user["id"]))
+    from .core import audit
+    audit(db, None, user["id"], "case.override", {"activity": act, "code": code}); db.commit()
+    return _ov(db.execute("SELECT * FROM case_overrides WHERE activity=? AND code=?", (act, code)).fetchone())
+
+
+def revert_override(db, user, act, code):
+    _need_static(act, code)
+    db.execute("DELETE FROM case_overrides WHERE activity=? AND code=?", (act, code))
+    from .core import audit
+    audit(db, None, user["id"], "case.revert", {"activity": act, "code": code}); db.commit()
+    return {"ok": True, "code": code}
+
+
+def set_approval(db, user, code, b):
+    if code not in {a["code"] for a in assumed_trade()}:
+        raise Err(404, "ليست حالة مفترضة")
+    if not isinstance(b.get("approved"), bool):
+        raise Err(422, "approved قيمة منطقية")
+    a = 1 if b["approved"] else 0
+    if db.execute("SELECT 1 FROM case_approvals WHERE code=?", (code,)).fetchone():
+        db.execute("UPDATE case_approvals SET approved=?,updated_by=?,updated=CURRENT_TIMESTAMP WHERE code=?", (a, user["id"], code))
+    else:
+        db.execute("INSERT INTO case_approvals(code,approved,updated_by) VALUES(?,?,?)", (code, a, user["id"]))
+    from .core import audit
+    audit(db, None, user["id"], "case.approval", {"code": code, "approved": bool(a)}); db.commit()
+    return {"code": code, "approved": bool(a)}

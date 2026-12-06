@@ -111,6 +111,18 @@ CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$
             q.append("DROP POLICY IF EXISTS p_custom_cases_w ON custom_cases;")
             q.append("CREATE POLICY p_custom_cases ON custom_cases FOR SELECT USING (active = 1 OR app_admin());")
             q.append("CREATE POLICY p_custom_cases_w ON custom_cases FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
+        elif t == "custom_day_meta":
+            q.append("DROP POLICY IF EXISTS p_custom_day_meta_w ON custom_day_meta;")
+            q.append("CREATE POLICY p_custom_day_meta ON custom_day_meta FOR SELECT USING (true);")
+            q.append("CREATE POLICY p_custom_day_meta_w ON custom_day_meta FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
+        elif t == "case_overrides":
+            q.append("DROP POLICY IF EXISTS p_case_overrides_w ON case_overrides;")
+            q.append("CREATE POLICY p_case_overrides ON case_overrides FOR SELECT USING (active = 1 OR app_admin());")
+            q.append("CREATE POLICY p_case_overrides_w ON case_overrides FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
+        elif t == "case_approvals":
+            q.append("DROP POLICY IF EXISTS p_case_approvals_w ON case_approvals;")
+            q.append("CREATE POLICY p_case_approvals ON case_approvals FOR SELECT USING (true);")
+            q.append("CREATE POLICY p_case_approvals_w ON case_approvals FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
         elif has_cid:
             q.append(f"CREATE POLICY p_{t} ON {t} USING ({own}) WITH CHECK ({own});")
         else:

@@ -49,13 +49,14 @@ async function eBackend(){
   try{
     const r=await API.req("GET","/api/companies");
     let k='<h3>الشركة على الخادم</h3>';
-    if(!r.companies.length)k+='<p class="mut small" style="margin-top:6px">لا توجد شركة بعد. الإنشاء ينسخ قالب الشركة التجارية ويرحّل أرصدتها الافتتاحية.</p>';
+    if(!r.companies.length)k+='<p class="mut small" style="margin-top:6px">لا توجد شركة بعد. اختر النشاط ثم أنشئ الشركة: ينسخ القالب ويرحّل أرصدتها الافتتاحية (غير التجارة: قيود يومية فقط).</p>';
     else k+='<div class="fld" style="margin-top:8px"><label for="b-cid">الشركة</label><select id="b-cid">'+r.companies.map(x=>'<option value="'+x.id+'"'+(x.id===c.cid?" selected":"")+'>'+esc(x.name)+' (#'+x.id+')</option>').join("")+'</select></div>';
-    k+='<div class="row" style="margin-top:10px"><button class="btn" id="b-new">إنشاء شركة تجارية</button>'+(r.companies.length?'<label class="row small"><input type="checkbox" id="b-on"'+(c.on?" checked":"")+'> تفعيل وضع الخلفية</label>':'')+'</div>';
+    k+='<div class="row" style="margin-top:10px"><select id="b-act" aria-label="نشاط الشركة">'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'">'+esc(v.name)+'</option>').join("")+'</select><button class="btn" id="b-new">إنشاء شركة</button>'+(r.companies.length?'<label class="row small"><input type="checkbox" id="b-on"'+(c.on?" checked":"")+'> تفعيل وضع الخلفية</label>':'')+'</div>';
     $("#b-co").innerHTML=k;
     if(!c.cid&&r.companies.length){c.cid=r.companies[0].id;saveP()}
-    if($("#b-cid"))$("#b-cid").onchange=e=>{c.cid=+e.target.value;saveP();vErp(["backend"])};
-    $("#b-new").onclick=async()=>{try{const x=await API.req("POST","/api/companies",{template:"trade"});c.cid=x.id;saveP();vErp(["backend"])}catch(e){msg(e.message)}};
+    const cur=r.companies.find(x=>x.id===c.cid);if(cur&&c.act!==cur.template){c.act=cur.template;saveP()}
+    if($("#b-cid"))$("#b-cid").onchange=e=>{c.cid=+e.target.value;const k=r.companies.find(x=>x.id===c.cid);c.act=k?k.template:"trade";saveP();vErp(["backend"])};
+    $("#b-new").onclick=async()=>{try{const x=await API.req("POST","/api/companies",{template:$("#b-act").value});c.cid=x.id;c.act=$("#b-act").value;saveP();vErp(["backend"])}catch(e){msg(e.message)}};
     if($("#b-on"))$("#b-on").onchange=e=>{c.on=e.target.checked;saveP();vErp(["backend"])};
   }catch(e){$("#b-co").innerHTML=errBox(e)}
 }
