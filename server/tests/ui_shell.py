@@ -65,7 +65,7 @@ def main():
             # ملء الشاشة: الزر موجود
             ok("fullscreen_button", pg.locator("#fs-t").count() == 1)
             # خروج من النظام يعيد الواجهة العامة
-            pg.goto(base + "/#/courses"); pg.wait_for_selector(".nav a"); ok("leaving_system_restores_site", pg.evaluate("getComputedStyle(document.querySelector('header.top')).display") != "none" and pg.evaluate("!document.body.classList.contains('sys')"))
+            pg.goto(base + "/#/courses"); pg.wait_for_selector(".nav .dd-b"); ok("leaving_system_restores_site", pg.evaluate("getComputedStyle(document.querySelector('header.top')).display") != "none" and pg.evaluate("!document.body.classList.contains('sys')"))
             # المحرك المحلي (بدون خلفية): نفس الهيكل بلا أخطاء
             L = br.new_page(viewport={"width": 1366, "height": 800}); L.on("pageerror", lambda e: errs.append("L:" + str(e)))
             L.goto(base + "/"); L.evaluate("localStorage.clear()"); L.goto(base + "/#/erp/home"); L.wait_for_selector(".kp2")

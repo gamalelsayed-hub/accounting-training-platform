@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import os, json, contextvars, asyncio, random
 from starlette.applications import Starlette
-from starlette.responses import JSONResponse, HTMLResponse
+from starlette.responses import JSONResponse, HTMLResponse, Response
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
@@ -112,6 +112,27 @@ def make_app(db_path=None):
     async def adm_case(req):
         u = admin_user(req)
         return cases_admin.update(db, u, req.path_params["act"], req.path_params["code"], await body(req))
+
+    @h
+    async def pub_overrides(req):
+        return cases_admin.overrides_public(db)
+
+    @h
+    async def adm_overrides(req):
+        admin_user(req)
+        return cases_admin.overrides_all(db)
+
+    @h
+    async def adm_override(req):
+        u = admin_user(req); a, c = req.path_params["act"], req.path_params["code"]
+        if req.method == "DELETE":
+            return cases_admin.revert_override(db, u, a, c)
+        return cases_admin.save_override(db, u, a, c, await body(req))
+
+    @h
+    async def adm_approval(req):
+        u = admin_user(req)
+        return cases_admin.set_approval(db, u, req.path_params["code"], await body(req))
 
     @h
     async def pub_days(req):
@@ -364,11 +385,28 @@ def make_app(db_path=None):
     async def page(req):
         return HTMLResponse(open(page_path, encoding="utf-8").read())
 
+    pwa_dir = os.path.join(os.path.dirname(__file__), "..", "web", "pwa")
+    PWA = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript", "icon-192.png": "image/png", "icon-512.png": "image/png", "icon-maskable-512.png": "image/png"}
+
+    async def pwa_file(req):
+        name = req.path_params["name"]
+        if name not in PWA:
+            return JSONResponse({"error": "غير موجود"}, status_code=404)
+        hdr = {"Cache-Control": "no-cache"} if name == "sw.js" else {"Cache-Control": "public, max-age=86400"}
+        return Response(open(os.path.join(pwa_dir, name), "rb").read(), media_type=PWA[name], headers=hdr)
+
+    @h
+    async def healthz(req):
+        db.execute("SELECT 1").fetchone()          # يتأكد أن القاعدة تستجيب (لمراقبة UptimeRobot)
+        return {"ok": True}
+
     origins = [o.strip() for o in os.environ.get("ATP_CORS", "").split(",") if o.strip()]
     mw = [Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PATCH"], allow_headers=["authorization", "content-type"])] if origins else []
 
     app = Starlette(middleware=mw, routes=[
         Route("/", page),
+        Route("/healthz", healthz),
+        Route("/{name:str}", pwa_file),
         Route("/api/companies/{cid}/docs/{kind}", docs, methods=["GET", "POST"]),
         Route("/api/companies/{cid}/docs/{kind}/{did}", doc_one),
         Route("/api/companies/{cid}/docs/{kind}/{did}/cancel", doc_cancel, methods=["POST"]),
@@ -408,6 +446,10 @@ def make_app(db_path=None):
         Route("/api/templates", tmpl),
         Route("/api/custom-cases", pub_cases),
         Route("/api/custom-days", pub_days),
+        Route("/api/case-overrides", pub_overrides),
+        Route("/api/admin/case-overrides", adm_overrides),
+        Route("/api/admin/case-overrides/{act}/{code}", adm_override, methods=["PUT", "DELETE"]),
+        Route("/api/admin/approvals/{code}", adm_approval, methods=["PUT"]),
         Route("/api/admin/days", adm_days, methods=["GET", "POST"]),
         Route("/api/admin/days/{code}", adm_day, methods=["PUT"]),
         Route("/api/admin/cases", adm_cases, methods=["GET", "POST"]),

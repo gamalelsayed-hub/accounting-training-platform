@@ -31,6 +31,10 @@ async function loadCustomCases(){
     const r=await fetch((API.cfg().base||"")+"/api/custom-cases");if(!r.ok)return false;
     const j=await r.json();Object.values(DATA).forEach(v=>{v.custom=[]});
     (j.cases||[]).forEach(c=>{if(DATA[c.activity])DATA[c.activity].custom.push(c)});
+    /* تعديلات المالك المنشورة على الحالات الثابتة: تحل محل الأصل (يُحفظ في _orig للرجوع إليه وللوحة المالك) */
+    Object.values(DATA).forEach(v=>v.cases.forEach(x=>{if(x._orig){Object.assign(x,x._orig);delete x._orig}}));
+    try{const r3=await fetch((API.cfg().base||"")+"/api/case-overrides");if(r3.ok)((await r3.json()).overrides||[]).forEach(o=>{const v=DATA[o.activity],x=v&&v.cases.find(y=>y.code===o.code);
+      if(x){x._orig={level:x.level,situation:x.situation,screen:x.screen,explanation:x.explanation,entries:x.entries};Object.assign(x,{level:o.level,situation:o.situation,screen:o.screen,explanation:o.explanation,entries:o.entries})}})}catch(e){}
     try{const r2=await fetch((API.cfg().base||"")+"/api/custom-days");ERP.cdays=r2.ok?((await r2.json()).days||[]):[]}catch(e){ERP.cdays=[]}
     return true;
   }catch(e){return false}
@@ -534,15 +538,25 @@ function vNotFound(){$("#app").innerHTML='<div class="card"><h2>الصفحة غ�
 
 /*ERPJS*/
 /* ===== التنقل والتوجيه ===== */
-const NAV=[["","البداية"],["home","عن المنصة"],["journey","رحلة التعلّم"],["dash","لوحتي"],["practice","١ · القيود"],["erp","٢ · النظام"],["courses","الدورات"],["finance","المالية لغير الماليين"],["tests","٣ · الاختبارات"],["plans","الأسعار"]];
+const NAVG=[["تعلّم",[["journey","رحلة التعلّم"],["courses","الدورات"],["finance","المالية لغير الماليين"]]],["تدرّب",[["practice","١ · القيود"],["erp","٢ · النظام"],["tests","٣ · الاختبارات"]]],["المنصة",[["home","عن المنصة"],["plans","الأسعار"]]]];
+const shortName=n=>String(n||"").trim().split(/\s+/).slice(0,2).join(" ");
+function ddClose(){document.querySelectorAll(".dd.open").forEach(d=>{d.classList.remove("open");const b=d.querySelector(".dd-b");if(b)b.setAttribute("aria-expanded","false")})}
+function ddHtml(label,items,on,cls){return '<div class="dd'+(cls?" "+cls:"")+'"><button type="button" class="dd-b'+(on?" on":"")+'" aria-haspopup="true" aria-expanded="false">'+label+' <span class="dd-c" aria-hidden="true">▾</span></button><div class="dd-m" role="menu">'+items.join("")+'</div></div>'}
 function renderNav(){
   $("#brand").textContent=brand();document.title=brand();
   const r=(location.hash.slice(2).split("/")[0])||"";
   const grp={course:"courses",lesson:"courses",test:"tests",cert:"tests"};const cur=r==="start"?"":(grp[r]||r);
-  $("#nav").innerHTML=NAV.concat(API.cfg().admin&&API.cfg().token?[["cases-admin","إدارة الحالات"]]:[]).filter(n=>n[0]!=="dash"||P.user).map(n=>'<a href="#/'+n[0]+'" class="'+(n[0]===cur?"on":"")+'">'+n[1]+'</a>').join("");
-  $("#who").innerHTML=P.user?'<a class="btn" href="#/settings">'+esc(P.user.name)+'</a><button class="btn" id="lo">خروج</button>':'<a class="btn pri" href="#/login">دخول</a>';
+  const lk=(h,t,c)=>'<a role="menuitem" href="#/'+h+'" class="'+(h===cur?"on":"")+(c?" "+c:"")+'">'+t+'</a>';
+  $("#nav").innerHTML=NAVG.map(g=>ddHtml(g[0],g[1].map(n=>lk(n[0],n[1])),g[1].some(n=>n[0]===cur))).join("");
+  const adm=API.cfg().admin&&API.cfg().token;
+  const hasU=!!P.user,own=hasU||adm;
+  $("#who").innerHTML=own?ddHtml('<span class="who-n">'+esc(hasU?shortName(P.user.name):"المدير")+'</span>',[hasU?lk("dash","لوحتي"):"",hasU?lk("settings","الإعدادات"):"",adm?lk("cases-admin","إدارة الحالات","gold"):"",lk("erp/backend","الربط بالخلفية"),hasU?'<button type="button" role="menuitem" id="lo">خروج</button>':""],cur==="dash"||cur==="settings"||cur==="cases-admin","dd-u"):'<a class="btn pri" href="#/login">دخول</a>';
   if($("#lo"))$("#lo").onclick=()=>{P.user=null;saveP();renderNav();location.hash="#/"};
+  document.querySelectorAll(".top .dd-b").forEach(b=>b.onclick=e=>{e.stopPropagation();const d=b.parentNode,was=d.classList.contains("open");ddClose();if(!was){d.classList.add("open");b.setAttribute("aria-expanded","true")}});
+  document.querySelectorAll(".top .dd-m a,.top .dd-m button").forEach(x=>x.addEventListener("click",ddClose));
 }
+document.addEventListener("click",ddClose);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")ddClose()});
 let lastR=null;
 function route(){
   const a=location.hash.replace(/^#\/?/,"").split("/").map(decodeURIComponent),r=a[0];
@@ -558,6 +572,8 @@ function route(){
 }
 loadP();applyTheme();
 window.addEventListener("hashchange",route);
+/* PWA: تثبيت المنصة وعملها دون اتصال (الصفحة فقط؛ لا تُخزَّن بيانات الخادم) */
+if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})});
 route();
 /* بعد أول عرض: تحميل حالات المالك المخصصة وحالة الأدمن (إن كان مسجّل دخول للخلفية)، ثم إعادة العرض عند وجود جديد */
 loadCustomCases().then(ch=>{if(ch&&/^#\/(practice|dash|journey|erp\/cases|erp\/file|$)/.test(location.hash||"#/"))route()});

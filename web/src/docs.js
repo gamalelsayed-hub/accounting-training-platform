@@ -505,7 +505,7 @@ const caNew=()=>({act:"trade",level:"beginner",screen:"",situation:"",explanatio
 const caN=x=>{const v=parseFloat(String(x||"").replace(/,/g,""));return isFinite(v)?v:0};
 async function vCasesAdmin(){
   const c=API.cfg();
-  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn pri" disabled>قيود سريعة</button><button class="btn" id="tab-days">أيام ERP</button></div>'+h;$("#tab-days").onclick=()=>{DY=null;vDaysAdmin()}};
+  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn pri" disabled>قيود سريعة</button><button class="btn" id="tab-static">الحالات الثابتة</button><button class="btn" id="tab-days">أيام ERP</button></div>'+h;$("#tab-days").onclick=()=>{DY=null;vDaysAdmin()};$("#tab-static").onclick=()=>vStaticAdmin()};
   if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول في «الربط بالخلفية» بحساب مدير المنصة أولًا.</p><a class="btn pri" href="#/erp/backend">الربط بالخلفية</a></div>');return}
   page('<p class="mut" style="margin-top:14px">جارٍ التحميل من الخادم…</p>');
   let r;try{r=await API.req("GET","/api/admin/cases")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
@@ -526,23 +526,23 @@ function caForm(){
   const ents=A.entries.map((e,i)=>'<div class="ca-ent"><div class="row sp"><b>القيد '+(i+1)+'</b>'+(A.entries.length>1?'<button class="btn small ca-xe" type="button" data-i="'+i+'">حذف القيد</button>':'')+'</div>'+
     '<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>'+e.map((l,j)=>'<tr><td><select class="ca-a" data-i="'+i+'" data-j="'+j+'" aria-label="الحساب">'+acc(l.a)+'</select></td><td class="n"><input class="ca-d" data-i="'+i+'" data-j="'+j+'" dir="ltr" inputmode="decimal" aria-label="مدين" value="'+esc(l.d)+'"></td><td class="n"><input class="ca-c" data-i="'+i+'" data-j="'+j+'" dir="ltr" inputmode="decimal" aria-label="دائن" value="'+esc(l.c)+'"></td><td>'+(e.length>2?'<button class="btn small ca-xl" type="button" data-i="'+i+'" data-j="'+j+'" aria-label="حذف السطر">✕</button>':'')+'</td></tr>').join("")+'</table></div>'+
     '<div class="row" style="margin-top:8px"><button class="btn small ca-al" type="button" data-i="'+i+'">+ سطر</button><span class="ca-bal" data-i="'+i+'"></span></div></div>').join("");
-  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">'+(A.edit?"تعديل الحالة "+esc(A.edit):"حالة جديدة")+'</h1><button class="btn" id="cab" type="button">رجوع للقائمة</button></div>'+
+  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">'+(A.stat?"تعديل الحالة الثابتة "+esc(A.edit):A.edit?"تعديل الحالة "+esc(A.edit):"حالة جديدة")+'</h1><button class="btn" id="cab" type="button">رجوع للقائمة</button></div>'+
     '<div style="margin-top:10px">'+fPick()+'</div><div class="dpage" data-dc="'+docColor()+'" style="margin-top:12px"><div class="fdoc">'+
-    fSec(1,"بيانات الحالة",fGrid('<div class="fld"><label for="ca-act">النشاط</label><select id="ca-act"'+(A.edit?" disabled":"")+'>'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(k===A.act?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select></div>'+
+    fSec(1,"بيانات الحالة",fGrid('<div class="fld"><label for="ca-act">النشاط</label><select id="ca-act"'+(A.edit||A.stat?" disabled":"")+'>'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(k===A.act?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select></div>'+
       '<div class="fld"><label for="ca-lv">المستوى</label><select id="ca-lv">'+Object.entries(CA_LV).map(([k,v])=>'<option value="'+k+'"'+(k===A.level?" selected":"")+'>'+v+'</option>').join("")+'</select></div>'+
       '<div class="fld wide"><label for="ca-scr">الشاشة / المستند</label><input id="ca-scr" value="'+esc(A.screen)+'" placeholder="مثل: فاتورة مبيعات، سند قبض، قيد يومية"></div>'+
       '<div class="fld wide"><label for="ca-sit">الموقف <span class="mut">*</span></label><textarea id="ca-sit" rows="3" placeholder="اكتب ما حدث بلغة المتدرب، مع المبالغ">'+esc(A.situation)+'</textarea></div>'+
       '<div class="fld wide"><label for="ca-exp">الشرح بعد الحل</label><textarea id="ca-exp" rows="2" placeholder="لماذا هذا القيد؟ (يظهر للمتدرب بعد المحاولة)">'+esc(A.explanation)+'</textarea></div>'),"أساسيات الحالة")+
     fSec(2,"القيود المتوقعة",ents+'<button class="btn" id="cae" type="button">+ قيد</button>',"كل قيد يجب أن يتوازن، وحساباته من دليل النشاط")+
     fSec(3,"أثر القيود (يُحسب من طبيعة كل حساب)",'<div id="ca-prev"></div>',"للمراجعة قبل الحفظ")+
-    '<div class="fm-bar"><button class="btn pri" id="cas" type="button">'+(A.edit?"حفظ التعديل":"حفظ الحالة")+'</button><span id="cam" role="alert"></span></div></div></div>';
+    '<div class="fm-bar"><button class="btn pri" id="cas" type="button">'+(A.stat?"حفظ كمسودة":A.edit?"حفظ التعديل":"حفظ الحالة")+'</button>'+(A.stat?'<button class="btn" id="casp" type="button">حفظ ونشر للمتدربين</button>':"")+'<span id="cam" role="alert"></span></div></div></div>';
   fPickWire();
   const rd=()=>{A.level=$("#ca-lv").value;A.screen=$("#ca-scr").value;A.situation=$("#ca-sit").value;A.explanation=$("#ca-exp").value;
     document.querySelectorAll(".ca-a").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].a=x.value);
     document.querySelectorAll(".ca-d").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].d=x.value);
     document.querySelectorAll(".ca-c").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].c=x.value)};
   const redo=f=>()=>{rd();f();caForm()};
-  $("#cab").onclick=()=>{CA=null;vCasesAdmin()};
+  $("#cab").onclick=()=>{const st=A.stat;CA=null;st?vStaticAdmin():vCasesAdmin()};
   $("#ca-act").onchange=e=>{rd();A.act=e.target.value;A.entries=A.entries.map(en=>en.map(l=>({a:"",d:l.d,c:l.c})));caForm()};
   $("#cae").onclick=redo(()=>A.entries.push([{a:"",d:"",c:""},{a:"",d:"",c:""}]));
   document.querySelectorAll(".ca-xe").forEach(b=>b.onclick=redo(()=>A.entries.splice(+b.dataset.i,1)));
@@ -552,7 +552,7 @@ function caForm(){
   const save=async(pub)=>{
     rd();const g=$("#cas");g.disabled=true;$("#cam").innerHTML="";
     const body={activity:A.act,level:A.level,screen:A.screen,situation:A.situation,explanation:A.explanation,entries:A.entries.map(e=>e.filter(l=>l.a||l.d||l.c).map(l=>({a:l.a,d:l.d||"0",c:l.c||"0"})))};if(pub)body.publish=true;
-    try{await API.req(A.edit?"PUT":"POST",A.edit?"/api/admin/cases/"+A.act+"/"+A.edit:"/api/admin/cases",body);await loadCustomCases();CA=null;vCasesAdmin()}
+    try{if(A.stat){delete body.activity;await API.req("PUT","/api/admin/case-overrides/"+A.act+"/"+A.edit,body);await loadCustomCases();CA=null;vStaticAdmin()}else{await API.req(A.edit?"PUT":"POST",A.edit?"/api/admin/cases/"+A.act+"/"+A.edit:"/api/admin/cases",body);await loadCustomCases();CA=null;vCasesAdmin()}}
     catch(x){g.disabled=false;$("#cam").innerHTML=errBox(x)}
   };
   $("#cas").onclick=()=>save(false);if($("#casp"))$("#casp").onclick=()=>save(true);
@@ -576,33 +576,33 @@ function caRefresh(){
 
 /* ===== أيام ERP للمالك: مهام قيود يومية، كل مهمة مرتبطة بحالة أو بقيد خاص ===== */
 let DY=null;
-const dyNew=()=>({edit:null,title:"",date:"2026-03-01",story:"",att:"",tasks:[{text:"",ref:"",lines:[{a:"",d:"",c:""},{a:"",d:"",c:""}]}]});
+const dyNew=()=>({act:"trade",edit:null,title:"",date:"2026-03-01",story:"",att:"",tasks:[{text:"",ref:"",lines:[{a:"",d:"",c:""},{a:"",d:"",c:""}]}]});
 async function vDaysAdmin(){
   const c=API.cfg();
-  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn" id="tab-cases">قيود سريعة</button><button class="btn pri" disabled>أيام ERP</button></div>'+h;$("#tab-cases").onclick=()=>vCasesAdmin()};
+  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn" id="tab-cases">قيود سريعة</button><button class="btn" id="tab-static">الحالات الثابتة</button><button class="btn pri" disabled>أيام ERP</button></div>'+h;$("#tab-cases").onclick=()=>vCasesAdmin();$("#tab-static").onclick=()=>vStaticAdmin()};
   if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول بحساب مدير المنصة أولًا.</p></div>');return}
   page('<p class="mut" style="margin-top:14px">جارٍ التحميل…</p>');
   let r;try{r=await API.req("GET","/api/admin/days")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
-  page('<div class="card" style="margin-top:14px"><p class="mut small">يوم عمل في الشركة التجارية (ERP) تنشئه أنت: قصة ومرفقات ومهام قيود يومية. كل مهمة مرتبطة بحالة موجودة أو بقيد خاص بها. يُحفظ مسودة حتى «نشر»، وبعد النشر يظهر لجميع المتدربين في «ملفات الحالات». لا يمسّ الأيام T01–T17. لا يُفحص اليوم المنشور على الخلفية قبل نشره.</p>'+
-    '<div class="row" style="margin:10px 0"><button class="btn pri" id="dyn">+ يوم جديد</button></div><div class="tblw"><table class="tbl"><tr><th>الرمز</th><th>العنوان</th><th>التاريخ</th><th class="n">المهام</th><th>الحالة</th><th></th></tr>'+
-    (r.days.length?r.days.map(x=>'<tr><td><b>'+esc(x.id)+'</b></td><td>'+esc(x.title)+'</td><td>'+esc(x.date)+'</td><td class="n">'+x.tasks.length+'</td><td>'+(x.active?'<span class="chip ok">منشور للجميع</span>':'<span class="chip">مسودة (أنت فقط)</span>')+'</td><td><button class="btn small dy-ed" data-c="'+x.id+'">تعديل</button> <button class="btn small dy-tg" data-c="'+x.id+'" data-v="'+(x.active?0:1)+'">'+(x.active?"إلغاء النشر":"نشر")+'</button></td></tr>').join(""):'<tr><td colspan="6" class="mut">لا توجد أيام مخصصة بعد.</td></tr>')+'</table></div></div>');
+  page('<div class="card" style="margin-top:14px"><p class="mut small">يوم عمل في ERP تنشئه أنت لأي نشاط (شركة تجارة أو غيرها؛ الأنشطة الأخرى قيود يومية فقط): قصة ومرفقات ومهام قيود يومية. كل مهمة مرتبطة بحالة موجودة أو بقيد خاص بها. يُحفظ مسودة حتى «نشر»، وبعد النشر يظهر لجميع المتدربين في «ملفات الحالات». لا يمسّ الأيام T01–T17. لا يُفحص اليوم المنشور على الخلفية قبل نشره.</p>'+
+    '<div class="row" style="margin:10px 0"><button class="btn pri" id="dyn">+ يوم جديد</button></div><div class="tblw"><table class="tbl"><tr><th>الرمز</th><th>النشاط</th><th>العنوان</th><th>التاريخ</th><th class="n">المهام</th><th>الحالة</th><th></th></tr>'+
+    (r.days.length?r.days.map(x=>'<tr><td><b>'+esc(x.id)+'</b></td><td>'+esc((DATA[x.activity]||DATA.trade).name)+'</td><td>'+esc(x.title)+'</td><td>'+esc(x.date)+'</td><td class="n">'+x.tasks.length+'</td><td>'+(x.active?'<span class="chip ok">منشور للجميع</span>':'<span class="chip">مسودة (أنت فقط)</span>')+'</td><td><button class="btn small dy-ed" data-c="'+x.id+'">تعديل</button> <button class="btn small dy-tg" data-c="'+x.id+'" data-v="'+(x.active?0:1)+'">'+(x.active?"إلغاء النشر":"نشر")+'</button></td></tr>').join(""):'<tr><td colspan="7" class="mut">لا توجد أيام مخصصة بعد.</td></tr>')+'</table></div></div>');
   $("#dyn").onclick=()=>{DY=dyNew();dyForm()};
   document.querySelectorAll(".dy-ed").forEach(b=>b.onclick=()=>{const x=r.days.find(y=>y.id===b.dataset.c);
-    DY={edit:x.id,title:x.title,date:x.date,story:x.story,att:x.raw_att.join("\n"),tasks:x.raw_tasks.map(t=>({text:t.text,ref:t.ref||"",lines:t.entries?t.entries[0].map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})):[{a:"",d:"",c:""},{a:"",d:"",c:""}]}))};dyForm()});
+    DY={act:x.activity||"trade",edit:x.id,title:x.title,date:x.date,story:x.story,att:x.raw_att.join("\n"),tasks:x.raw_tasks.map(t=>({text:t.text,ref:t.ref||"",lines:t.entries?t.entries[0].map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})):[{a:"",d:"",c:""},{a:"",d:"",c:""}]}))};dyForm()});
   document.querySelectorAll(".dy-tg").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await API.req("PUT","/api/admin/days/"+b.dataset.c,{active:b.dataset.v==="1"});await loadCustomCases();vDaysAdmin()}catch(e){b.disabled=false;alert(e.message)}});
 }
 function dyForm(){
   $("#app").onchange=null;
-  const A=DY,ch=DATA.trade.chart,accs=Object.entries(ch).sort();
+  const A=DY,ch=DATA[A.act].chart,accs=Object.entries(ch).sort();
   const aopt=v=>'<option value="">— اختر الحساب —</option>'+accs.map(([k,n])=>'<option value="'+k+'"'+(k===v?" selected":"")+'>'+k+" — "+esc(n)+'</option>').join("");
-  const ropt=v=>'<option value="">قيد خاص بهذه المهمة</option><optgroup label="الحالات الثابتة">'+DATA.trade.cases.map(x=>'<option value="'+x.code+'"'+(x.code===v?" selected":"")+'>'+x.code+" — "+esc((x.situation||"").slice(0,50))+'</option>').join("")+'</optgroup>'+
-    ((DATA.trade.custom||[]).length?'<optgroup label="حالاتي المخصصة">'+DATA.trade.custom.map(x=>'<option value="'+x.code+'"'+(x.code===v?" selected":"")+'>'+x.code+" — "+esc(x.situation.slice(0,50))+'</option>').join("")+'</optgroup>':"");
+  const ropt=v=>'<option value="">قيد خاص بهذه المهمة</option><optgroup label="الحالات الثابتة">'+DATA[A.act].cases.map(x=>'<option value="'+x.code+'"'+(x.code===v?" selected":"")+'>'+x.code+" — "+esc((x.situation||"").slice(0,50))+'</option>').join("")+'</optgroup>'+
+    ((DATA[A.act].custom||[]).length?'<optgroup label="حالاتي المخصصة">'+DATA[A.act].custom.map(x=>'<option value="'+x.code+'"'+(x.code===v?" selected":"")+'>'+x.code+" — "+esc(x.situation.slice(0,50))+'</option>').join("")+'</optgroup>':"");
   const tk=A.tasks.map((t,i)=>'<div class="ca-ent"><div class="row sp"><b>المهمة '+(i+1)+'</b>'+(A.tasks.length>1?'<button class="btn small dy-xt" type="button" data-i="'+i+'">حذف المهمة</button>':'')+'</div>'+
     fGrid('<div class="fld wide"><label>نص المهمة</label><input class="dy-tx" data-i="'+i+'" value="'+esc(t.text)+'" placeholder="مثل: أنشئ قيد يومية لاستحقاق إيجار 3 أشهر"></div><div class="fld wide"><label>القيد المتوقع</label><select class="dy-rf" data-i="'+i+'">'+ropt(t.ref)+'</select></div>')+
     (t.ref?'':'<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th></th></tr>'+t.lines.map((l,j)=>'<tr><td><select class="dy-a" data-i="'+i+'" data-j="'+j+'" aria-label="الحساب">'+aopt(l.a)+'</select></td><td class="n"><input class="dy-d" data-i="'+i+'" data-j="'+j+'" dir="ltr" inputmode="decimal" aria-label="مدين" value="'+esc(l.d)+'"></td><td class="n"><input class="dy-c" data-i="'+i+'" data-j="'+j+'" dir="ltr" inputmode="decimal" aria-label="دائن" value="'+esc(l.c)+'"></td><td>'+(t.lines.length>2?'<button class="btn small dy-xl" type="button" data-i="'+i+'" data-j="'+j+'" aria-label="حذف السطر">✕</button>':'')+'</td></tr>').join("")+'</table></div><div class="row" style="margin-top:8px"><button class="btn small dy-al" type="button" data-i="'+i+'">+ سطر</button><span class="dy-bal" data-i="'+i+'"></span></div>')+'</div>').join("");
   $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">'+(A.edit?"تعديل اليوم "+esc(A.edit):"يوم ERP جديد")+'</h1><button class="btn" id="dyb" type="button">رجوع للقائمة</button></div>'+
     '<div style="margin-top:10px">'+fPick()+'</div><div class="dpage" data-dc="'+docColor()+'" style="margin-top:12px"><div class="fdoc">'+
-    fSec(1,"بيانات اليوم",fGrid('<div class="fld wide"><label for="dy-ti">العنوان <span class="mut">*</span></label><input id="dy-ti" value="'+esc(A.title)+'"></div><div class="fld"><label for="dy-dt">تاريخ اليوم</label><input id="dy-dt" type="date" dir="ltr" value="'+esc(A.date)+'"></div>'+
+    fSec(1,"بيانات اليوم",fGrid('<div class="fld"><label for="dy-act">النشاط</label><select id="dy-act"'+(A.edit?" disabled":"")+'>'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(k===A.act?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select></div><div class="fld wide"><label for="dy-ti">العنوان <span class="mut">*</span></label><input id="dy-ti" value="'+esc(A.title)+'"></div><div class="fld"><label for="dy-dt">تاريخ اليوم</label><input id="dy-dt" type="date" dir="ltr" value="'+esc(A.date)+'"></div>'+
       '<div class="fld wide"><label for="dy-st">القصة <span class="mut">*</span></label><textarea id="dy-st" rows="4" placeholder="ماذا حدث في هذا اليوم؟ وما المطلوب من المتدرب؟">'+esc(A.story)+'</textarea></div>'+
       '<div class="fld wide"><label for="dy-at">المرفقات (سطر لكل بند)</label><textarea id="dy-at" rows="4" placeholder="العميل: …&#10;المبلغ: …">'+esc(A.att)+'</textarea></div>'),"قصة اليوم والمستند المرفق")+
     fSec(2,"مهام اليوم",tk+'<button class="btn" id="dyt" type="button">+ مهمة</button>',"كل مهمة قيد يومية؛ اربطها بحالة موجودة أو اكتب قيدها")+
@@ -614,6 +614,7 @@ function dyForm(){
     document.querySelectorAll(".dy-a").forEach(x=>A.tasks[+x.dataset.i].lines[+x.dataset.j].a=x.value);document.querySelectorAll(".dy-d").forEach(x=>A.tasks[+x.dataset.i].lines[+x.dataset.j].d=x.value);document.querySelectorAll(".dy-c").forEach(x=>A.tasks[+x.dataset.i].lines[+x.dataset.j].c=x.value)};
   const redo=f=>()=>{rd();f();dyForm()};
   $("#dyb").onclick=()=>{DY=null;vDaysAdmin()};
+  $("#dy-act").onchange=e=>{rd();A.act=e.target.value;A.tasks=A.tasks.map(t=>({text:t.text,ref:"",lines:[{a:"",d:"",c:""},{a:"",d:"",c:""}]}));dyForm()};
   $("#dyt").onclick=redo(()=>A.tasks.push({text:"",ref:"",lines:[{a:"",d:"",c:""},{a:"",d:"",c:""}]}));
   document.querySelectorAll(".dy-xt").forEach(b=>b.onclick=redo(()=>A.tasks.splice(+b.dataset.i,1)));
   document.querySelectorAll(".dy-al").forEach(b=>b.onclick=redo(()=>A.tasks[+b.dataset.i].lines.push({a:"",d:"",c:""})));
@@ -621,19 +622,53 @@ function dyForm(){
   document.querySelectorAll(".dy-rf").forEach(x=>x.onchange=redo(()=>{}));
   $("#app").oninput=e=>{if(e.target.closest(".ca-ent")&&!e.target.classList.contains("dy-rf")){rd();dyRefresh()}};
   const save=async pub=>{rd();const g=$("#dys");g.disabled=true;$("#dym").innerHTML="";
-    const body={title:A.title,date:A.date,story:A.story,att:A.att.split("\n").map(x=>x.trim()).filter(Boolean),
+    const body={activity:A.act,title:A.title,date:A.date,story:A.story,att:A.att.split("\n").map(x=>x.trim()).filter(Boolean),
       tasks:A.tasks.map(t=>t.ref?{text:t.text,ref:t.ref}:{text:t.text,entries:[t.lines.filter(l=>l.a||l.d||l.c).map(l=>({a:l.a,d:l.d||"0",c:l.c||"0"}))]})};if(pub)body.publish=true;
     try{await API.req(A.edit?"PUT":"POST",A.edit?"/api/admin/days/"+A.edit:"/api/admin/days",body);await loadCustomCases();DY=null;vDaysAdmin()}catch(x){g.disabled=false;$("#dym").innerHTML=errBox(x)}};
   $("#dys").onclick=()=>save(false);if($("#dysp"))$("#dysp").onclick=()=>save(true);
   dyRefresh();
 }
 function dyRefresh(){
-  const A=DY,ch=DATA.trade.chart,L=[];
+  const A=DY,ch=DATA[A.act].chart,L=[];
   A.tasks.forEach((t,i)=>{
-    if(t.ref){const cs=DATA.trade.cases.find(x=>x.code===t.ref)||(DATA.trade.custom||[]).find(x=>x.code===t.ref);if(cs)cs.entries.flat().forEach(l=>L.push({a:l.a,d:l.d||0,c:l.c||0}));return}
+    if(t.ref){const cs=DATA[A.act].cases.find(x=>x.code===t.ref)||(DATA[A.act].custom||[]).find(x=>x.code===t.ref);if(cs)cs.entries.flat().forEach(l=>L.push({a:l.a,d:l.d||0,c:l.c||0}));return}
     let td=0,tc=0;t.lines.forEach(l=>{td+=caN(l.d);tc+=caN(l.c);if(l.a&&(caN(l.d)||caN(l.c)))L.push({a:l.a,d:caN(l.d),c:caN(l.c)})});
     const el=document.querySelector('.dy-bal[data-i="'+i+'"]'),df=Math.round((td-tc)*100)/100;
     if(el)el.innerHTML=td===0&&tc===0?'<span class="mut small">أدخل المبالغ</span>':df===0?'<span class="chip ok">متوازن · '+fmt(td)+'</span>':'<span class="chip bad">غير متوازن · الفرق '+fmt(Math.abs(df))+'</span>'});
   const nt=net(L),ks=Object.keys(nt).sort();
   $("#dy-prev").innerHTML=ks.length?'<div class="tblw"><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+ks.map(k=>'<tr><td>'+k+" — "+esc(ch[k]||"")+'</td><td class="n">'+(nt[k]>0?fmt(nt[k]):"")+'</td><td class="n">'+(nt[k]<0?fmt(-nt[k]):"")+'</td></tr>').join("")+'</table></div>':'<p class="mut small">اربط مهامًا بحالات أو أدخل قيودًا لترى الأثر.</p>';
+}
+
+
+/* ===== الحالات الثابتة: تعديل المالك (مسودة ثم نشر) واعتماد المفترضة ===== */
+let SF={q:"",act:"all"};
+async function vStaticAdmin(){
+  const c=API.cfg();
+  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn" id="tab-cases">قيود سريعة</button><button class="btn pri" disabled>الحالات الثابتة</button><button class="btn" id="tab-days">أيام ERP</button></div>'+h;$("#tab-cases").onclick=()=>vCasesAdmin();$("#tab-days").onclick=()=>{DY=null;vDaysAdmin()}};
+  if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول في «الربط بالخلفية» بحساب مدير المنصة أولًا.</p><a class="btn pri" href="#/erp/backend">الربط بالخلفية</a></div>');return}
+  page('<p class="mut" style="margin-top:14px">جارٍ التحميل من الخادم…</p>');
+  let r;try{r=await API.req("GET","/api/admin/case-overrides")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
+  const ov={};r.overrides.forEach(o=>ov[o.activity+"/"+o.code]=o);
+  const orig=(act,code)=>{const v=DATA[act],x=v.cases.find(y=>y.code===code);return(x&&x._orig)||x};
+  let rows=[];Object.entries(DATA).forEach(([act,v])=>{if(SF.act!=="all"&&SF.act!==act)return;v.cases.forEach(x=>{const o=ov[act+"/"+x.code],o0=x._orig||x;
+    if(SF.q&&!(x.code+" "+(o?o.situation:o0.situation)).includes(SF.q))return;rows.push({act,x,o,o0})})});
+  const total=rows.length;rows=rows.slice(0,150);
+  const tag=o=>o?(o.active?'<span class="chip ok">معدّلة ومنشورة</span>':'<span class="chip">مسودة تعديل (أنت فقط)</span>'):'<span class="chip mut">أصلية</span>';
+  page('<div class="card" style="margin-top:14px"><p class="mut small">هنا تعدّل الحالات الثابتة نفسها. التعديل يُحفظ مسودة لا يراها غيرك، وبعد «نشر» يحل محل الأصل لجميع المتدربين، ويمكنك «استرجاع الأصل» في أي وقت. الأصل في ملفات المنصة لا يُمسّ.</p>'+
+    '<div class="row sp" style="margin:10px 0"><div class="row"><label for="sf-act" class="mut">النشاط</label><select id="sf-act"><option value="all">الكل</option>'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(SF.act===k?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select>'+
+    '<input id="sf-q" placeholder="بحث بالرمز أو الموقف" value="'+esc(SF.q)+'" style="min-width:200px"></div><span class="mut small">'+total+' حالة'+(total>150?" (يظهر أول 150، ضيّق البحث)":"")+'</span></div>'+
+    '<div class="tblw"><table class="tbl"><tr><th>الرمز</th><th>النشاط</th><th>المستوى</th><th>الموقف</th><th>الحالة</th><th></th></tr>'+
+    rows.map(({act,x,o,o0})=>'<tr><td><b>'+esc(x.code)+'</b></td><td>'+esc(DATA[act].name)+'</td><td>'+CA_LV[(o||o0).level]+'</td><td>'+esc((o||o0).situation)+'</td><td>'+tag(o)+'</td><td class="row"><button class="btn small sf-ed" data-a="'+act+'" data-c="'+esc(x.code)+'">تعديل</button>'+
+      (o?'<button class="btn small sf-tg" data-a="'+act+'" data-c="'+esc(x.code)+'" data-v="'+(o.active?0:1)+'">'+(o.active?"إيقاف (مسودة)":"نشر")+'</button><button class="btn small sf-rv" data-a="'+act+'" data-c="'+esc(x.code)+'">استرجاع الأصل</button>':"")+'</td></tr>').join("")+'</table></div></div>'+
+    '<div class="card" style="margin-top:14px"><h2 style="font-size:20px">اعتماد الحالات المفترضة (شركة التجارة)</h2><p class="mut small">حالات رقم فيها لم يرد في المستند، فافتُرض. المعتمدة منها فقط تُحتسب للمتدرب عند فحص أيام ERP، وغير المعتمدة تُعلَّم «بانتظار اعتماد الأساس».</p>'+
+    '<div class="tblw"><table class="tbl"><tr><th>الرمز</th><th>الافتراض</th><th>الاعتماد</th><th></th></tr>'+
+    r.assumed.map(a=>'<tr><td><b>'+esc(a.code)+'</b></td><td>'+esc(a.assumed)+'</td><td>'+(a.approved?'<span class="chip ok">معتمدة</span>':'<span class="chip bad">غير معتمدة</span>')+'</td><td><button class="btn small sf-ap" data-c="'+esc(a.code)+'" data-v="'+(a.approved?0:1)+'">'+(a.approved?"إلغاء الاعتماد":"اعتماد")+'</button></td></tr>').join("")+'</table></div></div>');
+  $("#sf-act").onchange=e=>{SF.act=e.target.value;vStaticAdmin()};
+  $("#sf-q").onkeydown=e=>{if(e.key==="Enter"){SF.q=e.target.value.trim();vStaticAdmin()}};
+  const act=(sel,fn)=>document.querySelectorAll(sel).forEach(b=>b.onclick=async()=>{b.disabled=true;try{await fn(b);await loadCustomCases();vStaticAdmin()}catch(e){b.disabled=false;alert(e.message)}});
+  document.querySelectorAll(".sf-ed").forEach(b=>b.onclick=()=>{const a=b.dataset.a,cd=b.dataset.c,o=ov[a+"/"+cd],x=o||orig(a,cd);
+    CA={stat:true,act:a,level:x.level,screen:x.screen||"",situation:x.situation,explanation:x.explanation||"",edit:cd,entries:x.entries.map(e=>e.map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})))};caForm()});
+  act(".sf-tg",b=>API.req("PUT","/api/admin/case-overrides/"+b.dataset.a+"/"+b.dataset.c,{active:b.dataset.v==="1"}));
+  act(".sf-rv",b=>confirm("استرجاع الحالة "+b.dataset.c+" إلى أصلها؟ يُحذف تعديلك.")?API.req("DELETE","/api/admin/case-overrides/"+b.dataset.a+"/"+b.dataset.c):Promise.resolve());
+  act(".sf-ap",b=>API.req("PUT","/api/admin/approvals/"+b.dataset.c,{approved:b.dataset.v==="1"}));
 }

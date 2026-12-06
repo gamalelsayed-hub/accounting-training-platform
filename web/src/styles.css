@@ -478,3 +478,21 @@ footer{padding:40px 0 28px;margin-top:20px;border-top:1px solid rgba(255,255,255
 .ft-col a{color:var(--mut);text-decoration:none;font-size:14px}.ft-col a:hover{color:var(--ink)}
 .ft-note{grid-column:1/-1;border-top:1px solid var(--line);padding-top:16px}
 @media(max-width:700px){.ft{grid-template-columns:1fr 1fr}.ft-brand{grid-column:1/-1}}
+
+/* قوائم التنقل المنسدلة */
+.nav{overflow:visible;gap:6px}
+.dd{position:relative}
+.dd-b{font:inherit;font-size:14px;font-weight:600;color:var(--mut);background:transparent;border:0;border-radius:99px;padding:8px 14px;cursor:pointer;white-space:nowrap}
+.dd-b:hover,.dd.open .dd-b{color:var(--ink);background:rgba(127,127,160,.14)}
+.dd-b.on{color:var(--acc-ink);background:var(--acc)}
+.dd-u .dd-b{border:1px solid var(--line);color:var(--ink);padding:8px 14px}
+.dd-c{font-size:10px;opacity:.7}
+.who-n{display:inline-block;max-width:130px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.dd-m{display:none;position:absolute;inset-inline-start:0;top:calc(100% + 8px);min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 18px 40px rgba(0,0,0,.35);z-index:60}
+.dd.open .dd-m{display:flex;flex-direction:column;gap:2px}
+.dd-m a,.dd-m button{display:block;width:100%;text-align:start;font:inherit;font-size:14px;font-weight:500;color:var(--ink);background:transparent;border:0;border-radius:10px;padding:9px 12px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.dd-m a:hover,.dd-m button:hover{background:rgba(127,127,160,.16)}
+.dd-m a.on{background:rgba(167,139,250,.22);color:var(--ink);font-weight:700}
+.dd-m a.gold{color:var(--acc);font-weight:700}
+@media(max-width:700px){.top .wrap{flex-wrap:wrap;gap:8px;padding-block:8px}.nav{order:3;flex:1 0 100%;justify-content:center}.dd-m{inset-inline-start:auto;inset-inline-end:0}.who-n{max-width:90px}}
+.dd-b.on{background:rgba(167,139,250,.2);color:var(--ink);font-weight:700}

@@ -26,7 +26,7 @@ def main():
             own = br.new_page(viewport={"width": 1366, "height": 1100}); own.on("pageerror", lambda e: errs.append(str(e)))
             tr = br.new_page(); tr.on("pageerror", lambda e: errs.append("t:" + str(e)))
             login(own, "owner@x.com")
-            own.wait_for_function("[...document.querySelectorAll('#nav a')].some(a=>a.textContent.includes('إدارة الحالات'))")
+            own.wait_for_function("[...document.querySelectorAll('#nav a, #who a')].some(a=>a.textContent.includes('إدارة الحالات'))")
             own.goto(base + "/#/cases-admin"); own.wait_for_selector("#tab-days"); own.click("#tab-days"); own.wait_for_selector("#dyn"); own.click("#dyn"); own.wait_for_selector("#dy-ti")
             own.fill("#dy-ti", "يوم المالك: مبيعات ومصروف"); own.fill("#dy-st", "بعنا آجلًا ودفعنا عمولة بنكية"); own.fill("#dy-at", "العميل: س\nالمبلغ: 1,000")
             own.fill('.dy-tx[data-i="0"]', "سجّل البيع الآجل"); own.select_option('.dy-rf[data-i="0"]', "C-S-01")

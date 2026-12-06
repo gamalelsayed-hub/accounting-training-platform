@@ -73,7 +73,9 @@ function outstanding(inv){
   return r2(totals(inv).gross-paid);
 }
 /* ---- الحالة النشطة والفحص ---- */
-const days=()=>ERP.days.concat(ERP.cdays||[]);
+/* نشاط الشركة الحالية: في وضع الخلفية هو قالب الشركة المختارة، وفي الوضع المحلي تجارة. يوم T01–T17 للتجارة فقط */
+const curAct=()=>{const c=API.cfg();return c.on&&c.act?c.act:"trade"};
+const days=()=>{const a=curAct();return(a==="trade"?ERP.days:[]).concat((ERP.cdays||[]).filter(d=>(d.activity||"trade")===a))};
 const curDay=()=>{const a=eP().active;return days().find(x=>x.id===a)||null};
 const sysDate=()=>{const d=curDay();return d?d.date:"2026-01-01"};
 function expectedNet(day){const L=[],add=es=>es.flat().forEach(l=>L.push({a:l.a||l.account,d:l.d||0,c:l.c||0}));
@@ -121,7 +123,7 @@ function vErp(a){
   const m=a[0]||"home";
   sysFrame(a);
   const on=API.on();
-  const f={home:sysDash,cases:eCases,file:eFile,customers:on?()=>bPartiesV("customer"):()=>eParty("c"),suppliers:on?()=>bPartiesV("supplier"):()=>eParty("s"),items:on?bItemsV:eItems,warehouses:on?bWhsV:sysDash,"stock-balance":eStock,coa:on?bCoa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?bFS:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
+  const f={home:sysDash,cases:eCases,file:eFile,customers:on?()=>bPartiesV("customer"):()=>eParty("c"),suppliers:on?()=>bPartiesV("supplier"):()=>eParty("s"),items:on?bItemsV:eItems,warehouses:on?bWhsV:sysDash,"stock-balance":on?bStock:eStock,coa:on?bCoa:eCoa,gl:on?bGL:eGL,tb:on?bTB:eTB,fs:on?bFS:eFS,backend:eBackend,compare:eCompare,bd:on?bDocs:sysDash}[m];
   if(f)f(a);else if(DT[m]){if(on&&m==="journal-entry")bJournal(a[1]);else if(on&&BMAP[m])bDocs(["bd",BMAP[m],a[1]&&a[1]!=="new"?undefined:a[1]]);else if(on&&m==="payment-entry")$("#erpmain").innerHTML='<h2>سندات القبض والصرف</h2><div class="msg" style="margin-top:12px">في وضع الخلفية: <a href="#/erp/bd/receipt-vouchers">سندات القبض</a> · <a href="#/erp/bd/payments">سندات الصرف</a></div>';else if(on&&a[1]==="new")$("#erpmain").innerHTML='<h2>'+DT[m].ar+'</h2><div class="msg" style="margin-top:12px">في وضع الخلفية يُنقل إلى الخادم الآن: قيود اليومية ودفتر الأستاذ وميزان المراجعة فقط. هذا المستند لم يُنقل بعد؛ أوقف وضع الخلفية من «الربط بالخلفية» لاستخدامه محليًا.</div>';else eDocs(m,a[1])}else eHome();
   drawPanel();
 }

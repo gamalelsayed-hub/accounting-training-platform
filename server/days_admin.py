@@ -12,7 +12,22 @@ def _fixed():
     return {c["code"] for c in json.load(open(os.path.join(ROOT, "engine", "data", "trade_cases.json"), encoding="utf-8"))["cases"]}
 
 
-def validate(db, b):
+def _acts(db):
+    return {r["code"]: r["activity"] for r in db.execute("SELECT code,activity FROM custom_day_meta")}
+
+
+def _refs_for(db, act):
+    if act == "trade":
+        fixed = _fixed()
+    else:
+        fixed = set(cases_admin.static_cases()[act])
+    return fixed | {r["code"] for r in db.execute("SELECT code FROM custom_cases WHERE activity=?", (act,))}
+
+
+def validate(db, b, act=None):
+    act = act or b.get("activity") or "trade"
+    if act not in cases_admin.charts():
+        raise Err(422, "نشاط غير معروف")
     title = (b.get("title") or "").strip(); story = (b.get("story") or "").strip()
     if not title or len(title) > 120:
         raise Err(422, "عنوان اليوم مطلوب (حتى 120 حرفًا)")
@@ -29,7 +44,7 @@ def validate(db, b):
     tasks = b.get("tasks")
     if not isinstance(tasks, list) or not 1 <= len(tasks) <= 12:
         raise Err(422, "أضف مهمة واحدة على الأقل (حتى 12)")
-    fixed = _fixed(); custom = {r["code"] for r in db.execute("SELECT code FROM custom_cases WHERE activity='trade'")}
+    allowed = _refs_for(db, act)
     out = []
     for i, t in enumerate(tasks, 1):
         if not isinstance(t, dict):
@@ -41,42 +56,43 @@ def validate(db, b):
         if bool(ref) == bool(ents):
             raise Err(422, f"المهمة {i}: اربطها بحالة أو أدخل قيدًا خاصًا (واحدًا منهما)")
         if ref:
-            if ref not in fixed and ref not in custom:
+            if ref not in allowed:
                 raise Err(422, f"المهمة {i}: الحالة {ref} غير موجودة")
             out.append({"text": text, "ref": ref})
         else:
             if not isinstance(ents, list) or len(ents) != 1:
                 raise Err(422, f"المهمة {i}: قيد خاص واحد")
-            v = cases_admin.validate("trade", {"level": "beginner", "situation": text, "entries": ents})
+            v = cases_admin.validate(act, {"level": "beginner", "situation": text, "entries": ents})
             out.append({"text": text, "entries": v["entries"]})
     refs = [t["ref"] for t in out if "ref" in t]
     if len(refs) != len(set(refs)):
         raise Err(422, "حالة مكررة في مهمتين")
-    return {"title": title, "story": story, "date": date.isoformat(), "att": att, "tasks": out}
+    return {"activity": act, "title": title, "story": story, "date": date.isoformat(), "att": att, "tasks": out}
 
 
-def public_day(r, n):
+def public_day(r, n, act="trade"):
     """الشكل الذي تفهمه الواجهة وفاحص اليوم: مثل أيام T08+ مع own للقيود الخاصة."""
     tasks = json.loads(r["tasks"]); att = json.loads(r["att"])
     return {"id": r["code"], "n": n, "date": r["date"], "title": r["title"], "story": r["story"], "att": [{"t": "مرفقات اليوم", "rows": att}] if att else [],
             "tasks": [{"type": "journal-entry", "text": t["text"]} for t in tasks], "codes": [t["ref"] for t in tasks if "ref" in t],
-            "own": [e for t in tasks if "entries" in t for e in t["entries"]], "je_day": True, "custom": True, "active": bool(r["active"])}
+            "own": [e for t in tasks if "entries" in t for e in t["entries"]], "je_day": True, "custom": True, "activity": act, "active": bool(r["active"])}
 
 
 def list_public(db):
-    return [public_day(r, 17 + i) for i, r in enumerate(db.execute("SELECT * FROM custom_days WHERE active=1 ORDER BY id"), 1)]
+    am = _acts(db)
+    return [public_day(r, 17 + i, am.get(r["code"], "trade")) for i, r in enumerate(db.execute("SELECT * FROM custom_days WHERE active=1 ORDER BY id"), 1)]
 
 
 def list_all(db):
-    out = []
+    out = []; am = _acts(db)
     for i, r in enumerate(db.execute("SELECT * FROM custom_days ORDER BY id"), 1):
-        d = public_day(r, 17 + i); d["raw_tasks"] = json.loads(r["tasks"]); d["raw_att"] = json.loads(r["att"]); out.append(d)
+        d = public_day(r, 17 + i, am.get(r["code"], "trade")); d["raw_tasks"] = json.loads(r["tasks"]); d["raw_att"] = json.loads(r["att"]); out.append(d)
     return out
 
 
 def get(db, code):
     r = db.execute("SELECT * FROM custom_days WHERE code=? AND active=1", (code,)).fetchone()   # المسودة لا تُفحص (ولا ترى في RLS)
-    return public_day(r, 0) if r else None
+    return public_day(r, 0, _acts(db).get(code, "trade")) if r else None
 
 
 def create(db, user, b):
@@ -88,8 +104,10 @@ def create(db, user, b):
     code = f"UD-{n + 1:03d}"
     db.execute("INSERT INTO custom_days(code,title,date,story,att,tasks,active,created_by) VALUES(?,?,?,?,?,?,?,?)",
                (code, v["title"], v["date"], v["story"], json.dumps(v["att"], ensure_ascii=False), json.dumps(v["tasks"], ensure_ascii=False), 1 if b.get("publish") is True else 0, user["id"]))
+    if v["activity"] != "trade":
+        db.execute("INSERT INTO custom_day_meta(code,activity) VALUES(?,?)", (code, v["activity"]))
     from .core import audit
-    audit(db, None, user["id"], "day.add", {"code": code}); db.commit()
+    audit(db, None, user["id"], "day.add", {"code": code, "activity": v["activity"]}); db.commit()
     return _one(db, code)
 
 
@@ -106,7 +124,7 @@ def update(db, user, code, b):
             raise Err(422, "active قيمة منطقية")
         db.execute("UPDATE custom_days SET active=? WHERE code=?", (1 if b["active"] else 0, code))
     else:
-        v = validate(db, b)
+        v = validate(db, b, _acts(db).get(code, "trade"))          # نشاط اليوم لا يتغير بعد الإنشاء
         db.execute("UPDATE custom_days SET title=?,date=?,story=?,att=?,tasks=? WHERE code=?", (v["title"], v["date"], v["story"], json.dumps(v["att"], ensure_ascii=False), json.dumps(v["tasks"], ensure_ascii=False), code))
     from .core import audit
     audit(db, None, user["id"], "day.edit", {"code": code}); db.commit()

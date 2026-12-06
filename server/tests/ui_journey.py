@@ -20,7 +20,7 @@ def main():
             t = pg.inner_text("#app")
             ok("three_stages", pg.locator(".stage").count() == 3 and all(x in t for x in ("افهم القيد", "طبّق في النظام", "اختبر نفسك")))
             ok("says_order_is_recommendation", "توصية" in t and "في أي وقت" in t)
-            ok("nav_numbered_and_has_journey", pg.evaluate("[...document.querySelectorAll('#nav a')].map(a=>a.textContent).join('|')") .count("٣ · الاختبارات") == 1 and "رحلة التعلّم" in pg.inner_text("#nav"))
+            ok("nav_numbered_and_has_journey", pg.evaluate("[...document.querySelectorAll('#nav a, #who a')].map(a=>a.textContent).join('|')") .count("٣ · الاختبارات") == 1 and "رحلة التعلّم" in pg.text_content("#nav"))
             ok("next_step_starts_with_case", "تابع المرحلة ١" in t and pg.locator(".next a.btn").get_attribute("href").startswith("#/practice/trade/"))
             ok("progress_zero", "0 من 226" in t or "0 من 22" in t)
             pg.screenshot(path="docs/ui_forms/journey_start.png")

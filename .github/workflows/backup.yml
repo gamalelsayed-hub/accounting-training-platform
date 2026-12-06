@@ -1,0 +1,49 @@
+# نسخ احتياطي يومي لقاعدة Neon: pg_dump ثم تشفير بكلمة سر قبل الرفع.
+# المستودع عام، وملفات Artifacts في المستودعات العامة يراها أي مستخدم GitHub؛ لذلك لا يُرفع إلا الملف المشفَّر.
+# الأسرار المطلوبة في Settings ▸ Secrets and variables ▸ Actions (لا تُكتب في أي ملف):
+#   ATP_ADMIN_DB        عنوان الاتصال المباشر بالقاعدة (دور يتجاوز RLS، بدون -pooler)
+#   ATP_BACKUP_PASSPHRASE   كلمة سر التشفير (احتفظ بها خارج GitHub، فبدونها لا يُفتح الملف)
+# الفك: openssl enc -d -aes-256-cbc -pbkdf2 -in atp-backup.dump.enc -out atp.dump  ثم  pg_restore --clean --if-exists -d <قاعدة> atp.dump
+name: backup-neon
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: pg_dump 17
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq curl ca-certificates gnupg
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: نسخة مع تحقق
+        env:
+          ATP_ADMIN_DB: ${{ secrets.ATP_ADMIN_DB }}
+        run: |
+          test -n "$ATP_ADMIN_DB" || { echo "السر ATP_ADMIN_DB غير مضبوط"; exit 1; }
+          PATH=/usr/lib/postgresql/17/bin:$PATH python -m server.backup --out backups --keep 1
+      - name: تشفير
+        env:
+          P: ${{ secrets.ATP_BACKUP_PASSPHRASE }}
+        run: |
+          test -n "$P" || { echo "السر ATP_BACKUP_PASSPHRASE غير مضبوط"; exit 1; }
+          f=$(ls backups/* | head -1)
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:P -in "$f" -out atp-backup.dump.enc
+          rm -rf backups
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atp-backup-encrypted
+          path: atp-backup.dump.enc
+          retention-days: 30

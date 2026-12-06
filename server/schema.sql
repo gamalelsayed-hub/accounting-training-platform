@@ -194,3 +194,9 @@ CREATE TABLE IF NOT EXISTS cashflow_rules(company_id INTEGER NOT NULL REFERENCES
 -- ===== حالات تدريب يضيفها مالك المنصة (عامة لكل المتدربين، ليست تابعة لشركة) =====
 CREATE TABLE IF NOT EXISTS custom_cases(id INTEGER PRIMARY KEY,activity TEXT NOT NULL,code TEXT NOT NULL,level TEXT NOT NULL CHECK(level IN('beginner','intermediate','advanced')),situation TEXT NOT NULL,screen TEXT NOT NULL DEFAULT '',explanation TEXT NOT NULL DEFAULT '',entries TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)),created_by INTEGER,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(activity,code));
 CREATE TABLE IF NOT EXISTS custom_days(id INTEGER PRIMARY KEY,code TEXT NOT NULL UNIQUE,title TEXT NOT NULL,date TEXT NOT NULL,story TEXT NOT NULL,att TEXT NOT NULL DEFAULT '[]',tasks TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 0 CHECK(active IN(0,1)),created_by INTEGER,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+
+-- ===== تعديلات المالك على الحالات الثابتة (مسودة ثم نشر) واعتماد الحالات المفترضة؛ الأصل في الملفات لا يُمسّ =====
+CREATE TABLE IF NOT EXISTS case_overrides(id INTEGER PRIMARY KEY,activity TEXT NOT NULL,code TEXT NOT NULL,level TEXT NOT NULL CHECK(level IN('beginner','intermediate','advanced')),situation TEXT NOT NULL,screen TEXT NOT NULL DEFAULT '',explanation TEXT NOT NULL DEFAULT '',entries TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 0 CHECK(active IN(0,1)),updated_by INTEGER,updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(activity,code));
+CREATE TABLE IF NOT EXISTS case_approvals(code TEXT PRIMARY KEY,approved INTEGER NOT NULL CHECK(approved IN(0,1)),updated_by INTEGER,updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+-- نشاط اليوم المخصص (غائب = trade): جدول مستقل لأن CREATE IF NOT EXISTS لا يضيف عمودًا لقاعدة قائمة
+CREATE TABLE IF NOT EXISTS custom_day_meta(code TEXT PRIMARY KEY,activity TEXT NOT NULL);

@@ -15,9 +15,16 @@ def _days():
     return {d["id"]: d for d in json.load(open(os.path.join(ROOT, "web", "src", "erp_trade.json"), encoding="utf-8"))["days"]}
 
 
-def _cases():
-    appr = set(json.load(open(os.path.join(ROOT, "engine", "data", "approved_assumed.json"), encoding="utf-8"))["codes"])   # اعتماد المالك للحالات المفترضة
-    return {c["code"]: dict(c, approved=c["code"] in appr) for c in json.load(open(os.path.join(ROOT, "engine", "data", "trade_cases.json"), encoding="utf-8"))["cases"]}
+def _cases(db=None):
+    """حالات التجارة من الملف، مع اعتماد المالك (الملف + ما سجّله في القاعدة) وتعديلاته المنشورة على القيود."""
+    from . import cases_admin
+    appr = cases_admin.approved_codes(db) if db is not None else set(json.load(open(os.path.join(ROOT, "engine", "data", "approved_assumed.json"), encoding="utf-8"))["codes"])
+    out = {c["code"]: dict(c, approved=c["code"] in appr) for c in json.load(open(os.path.join(ROOT, "engine", "data", "trade_cases.json"), encoding="utf-8"))["cases"]}
+    if db is not None:
+        for r in db.execute("SELECT code,entries FROM case_overrides WHERE activity='trade' AND active=1"):
+            if r["code"] in out:
+                out[r["code"]]["entries"] = [[{"account": l["a"], "debit": l["d"], "credit": l["c"]} for l in e] for e in json.loads(r["entries"])]
+    return out
 
 
 def days_list():
@@ -100,14 +107,19 @@ TASK_DOC = {"sales-order": ("sales-order",), "sales-invoice": ("sales-invoice",)
 
 
 def check_day(s, day_id):
-    days, cases = _days(), _cases()
+    days, cases = _days(), _cases(s.db)
     day = days.get(day_id)
     if not day:
         from . import days_admin
         day = days_admin.get(s.db, day_id)
         if day:                                    # يوم أنشأه المالك: حالاته المخصصة وقيوده الخاصة تُضاف لقاموس الحالات
-            cases = dict(cases)
-            for r in s.db.execute("SELECT code,entries FROM custom_cases WHERE activity='trade'"):
+            act = day.get("activity", "trade")
+            if act == "trade":
+                cases = dict(cases)
+            else:                                  # نشاط آخر: حالاته الثابتة من web/data.json (قيود يومية فقط)
+                from . import cases_admin
+                cases = {code: {"entries": [[{"account": l["a"], "debit": l["d"], "credit": l["c"]} for l in e] for e in c["entries"]]} for code, c in cases_admin.static_cases()[act].items()}
+            for r in s.db.execute("SELECT code,entries FROM custom_cases WHERE activity=?", (act,)):
                 cases[r["code"]] = {"entries": [[{"account": l["a"], "debit": l["d"], "credit": l["c"]} for l in e] for e in json.loads(r["entries"])]}
             day = dict(day, codes=list(day["codes"]))
             for i, e in enumerate(day["own"]):
