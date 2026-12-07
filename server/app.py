@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse, Response
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, opening_add
+from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, opening_add
 from .core import Err, Scope
 from .db import RetryError
 
@@ -149,6 +149,18 @@ def make_app(db_path=None):
     async def adm_day(req):
         u = admin_user(req)
         return days_admin.update(db, u, req.path_params["code"], await body(req))
+
+    @h
+    async def my_progress(req):
+        u = user(req)
+        if req.method == "PUT":
+            return progress.put(db, u, await body(req))
+        return progress.get(db, u)
+
+    @h
+    async def adm_progress(req):
+        admin_user(req)
+        return progress.admin_list(db)
 
     @h
     async def pub_lms(req):
@@ -475,6 +487,8 @@ def make_app(db_path=None):
         Route("/api/custom-cases", pub_cases),
         Route("/api/custom-days", pub_days),
         Route("/api/lms", pub_lms),
+        Route("/api/progress", my_progress, methods=["GET", "PUT"]),
+        Route("/api/admin/progress", adm_progress, methods=["GET"]),
         Route("/api/admin/lms", adm_lms, methods=["GET", "POST"]),
         Route("/api/admin/lms/import", adm_lms_import, methods=["POST"]),
         Route("/api/admin/lms/{nid:int}", adm_lms_node, methods=["PUT", "DELETE"]),

@@ -97,7 +97,7 @@ CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$
             q.append("CREATE POLICY p_companies ON companies USING (owner_user_id = app_uid() AND (app_cid() IS NULL OR id = app_cid())) WITH CHECK (owner_user_id = app_uid());")
         elif t == "users":
             q.append("""CREATE POLICY p_users ON users USING (id = app_uid() OR (app_login() IS NOT NULL AND email = app_login())
-              OR id IN (SELECT s.user_id FROM sessions s WHERE s.token_hash = app_tok())) WITH CHECK (true);""")
+              OR id IN (SELECT s.user_id FROM sessions s WHERE s.token_hash = app_tok()) OR app_admin()) WITH CHECK (true);""")
         elif t == "sessions":
             q.append("CREATE POLICY p_sessions ON sessions USING (user_id = app_uid() OR token_hash = app_tok()) WITH CHECK (user_id = app_uid());")
         elif t == "audit_log":
@@ -119,6 +119,8 @@ CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$
             q.append("DROP POLICY IF EXISTS p_custom_case_meta_w ON custom_case_meta;")
             q.append("CREATE POLICY p_custom_case_meta ON custom_case_meta FOR SELECT USING (true);")
             q.append("CREATE POLICY p_custom_case_meta_w ON custom_case_meta FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
+        elif t == "trainee_progress":
+            q.append("CREATE POLICY p_trainee_progress ON trainee_progress USING (user_id = app_uid() OR app_admin()) WITH CHECK (user_id = app_uid());")
         elif t == "custom_day_meta":
             q.append("DROP POLICY IF EXISTS p_custom_day_meta_w ON custom_day_meta;")
             q.append("CREATE POLICY p_custom_day_meta ON custom_day_meta FOR SELECT USING (true);")

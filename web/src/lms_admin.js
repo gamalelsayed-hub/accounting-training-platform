@@ -6,7 +6,7 @@ const QT_AR={mcq:"اختيار من متعدد",tf:"صح أو خطأ",entry:"ق�
 const laKids=(pid,kind)=>LA.nodes.filter(n=>n.parent_id===pid&&(!kind||n.kind===kind)).sort((a,b)=>a.sort-b.sort||a.id-b.id);
 const laGet=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
 function laSet(o,p,v){const ks=p.split(".");const last=ks.pop();const t=ks.reduce((a,k)=>a[k],o);t[last]=v}
-const laTabs='<div class="row" style="margin-top:12px"><a class="btn" href="#/cases-admin">قيود سريعة</a><button class="btn pri" disabled>الدورات</button></div>';
+const laTabs='<div class="row" style="margin-top:12px"><a class="btn" href="#/cases-admin">قيود سريعة</a><button class="btn pri" disabled>الدورات</button><a class="btn" href="#/trainees-admin">المتدربون</a></div>';
 
 async function vLmsAdmin(){
   const c=API.cfg();
@@ -143,4 +143,27 @@ function laForm(){
   };
   $("#la-save").onclick=()=>save(false);if($("#la-pub"))$("#la-pub").onclick=()=>save(true);
   $("#la-back").onclick=e=>{e.preventDefault();LA.f=null;vLmsAdmin()};
+}
+
+/* ===== المتدربون: تقدّم كل حساب (للمالك) ===== */
+async function vTrainees(){
+  const c=API.cfg();
+  const tabs='<div class="row" style="margin-top:12px"><a class="btn" href="#/cases-admin">قيود سريعة</a><a class="btn" href="#/courses-admin">الدورات</a><button class="btn pri" disabled>المتدربون</button></div>';
+  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">المتدربون</h1><span class="chip gold">مدير المنصة</span></div>'+tabs+h};
+  if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول بحساب مدير المنصة أولًا.</p><a class="btn pri" href="#/login">تسجيل الدخول</a></div>');return}
+  page('<p class="mut" style="margin-top:14px">جارٍ التحميل…</p>');
+  let r;try{r=await API.req("GET","/api/admin/progress")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
+  const rows=r.trainees,draw=q=>{
+    const f=rows.filter(t=>!q||(t.name+" "+t.email).toLowerCase().includes(q.toLowerCase()));
+    $("#tr-body").innerHTML=f.length?f.map(t=>'<tr><td>'+esc(t.name)+'</td><td dir="ltr">'+esc(t.email)+'</td><td>'+esc(t.joined)+'</td><td>'+esc(t.last||"—")+'</td><td>'+t.lessons+'</td><td>'+t.cases+'</td><td>'+t.quizzes_passed+'</td><td>'+(t.best_test||"—")+'</td></tr>').join(""):'<tr><td colspan="8" class="mut">لا نتائج</td></tr>';
+    $("#tr-n").textContent=f.length+" من "+rows.length;
+  };
+  page('<div class="card" style="margin-top:14px"><div class="row sp"><input id="tr-q" placeholder="بحث بالاسم أو البريد" style="max-width:280px" aria-label="بحث"><span class="row"><span class="mut small" id="tr-n"></span><button class="btn small" id="tr-csv">تصدير CSV</button></span></div>'+
+    '<div style="overflow:auto;margin-top:10px"><table><thead><tr><th>الاسم</th><th>البريد</th><th>انضم</th><th>آخر نشاط</th><th>دروس مكتملة</th><th>حالات منجزة</th><th>اختبارات ناجحة</th><th>أفضل درجة</th></tr></thead><tbody id="tr-body"></tbody></table></div></div>');
+  draw("");$("#tr-q").oninput=e=>draw(e.target.value);
+  $("#tr-csv").onclick=()=>{
+    const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',H=["الاسم","البريد","انضم","آخر نشاط","دروس مكتملة","حالات منجزة","اختبارات ناجحة","أفضل درجة"];
+    const csv="\ufeff"+[H.map(q).join(",")].concat(rows.map(t=>[t.name,t.email,t.joined,t.last,t.lessons,t.cases,t.quizzes_passed,t.best_test].map(q).join(","))).join("\n");
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download="trainees.csv";a.click();
+  };
 }
