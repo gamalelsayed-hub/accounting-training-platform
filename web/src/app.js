@@ -380,34 +380,6 @@ function vDash(){
 const price=c=>P.ov.price[c.id]!==undefined&&P.ov.price[c.id]!==""?+P.ov.price[c.id]:c.price;
 const hidden=c=>!!P.ov.hide[c.id];
 function locked(c,l){return P.plan==="free"&&!(l.free||c.free)}
-function vCourses(){
-  const cs=CONTENT.courses.filter(c=>!hidden(c));
-  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">الدورات</h1><span class="chip gold">أسعار تجريبية للمراجعة</span></div><p class="mut" style="margin:6px 0 16px">كل درس مرتبط بحالات عملية. الدرس الأول من كل دورة مفتوح للتجربة.</p><div class="grid g3">'+
-  cs.map(c=>{const p=courseProg(c);return'<a class="card" href="#/course/'+c.id+'" style="text-decoration:none;color:inherit;display:grid;gap:8px;align-content:start"><div class="row sp"><span class="chip">'+LV[c.level]+'</span>'+(price(c)?'<span class="chip gold">'+price(c)+' ر.س</span>':'<span class="chip ok">مجانية</span>')+'</div><h3>'+esc(c.title)+'</h3><p class="mut small">'+esc(c.desc)+'</p><div class="bar"><i style="width:'+p.p+'%"></i></div><span class="small mut">'+c.lessons.length+' دروس · أنجزت '+p.d+'</span></a>'}).join("")+'</div>';
-}
-function vCourse(id){
-  const c=CONTENT.courses.find(x=>x.id===id);if(!c){vNotFound();return}
-  const p=courseProg(c);
-  $("#app").innerHTML='<a href="#/courses" class="small">← كل الدورات</a><div class="row sp" style="margin:8px 0"><h1 style="font-size:30px">'+esc(c.title)+'</h1>'+(price(c)?'<span class="chip gold">'+price(c)+' ر.س أو ضمن الاشتراك</span>':'<span class="chip ok">مجانية</span>')+'</div><p class="mut">'+esc(c.desc)+'</p><div class="bar" style="margin:12px 0"><i style="width:'+p.p+'%"></i></div>'+
-  '<div class="card" style="padding:6px 18px">'+c.lessons.map((l,i)=>{const lk=locked(c,l);return'<a href="#/lesson/'+c.id+'/'+l.id+'" style="display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><span><b>'+(i+1)+'. '+esc(l.title)+'</b><br><span class="mut small">'+l.min+' دقيقة · '+l.cases.length+' حالة عملية</span></span><span>'+(P.lessons[l.id]?'<span class="chip ok">مكتمل</span>':lk?'<span class="chip bad">مقفل</span>':'<span class="chip">متاح</span>')+'</span></a>'}).join("")+'</div>';
-}
-function vLesson(cid,lid){
-  const c=CONTENT.courses.find(x=>x.id===cid),i=c?c.lessons.findIndex(x=>x.id===lid):-1;if(i<0){vNotFound();return}
-  const l=c.lessons[i],lk=locked(c,l),co=c.co||"trade",prev=c.lessons[i-1],nx=c.lessons[i+1];
-  let h='<a href="#/course/'+c.id+'" class="small">← '+esc(c.title)+'</a><h1 style="font-size:28px;margin:8px 0">'+(i+1)+'. '+esc(l.title)+'</h1>';
-  if(lk){h+='<div class="card"><h3>هذا الدرس ضمن الاشتراك</h3><p class="mut" style="margin:6px 0 12px">الدرس الأول من كل دورة مجاني. افتح بقية الدروس بالاشتراك أو بشراء الدورة.</p><a class="btn pri" href="#/plans">عرض الأسعار</a></div>'}
-  else{
-    h+='<div class="grid" style="grid-template-columns:1.4fr 1fr;gap:16px" id="lg"><div><div class="vid"><div><b style="font-size:18px">مكان فيديو الشرح</b><p style="opacity:.8;margin-top:6px">يُسجَّل الفيديو بعد اعتماد المحتوى، ثم يظهر هنا.</p></div></div>'+
-     '<div class="card" style="margin-top:14px"><h3>ملخص الدرس</h3>'+l.body.map(t=>'<p style="margin-top:8px">'+esc(t)+'</p>').join("")+'</div></div>'+
-     '<div class="card" style="align-self:start"><h3>طبّق الآن</h3><p class="mut small" style="margin:4px 0 10px">'+l.cases.length+' حالة مرتبطة بهذا الدرس</p>'+
-     l.cases.map(k=>{const cs=DATA[co].cases.find(x=>x.code===k);const dn=st(co).done[k];return cs?'<a class="item" style="text-decoration:none;color:inherit;display:flex" href="#/practice/'+co+'/'+k+'"><span><b>'+k+'</b><span class="dot '+(dn?"ok":"")+'"></span><small>'+esc(cs.situation)+'</small></span></a>':""}).join("")+'</div></div>'+
-     '<div class="row sp" style="margin-top:16px"><div class="row">'+(prev?'<a class="btn" href="#/lesson/'+c.id+'/'+prev.id+'">السابق</a>':"")+(nx?'<a class="btn" href="#/lesson/'+c.id+'/'+nx.id+'">التالي</a>':"")+'</div><button class="btn pri" id="fin">'+(P.lessons[l.id]?"إلغاء الإكمال":"أنهيت الدرس")+'</button></div>';
-  }
-  $("#app").innerHTML=h;
-  const lg=$("#lg");if(lg&&matchMedia("(max-width:760px)").matches)lg.style.gridTemplateColumns="1fr";
-  if($("#fin"))$("#fin").onclick=()=>{if(P.lessons[l.id])delete P.lessons[l.id];else P.lessons[l.id]=1;saveP();vLesson(cid,lid)};
-}
-
 /* ===== المالية لغير الماليين ===== */
 function metrics(co){
   const tb=DATA[co].tb,ch=DATA[co].chart,g=fsGroups(tb),ks=Object.keys(tb);
@@ -491,6 +463,7 @@ function finishTest(){
   $("#again").onclick=e=>{e.preventDefault();S.test=null;vTest(T.co)};
 }
 function vCert(co){
+  if(/^q\d+$/.test(co)){lmsCert(co.slice(1));return}
   const t=P.tests[co];if(!DATA[co]){vNotFound();return}
   if(!t||t.best<PASS){$("#app").innerHTML='<div class="card"><h2>الشهادة غير متاحة بعد</h2><p class="mut" style="margin:6px 0 12px">تحصل عليها بعد النجاح في اختبار '+esc(DATA[co].name)+' بنسبة '+PASS+'% أو أكثر.</p><a class="btn pri" href="#/test/'+co+'">ابدأ الاختبار</a></div>';return}
   $("#app").innerHTML='<div class="cert" id="cert"><div class="mut">'+esc(brand())+'</div><h2>شهادة إتمام</h2><p>تشهد المنصة بأن</p><div class="nm">'+esc(P.user?P.user.name:"المتدرب")+'</div><p>أتمّ بنجاح اختبار «محاسبة '+esc(DATA[co].name)+'» بنتيجة <b>'+t.best+'%</b></p><p class="mut small" style="margin-top:10px">التاريخ: '+esc(t.date||"")+' · شهادة تجريبية للمراجعة</p></div><div class="row" style="margin-top:14px"><button class="btn pri" id="pr">طباعة</button><a class="btn" href="#/tests">رجوع</a></div>';
@@ -570,7 +543,7 @@ function route(){
   if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
   switch(r){
     case"":vLanding();break;case"start":vStart(a.slice(1));break;case"home":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"journey":vJourney();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
-    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;
+    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;case"section":vSection(a[1]);break;case"quiz":vQuiz(a[1]);break;case"courses-admin":vLmsAdmin();break;
     case"finance":vFinance();break;case"tests":vTests();break;case"test":vTest(a[1]);break;case"cert":vCert(a[1]);break;
     case"plans":vPlans();break;case"admin":vAdmin();break;case"cases-admin":vCasesAdmin();break;case"settings":vSettings();break;default:vNotFound()
   }
@@ -582,4 +555,5 @@ if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))window.addE
 route();
 /* بعد أول عرض: تحميل حالات المالك المخصصة وحالة الأدمن (إن كان مسجّل دخول للخلفية)، ثم إعادة العرض عند وجود جديد */
 loadCustomCases().then(ch=>{if(ch&&/^#\/(practice|dash|journey|erp\/cases|erp\/file|$)/.test(location.hash||"#/"))route()});
+loadLms().then(on=>{if(on&&/^#\/(courses|course|lesson|section|quiz|dash|journey|courses-admin|$)/.test(location.hash||"#/"))route()});
 if(API.cfg().token)API.refreshAdmin();
