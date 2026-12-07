@@ -61,17 +61,32 @@ def validate(activity, b):
     return {"level": level, "situation": sit, "screen": scr, "explanation": exp, "entries": out}
 
 
-def _row(r):
-    return {"activity": r["activity"], "code": r["code"], "level": r["level"], "situation": r["situation"], "screen": r["screen"], "explanation": r["explanation"],
-            "no_entry": False, "entries": json.loads(r["entries"]), "variants": [], "custom": True, "active": bool(r["active"])}
+def _exam(db):
+    return {(r["activity"], r["code"]) for r in db.execute("SELECT activity,code FROM custom_case_meta WHERE in_exam=1")}
+
+
+def _set_exam(db, act, code, b):
+    if "in_exam" not in b:
+        return
+    if not isinstance(b["in_exam"], bool):
+        raise Err(422, "in_exam قيمة منطقية")
+    db.execute("DELETE FROM custom_case_meta WHERE activity=? AND code=?", (act, code))
+    db.execute("INSERT INTO custom_case_meta(activity,code,in_exam) VALUES(?,?,?)", (act, code, 1 if b["in_exam"] else 0))
+
+
+def _row(r, ex=()):
+    return {"in_exam": (r["activity"], r["code"]) in ex, **{"activity": r["activity"], "code": r["code"], "level": r["level"], "situation": r["situation"], "screen": r["screen"], "explanation": r["explanation"],
+            "no_entry": False, "entries": json.loads(r["entries"]), "variants": [], "custom": True, "active": bool(r["active"])}}
 
 
 def list_public(db):
-    return [_row(r) for r in db.execute("SELECT * FROM custom_cases WHERE active=1 ORDER BY activity,code")]
+    ex = _exam(db)
+    return [_row(r, ex) for r in db.execute("SELECT * FROM custom_cases WHERE active=1 ORDER BY activity,code")]
 
 
 def list_all(db):
-    return [_row(r) for r in db.execute("SELECT * FROM custom_cases ORDER BY activity,code")]
+    ex = _exam(db)
+    return [_row(r, ex) for r in db.execute("SELECT * FROM custom_cases ORDER BY activity,code")]
 
 
 def create(db, user, b):
@@ -87,27 +102,30 @@ def create(db, user, b):
     code = f"{pre}{n + 1:03d}"
     db.execute("INSERT INTO custom_cases(activity,code,level,situation,screen,explanation,entries,active,created_by) VALUES(?,?,?,?,?,?,?,?,?)",
                (act, code, v["level"], v["situation"], v["screen"], v["explanation"], json.dumps(v["entries"], ensure_ascii=False), 1 if b.get("publish") is True else 0, user["id"]))
+    _set_exam(db, act, code, b)
     from .core import audit
     audit(db, None, user["id"], "case.add", {"activity": act, "code": code}); db.commit()
-    return _row(db.execute("SELECT * FROM custom_cases WHERE activity=? AND code=?", (act, code)).fetchone())
+    return _row(db.execute("SELECT * FROM custom_cases WHERE activity=? AND code=?", (act, code)).fetchone(), _exam(db))
 
 
 def update(db, user, act, code, b):
     r = db.execute("SELECT * FROM custom_cases WHERE activity=? AND code=?", (act, code)).fetchone()
     if not r:
         raise Err(404, "الحالة غير موجودة")
-    if set(b) <= {"active"}:                      # تفعيل/إيقاف فقط
-        if not isinstance(b.get("active"), bool):
-            raise Err(422, "active قيمة منطقية")
-        db.execute("UPDATE custom_cases SET active=? WHERE activity=? AND code=?", (1 if b["active"] else 0, act, code))
+    if set(b) <= {"active", "in_exam"}:           # تفعيل/إيقاف أو إدراج في الاختبار فقط
+        if "active" in b:
+            if not isinstance(b.get("active"), bool):
+                raise Err(422, "active قيمة منطقية")
+            db.execute("UPDATE custom_cases SET active=? WHERE activity=? AND code=?", (1 if b["active"] else 0, act, code))
     else:
         v = validate(act, b)
         act_flag = r["active"] if "active" not in b else (1 if b["active"] is True else 0)
         db.execute("UPDATE custom_cases SET level=?,situation=?,screen=?,explanation=?,entries=?,active=? WHERE activity=? AND code=?",
                    (v["level"], v["situation"], v["screen"], v["explanation"], json.dumps(v["entries"], ensure_ascii=False), act_flag, act, code))
+    _set_exam(db, act, code, b)
     from .core import audit
     audit(db, None, user["id"], "case.edit", {"activity": act, "code": code}); db.commit()
-    return _row(db.execute("SELECT * FROM custom_cases WHERE activity=? AND code=?", (act, code)).fetchone())
+    return _row(db.execute("SELECT * FROM custom_cases WHERE activity=? AND code=?", (act, code)).fetchone(), _exam(db))
 
 
 # ===== تعديل الحالات الثابتة واعتماد المفترضة =====

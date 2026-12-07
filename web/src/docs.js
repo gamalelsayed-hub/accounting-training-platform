@@ -504,23 +504,23 @@ let CA=null,CAF="all";
 let ADM_BACK=null;
 /* العودة إلى الصفحة التي فُتح منها النموذج (من أدوات المالك داخل الصفحات)، وإلا إلى شاشة الإدارة */
 function admBack(fb){ERP.ownerLoaded=false;ERP.all=null;if(ADM_BACK){const b=ADM_BACK;ADM_BACK=null;if(location.hash===b)route();else location.hash=b}else fb()}
-const caNew=()=>({act:"trade",level:"beginner",screen:"",situation:"",explanation:"",entries:[[{a:"",d:"",c:""},{a:"",d:"",c:""}]],edit:null});
+const caNew=()=>({exam:false,act:"trade",level:"beginner",screen:"",situation:"",explanation:"",entries:[[{a:"",d:"",c:""},{a:"",d:"",c:""}]],edit:null});
 const caN=x=>{const v=parseFloat(String(x||"").replace(/,/g,""));return isFinite(v)?v:0};
-async function vCasesAdmin(){
+async function vCasesAdmin(){ADM_BACK=null;
   const c=API.cfg();
   const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn pri" disabled>قيود سريعة</button><button class="btn" id="tab-static">الحالات الثابتة</button><button class="btn" id="tab-days">أيام ERP</button></div>'+h;$("#tab-days").onclick=()=>{DY=null;vDaysAdmin()};$("#tab-static").onclick=()=>vStaticAdmin()};
   if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول في «الربط بالخلفية» بحساب مدير المنصة أولًا.</p><a class="btn pri" href="#/erp/backend">الربط بالخلفية</a></div>');return}
   page('<p class="mut" style="margin-top:14px">جارٍ التحميل من الخادم…</p>');
   let r;try{r=await API.req("GET","/api/admin/cases")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
   const cs=r.cases.filter(x=>CAF==="all"||x.activity===CAF);
-  page('<div class="card" style="margin-top:14px"><p class="mut small">حالات تضيفها أنت لأي نشاط. تُحفظ مسودة لا يراها غيرك حتى تضغط «نشر»، وبعد النشر تظهر لجميع المتدربين في «قيود سريعة» بوسم «مخصصة»، ولا تدخل الاختبارات ولا الشهادات ولا أرقام المنصة، وتبقى الحالات الـ 77 الثابتة كما هي.</p>'+
+  page('<div class="card" style="margin-top:14px"><p class="mut small">حالات تضيفها أنت لأي نشاط. تُحفظ مسودة لا يراها غيرك حتى تضغط «نشر»، وبعد النشر تظهر لجميع المتدربين في «قيود سريعة» بوسم «مخصصة»، ولا تدخل الاختبارات والشهادات إلا إذا فعّلت لها خيار «تدخل في الاختبار والشهادة»، ولا تدخل أرقام المنصة، وتبقى الحالات الـ 77 الثابتة كما هي.</p>'+
     '<div class="row sp" style="margin:10px 0"><div class="row"><label for="caf" class="mut">النشاط</label><select id="caf"><option value="all">الكل</option>'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(CAF===k?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select></div><button class="btn pri" id="can">+ حالة جديدة</button></div>'+
     '<div class="tblw"><table class="tbl"><tr><th>الرمز</th><th>النشاط</th><th>المستوى</th><th>الموقف</th><th class="n">القيود</th><th>الحالة</th><th></th></tr>'+
-    (cs.length?cs.map(x=>'<tr><td><b>'+esc(x.code)+'</b></td><td>'+esc(DATA[x.activity]?DATA[x.activity].name:x.activity)+'</td><td>'+CA_LV[x.level]+'</td><td>'+esc(x.situation)+'</td><td class="n">'+x.entries.length+'</td><td>'+(x.active?'<span class="chip ok">منشورة للجميع</span>':'<span class="chip">مسودة (أنت فقط)</span>')+'</td><td><button class="btn small ca-ed" data-a="'+x.activity+'" data-c="'+x.code+'">تعديل</button> <button class="btn small ca-tg" data-a="'+x.activity+'" data-c="'+x.code+'" data-v="'+(x.active?0:1)+'">'+(x.active?"إلغاء النشر":"نشر")+'</button></td></tr>').join(""):'<tr><td colspan="7" class="mut">لا توجد حالات مخصصة بعد.</td></tr>')+'</table></div></div>');
+    (cs.length?cs.map(x=>'<tr><td><b>'+esc(x.code)+'</b></td><td>'+esc(DATA[x.activity]?DATA[x.activity].name:x.activity)+'</td><td>'+CA_LV[x.level]+'</td><td>'+esc(x.situation)+'</td><td class="n">'+x.entries.length+'</td><td>'+((x.in_exam?'<span class="chip gold">في الاختبار</span> ':"")+(x.active?'<span class="chip ok">منشورة للجميع</span>':'<span class="chip">مسودة (أنت فقط)</span>'))+'</td><td><button class="btn small ca-ed" data-a="'+x.activity+'" data-c="'+x.code+'">تعديل</button> <button class="btn small ca-tg" data-a="'+x.activity+'" data-c="'+x.code+'" data-v="'+(x.active?0:1)+'">'+(x.active?"إلغاء النشر":"نشر")+'</button></td></tr>').join(""):'<tr><td colspan="7" class="mut">لا توجد حالات مخصصة بعد.</td></tr>')+'</table></div></div>');
   $("#caf").onchange=e=>{CAF=e.target.value;vCasesAdmin()};
   $("#can").onclick=()=>{CA=caNew();if(CAF!=="all")CA.act=CAF;caForm()};
   document.querySelectorAll(".ca-ed").forEach(b=>b.onclick=()=>{const x=r.cases.find(y=>y.activity===b.dataset.a&&y.code===b.dataset.c);
-    CA={act:x.activity,level:x.level,screen:x.screen,situation:x.situation,explanation:x.explanation,edit:x.code,entries:x.entries.map(e=>e.map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})))};caForm()});
+    CA={exam:!!x.in_exam,act:x.activity,level:x.level,screen:x.screen,situation:x.situation,explanation:x.explanation,edit:x.code,entries:x.entries.map(e=>e.map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})))};caForm()});
   document.querySelectorAll(".ca-tg").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await API.req("PUT","/api/admin/cases/"+b.dataset.a+"/"+b.dataset.c,{active:b.dataset.v==="1"});await loadCustomCases();vCasesAdmin()}catch(e){b.disabled=false;alert(e.message)}});
 }
 function caForm(){
@@ -533,6 +533,7 @@ function caForm(){
     '<div style="margin-top:10px">'+fPick()+'</div><div class="dpage" data-dc="'+docColor()+'" style="margin-top:12px"><div class="fdoc">'+
     fSec(1,"بيانات الحالة",fGrid('<div class="fld"><label for="ca-act">النشاط</label><select id="ca-act"'+(A.edit||A.stat?" disabled":"")+'>'+Object.entries(DATA).map(([k,v])=>'<option value="'+k+'"'+(k===A.act?" selected":"")+'>'+esc(v.name)+'</option>').join("")+'</select></div>'+
       '<div class="fld"><label for="ca-lv">المستوى</label><select id="ca-lv">'+Object.entries(CA_LV).map(([k,v])=>'<option value="'+k+'"'+(k===A.level?" selected":"")+'>'+v+'</option>').join("")+'</select></div>'+
+      (A.stat?"":'<div class="fld wide"><label><input type="checkbox" id="ca-exam"'+(A.exam?" checked":"")+'> تدخل في الاختبار والشهادة <span class="mut small">(تُسحب ضمن أسئلة اختبار المرحلة ٣؛ وإن تركتها فهي للتدرّب فقط)</span></label></div>')+
       '<div class="fld wide"><label for="ca-scr">الشاشة / المستند</label><input id="ca-scr" value="'+esc(A.screen)+'" placeholder="مثل: فاتورة مبيعات، سند قبض، قيد يومية"></div>'+
       '<div class="fld wide"><label for="ca-sit">الموقف <span class="mut">*</span></label><textarea id="ca-sit" rows="3" placeholder="اكتب ما حدث بلغة المتدرب، مع المبالغ">'+esc(A.situation)+'</textarea></div>'+
       '<div class="fld wide"><label for="ca-exp">الشرح بعد الحل</label><textarea id="ca-exp" rows="2" placeholder="لماذا هذا القيد؟ (يظهر للمتدرب بعد المحاولة)">'+esc(A.explanation)+'</textarea></div>'),"أساسيات الحالة")+
@@ -540,7 +541,7 @@ function caForm(){
     fSec(3,"أثر القيود (يُحسب من طبيعة كل حساب)",'<div id="ca-prev"></div>',"للمراجعة قبل الحفظ")+
     '<div class="fm-bar"><button class="btn pri" id="cas" type="button">'+(A.stat?"حفظ كمسودة":A.edit?"حفظ التعديل":"حفظ الحالة")+'</button>'+(A.stat?'<button class="btn" id="casp" type="button">حفظ ونشر للمتدربين</button>':"")+'<span id="cam" role="alert"></span></div></div></div>';
   fPickWire();
-  const rd=()=>{A.level=$("#ca-lv").value;A.screen=$("#ca-scr").value;A.situation=$("#ca-sit").value;A.explanation=$("#ca-exp").value;
+  const rd=()=>{if($("#ca-exam"))A.exam=$("#ca-exam").checked;A.level=$("#ca-lv").value;A.screen=$("#ca-scr").value;A.situation=$("#ca-sit").value;A.explanation=$("#ca-exp").value;
     document.querySelectorAll(".ca-a").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].a=x.value);
     document.querySelectorAll(".ca-d").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].d=x.value);
     document.querySelectorAll(".ca-c").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].c=x.value)};
@@ -554,7 +555,7 @@ function caForm(){
   $("#app").oninput=$("#app").onchange=e=>{if(e.target.closest(".ca-ent")||e.target.id==="ca-lv"){rd();caRefresh()}};
   const save=async(pub)=>{
     rd();const g=$("#cas");g.disabled=true;$("#cam").innerHTML="";
-    const body={activity:A.act,level:A.level,screen:A.screen,situation:A.situation,explanation:A.explanation,entries:A.entries.map(e=>e.filter(l=>l.a||l.d||l.c).map(l=>({a:l.a,d:l.d||"0",c:l.c||"0"})))};if(pub)body.publish=true;
+    const body={activity:A.act,level:A.level,screen:A.screen,situation:A.situation,explanation:A.explanation,entries:A.entries.map(e=>e.filter(l=>l.a||l.d||l.c).map(l=>({a:l.a,d:l.d||"0",c:l.c||"0"})))};if(pub)body.publish=true;if(!A.stat)body.in_exam=!!A.exam;
     try{if(A.stat){delete body.activity;await API.req("PUT","/api/admin/case-overrides/"+A.act+"/"+A.edit,body);await loadCustomCases();CA=null;admBack(vStaticAdmin)}else{await API.req(A.edit?"PUT":"POST",A.edit?"/api/admin/cases/"+A.act+"/"+A.edit:"/api/admin/cases",body);await loadCustomCases();CA=null;admBack(vCasesAdmin)}}
     catch(x){g.disabled=false;$("#cam").innerHTML=errBox(x)}
   };
@@ -580,7 +581,7 @@ function caRefresh(){
 /* ===== أيام ERP للمالك: مهام قيود يومية، كل مهمة مرتبطة بحالة أو بقيد خاص ===== */
 let DY=null;
 const dyNew=()=>({act:"trade",edit:null,title:"",date:"2026-03-01",story:"",att:"",tasks:[{text:"",ref:"",lines:[{a:"",d:"",c:""},{a:"",d:"",c:""}]}]});
-async function vDaysAdmin(){
+async function vDaysAdmin(){ADM_BACK=null;
   const c=API.cfg();
   const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn" id="tab-cases">قيود سريعة</button><button class="btn" id="tab-static">الحالات الثابتة</button><button class="btn pri" disabled>أيام ERP</button></div>'+h;$("#tab-cases").onclick=()=>vCasesAdmin();$("#tab-static").onclick=()=>vStaticAdmin()};
   if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول بحساب مدير المنصة أولًا.</p></div>');return}
@@ -645,7 +646,7 @@ function dyRefresh(){
 
 /* ===== الحالات الثابتة: تعديل المالك (مسودة ثم نشر) واعتماد المفترضة ===== */
 let SF={q:"",act:"all"};
-async function vStaticAdmin(){
+async function vStaticAdmin(){ADM_BACK=null;
   const c=API.cfg();
   const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn" id="tab-cases">قيود سريعة</button><button class="btn pri" disabled>الحالات الثابتة</button><button class="btn" id="tab-days">أيام ERP</button></div>'+h;$("#tab-cases").onclick=()=>vCasesAdmin();$("#tab-days").onclick=()=>{DY=null;vDaysAdmin()}};
   if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول في «الربط بالخلفية» بحساب مدير المنصة أولًا.</p><a class="btn pri" href="#/erp/backend">الربط بالخلفية</a></div>');return}
@@ -692,7 +693,7 @@ function ownerNewCase(act){ADM_BACK=location.hash;CA=caNew();CA.act=act;caForm()
 async function ownerEditCase(act,code){          /* حالة ثابتة (مسودة ثم نشر) أو حالة مخصصة */
   ADM_BACK=location.hash;
   try{const cu=(DATA[act].custom||[]).find(x=>x.code===code);
-    if(cu){CA={act:act,level:cu.level,screen:cu.screen,situation:cu.situation,explanation:cu.explanation,edit:cu.code,entries:cu.entries.map(e=>e.map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})))};caForm();return}
+    if(cu){CA={exam:!!cu.in_exam,act:act,level:cu.level,screen:cu.screen,situation:cu.situation,explanation:cu.explanation,edit:cu.code,entries:cu.entries.map(e=>e.map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})))};caForm();return}
     const r=await API.req("GET","/api/admin/case-overrides"),o=r.overrides.find(y=>y.activity===act&&y.code===code),x=o||DATA[act].cases.find(y=>y.code===code);
     const src=(!o&&x._orig)||x;
     CA={stat:true,act:act,level:src.level,screen:src.screen||"",situation:src.situation,explanation:src.explanation||"",edit:code,entries:src.entries.map(e=>e.map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})))};caForm()

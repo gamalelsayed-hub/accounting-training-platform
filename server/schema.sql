@@ -200,3 +200,5 @@ CREATE TABLE IF NOT EXISTS case_overrides(id INTEGER PRIMARY KEY,activity TEXT N
 CREATE TABLE IF NOT EXISTS case_approvals(code TEXT PRIMARY KEY,approved INTEGER NOT NULL CHECK(approved IN(0,1)),updated_by INTEGER,updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 -- نشاط اليوم المخصص (غائب = trade): جدول مستقل لأن CREATE IF NOT EXISTS لا يضيف عمودًا لقاعدة قائمة
 CREATE TABLE IF NOT EXISTS custom_day_meta(code TEXT PRIMARY KEY,activity TEXT NOT NULL);
+-- هل تدخل الحالة المخصصة في الاختبار والشهادة؟ (غائب = لا). جدول مستقل لأن CREATE IF NOT EXISTS لا يضيف عمودًا لقاعدة قائمة
+CREATE TABLE IF NOT EXISTS custom_case_meta(activity TEXT NOT NULL,code TEXT NOT NULL,in_exam INTEGER NOT NULL DEFAULT 0 CHECK(in_exam IN(0,1)),PRIMARY KEY(activity,code));
