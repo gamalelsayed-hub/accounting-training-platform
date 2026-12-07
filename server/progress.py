@@ -1,7 +1,7 @@
 """تقدّم المتدرب على الخادم: نسخة JSON لكل حساب (دروس، حالات، اختبارات، دورات). الدمج بين الأجهزة يتم في المتصفح، والخادم يخزّن آخر نسخة مدموجة."""
 import json
 from .core import Err
-from . import quiz
+from . import quiz, orgs
 
 KEYS = ("prog", "lessons", "tests", "nfq", "lms", "erp", "start")
 MAX = 400_000
@@ -24,7 +24,7 @@ def get(db, u):
     lm = data.setdefault("lms", {}) if isinstance(data.get("lms", {}), dict) else {}
     lm["quiz"] = quiz.all_stats(db, u["id"])
     lm.setdefault("watch", {}); lm.setdefault("skip", {})
-    return {"data": data, "updated": r["updated"] if r else None, "exists": bool(r), "plan": quiz.plan_of(db, u)}
+    return {"data": data, "updated": r["updated"] if r else None, "exists": bool(r), "plan": quiz.plan_of(db, u), "orgs": [o["name"] for o in orgs.memberships(db, u)]}
 
 
 def put(db, u, body):

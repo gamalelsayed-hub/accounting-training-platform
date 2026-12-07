@@ -131,6 +131,8 @@ CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$
             q.append("DROP POLICY IF EXISTS p_user_plans_w ON user_plans;")
             q.append("CREATE POLICY p_user_plans ON user_plans FOR SELECT USING (user_id = app_uid() OR app_admin());")
             q.append("CREATE POLICY p_user_plans_w ON user_plans FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
+        elif t in ("orgs", "org_members"):
+            q.append(f"CREATE POLICY p_{t} ON {t} USING (app_admin()) WITH CHECK (app_admin());")      # يصلها الخادم بعد التحقق من الهوية والصلاحية فقط
         elif t == "custom_day_meta":
             q.append("DROP POLICY IF EXISTS p_custom_day_meta_w ON custom_day_meta;")
             q.append("CREATE POLICY p_custom_day_meta ON custom_day_meta FOR SELECT USING (true);")
