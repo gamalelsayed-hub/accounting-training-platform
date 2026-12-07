@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse, Response
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, opening_add
+from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, opening_add
 from .core import Err, Scope
 from .db import RetryError
 
@@ -88,7 +88,7 @@ def make_app(db_path=None):
 
     @h
     async def me(req):
-        u = user(req); r = {k: u[k] for k in ("id", "email", "name", "role")}; r["admin"] = core.is_admin(u); return r
+        u = user(req); r = {k: u[k] for k in ("id", "email", "name", "role")}; r["admin"] = core.is_admin(u); r["plan"] = quiz.plan_of(db, u); return r
 
     def admin_user(req):
         u = user(req)
@@ -164,7 +164,42 @@ def make_app(db_path=None):
 
     @h
     async def pub_lms(req):
-        return {"nodes": lms.list_public(db)}
+        u = None
+        if tok(req):
+            try:
+                u = user(req)
+            except Err:
+                u = None
+        return {"nodes": quiz.public_nodes(db, u)}
+
+    @h
+    async def quiz_status(req):
+        return quiz.status(db, user(req), int(req.path_params["nid"]))
+
+    @h
+    async def quiz_start(req):
+        return quiz.start(db, user(req), int(req.path_params["nid"]))
+
+    @h
+    async def quiz_answer(req):
+        return quiz.answer(db, user(req), int(req.path_params["aid"]), await body(req))
+
+    @h
+    async def quiz_finish(req):
+        return quiz.finish(db, user(req), int(req.path_params["aid"]))
+
+    @h
+    async def my_cert(req):
+        return quiz.my_cert(db, user(req), int(req.path_params["nid"]))
+
+    @h
+    async def verify_cert(req):
+        return quiz.verify(db, req.path_params["code"])
+
+    @h
+    async def adm_plan(req):
+        u = admin_user(req)
+        return quiz.set_plan(db, u, int(req.path_params["uid"]), await body(req))
 
     @h
     async def adm_lms(req):
@@ -487,6 +522,13 @@ def make_app(db_path=None):
         Route("/api/custom-cases", pub_cases),
         Route("/api/custom-days", pub_days),
         Route("/api/lms", pub_lms),
+        Route("/api/quiz/{nid:int}/status", quiz_status, methods=["GET"]),
+        Route("/api/quiz/{nid:int}/start", quiz_start, methods=["POST"]),
+        Route("/api/quiz/attempt/{aid:int}/answer", quiz_answer, methods=["POST"]),
+        Route("/api/quiz/attempt/{aid:int}/finish", quiz_finish, methods=["POST"]),
+        Route("/api/cert/{nid:int}", my_cert, methods=["GET"]),
+        Route("/api/verify/{code}", verify_cert, methods=["GET"]),
+        Route("/api/admin/users/{uid:int}/plan", adm_plan, methods=["PUT"]),
         Route("/api/progress", my_progress, methods=["GET", "PUT"]),
         Route("/api/admin/progress", adm_progress, methods=["GET"]),
         Route("/api/admin/lms", adm_lms, methods=["GET", "POST"]),

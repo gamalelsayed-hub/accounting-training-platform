@@ -12,7 +12,7 @@ function syMerge(a,b){
   return a;
 }
 const syOn=()=>!!(P.user&&P.user.server&&API.cfg().token);
-const syPick=()=>{const o={};SYNC_KEYS.forEach(k=>{if(P[k]!==undefined)o[k]=P[k]});return o};
+const syPick=()=>{const o={};SYNC_KEYS.forEach(k=>{if(P[k]!==undefined)o[k]=P[k]});if(o.lms)o.lms=Object.assign({},o.lms,{quiz:undefined});return o};
 function syQueue(){
   if(!SY.ready||!syOn())return;
   clearTimeout(SY.t);SY.t=setTimeout(syPush,1200);
@@ -29,13 +29,16 @@ async function syPull(){
   SY.ready=false;
   if(!syOn())return false;
   let r;try{r=await API.req("GET","/api/progress")}catch(e){SY.err=e.message;return false}
-  const before=JSON.stringify(syPick());
+  const before=JSON.stringify(syPick())+P.plan+JSON.stringify((P.lms||{}).quiz||{});
+  const srvQuiz=(r.data.lms||{}).quiz||{};
   if(r.exists)SYNC_KEYS.forEach(k=>{if(r.data[k]!==undefined)P[k]=syMerge(P[k],r.data[k])});
+  P.lms=P.lms||{watch:{},quiz:{},skip:{}};P.lms.quiz=srvQuiz;       /* نتائج الاختبارات يملكها الخادم: تُستبدل ولا تُدمج */
+  if(r.plan)P.plan=r.plan;
   P.ov=P.ov||{brand:"",price:{},hide:{}};
   try{localStorage.setItem(K2,JSON.stringify(P))}catch(e){}
   SY.ready=true;SY.err=null;
   await syPush();
-  return before!==JSON.stringify(syPick());
+  return before!==JSON.stringify(syPick())+P.plan+JSON.stringify(P.lms.quiz);
 }
 /* عند الخروج: يُرفع آخر ما فُعل ثم يُمسح التقدّم من هذا الجهاز كي لا يختلط بحساب آخر */
 async function syLogout(){

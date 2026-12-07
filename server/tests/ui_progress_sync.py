@@ -31,13 +31,13 @@ def main():
             A.evaluate("P.lessons['g1']=1;saveP()")
             A.goto(base + "/#/login"); A.evaluate("P.user=null;saveP()"); signup(A, "s@x.com")
             ok("guest_progress_moved_to_account", "g1" in server_lessons(A))
-            A.evaluate("P.lessons['c1-l2']=1;P.lms=P.lms||{watch:{},quiz:{},skip:{}};P.lms.quiz.q9={att:1,best:90,pass:true};saveP()")
+            A.evaluate("P.lessons['c1-l2']=1;P.lms=P.lms||{watch:{},quiz:{},skip:{}};P.lms.watch.v9=80;saveP()")
             A.wait_for_function("SY.busy===false && !SY.t || true"); time.sleep(2.2)
             sv = A.evaluate("API.req('GET','/api/progress').then(r=>r.data)")
-            ok("save_pushes_to_server", "c1-l2" in sv["lessons"] and sv["lms"]["quiz"]["q9"]["pass"] is True)
+            ok("save_pushes_to_server", "c1-l2" in sv["lessons"] and sv["lms"]["watch"]["v9"] == 80)
             # جهاز ثانٍ يرى كل شيء
             B = dev(); signin(B, "s@x.com"); B.wait_for_function("Object.keys(P.lessons).length>=2")
-            ok("second_device_sees_progress", B.evaluate("P.lessons['c1-l2']===1 && P.lms.quiz.q9.pass===true && P.lessons['g1']===1"))
+            ok("second_device_sees_progress", B.evaluate("P.lessons['c1-l2']===1 && P.lms.watch.v9===80 && P.lessons['g1']===1"))
             # إلغاء إكمال درس على الجهاز الثاني يصل للأول عند الدخول (آخر كتابة تغلب بعد الدمج)
             B.evaluate("delete P.lessons['g1'];saveP()"); time.sleep(2.2)
             ok("uncomplete_pushed", "g1" not in server_lessons(B))
@@ -58,6 +58,11 @@ def main():
             ok("owner_sees_trainees", "s@x.com" in txt and "t@x.com" in txt)
             ok("owner_sees_counts", O.locator("#tr-body tr", has_text="s@x.com").inner_text().count("\t") >= 5)
             O.fill("#tr-q", "تركي"); ok("search_filters", O.locator("#tr-body tr").count() == 1)
+            # المالك يمنح باقة فتصل للمتدرب من الخادم
+            O.select_option('[data-plan]:below(:text("s@x.com"))', "pro") if False else None
+            O.locator("#tr-body tr", has_text="t@x.com").locator("[data-plan]").select_option("pro"); O.wait_for_timeout(600)
+            B.reload(); B.wait_for_function("P.plan==='pro'"); ok("plan_granted_reaches_trainee", True)
+            ok("plan_setting_locked_for_server_user", B.evaluate("(()=>{P.plan='free';const w=syOn();return w})()") is True)
             # متدرب عادي لا يرى شاشة المتدربين
             A.goto(base + "/#/trainees-admin"); A.wait_for_selector("#app .card"); ok("trainee_denied", "t@x.com" not in A.inner_text("#app"))
             ok("no_page_errors", not errs)

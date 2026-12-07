@@ -96,10 +96,10 @@ class T(unittest.TestCase):
         self.assertIn("trade-1", {l["data"]["key"] for l in lessons})
         self.assertEqual([c["data"]["price"] for c in courses if c["data"]["key"] == "trade"], [249.0])
 
-    def test_trainee_gets_exam_questions_for_published_only(self):
+    def test_trainee_gets_exam_metadata_without_questions(self):
         co = self.mk("course", "د", None, {"exam": EXAM}, active=True)
         n = [x for x in self.pub() if x["id"] == co][0]
-        self.assertEqual(len(n["data"]["exam"]["questions"]), 3)
+        self.assertNotIn("questions", n["data"]["exam"]); self.assertEqual(n["data"]["exam"]["n"], 3)
 
 
 if __name__ == "__main__":

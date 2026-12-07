@@ -121,6 +121,16 @@ CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$
             q.append("CREATE POLICY p_custom_case_meta_w ON custom_case_meta FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
         elif t == "trainee_progress":
             q.append("CREATE POLICY p_trainee_progress ON trainee_progress USING (user_id = app_uid() OR app_admin()) WITH CHECK (user_id = app_uid());")
+        elif t == "quiz_attempts":
+            q.append("CREATE POLICY p_quiz_attempts ON quiz_attempts USING (user_id = app_uid() OR app_admin()) WITH CHECK (user_id = app_uid());")
+        elif t == "certificates":
+            q.append("DROP POLICY IF EXISTS p_certificates_w ON certificates;")
+            q.append("CREATE POLICY p_certificates ON certificates FOR SELECT USING (true);")
+            q.append("CREATE POLICY p_certificates_w ON certificates FOR ALL USING (user_id = app_uid()) WITH CHECK (user_id = app_uid());")
+        elif t == "user_plans":
+            q.append("DROP POLICY IF EXISTS p_user_plans_w ON user_plans;")
+            q.append("CREATE POLICY p_user_plans ON user_plans FOR SELECT USING (user_id = app_uid() OR app_admin());")
+            q.append("CREATE POLICY p_user_plans_w ON user_plans FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
         elif t == "custom_day_meta":
             q.append("DROP POLICY IF EXISTS p_custom_day_meta_w ON custom_day_meta;")
             q.append("CREATE POLICY p_custom_day_meta ON custom_day_meta FOR SELECT USING (true);")

@@ -155,15 +155,16 @@ async function vTrainees(){
   let r;try{r=await API.req("GET","/api/admin/progress")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
   const rows=r.trainees,draw=q=>{
     const f=rows.filter(t=>!q||(t.name+" "+t.email).toLowerCase().includes(q.toLowerCase()));
-    $("#tr-body").innerHTML=f.length?f.map(t=>'<tr><td>'+esc(t.name)+'</td><td dir="ltr">'+esc(t.email)+'</td><td>'+esc(t.joined)+'</td><td>'+esc(t.last||"—")+'</td><td>'+t.lessons+'</td><td>'+t.cases+'</td><td>'+t.quizzes_passed+'</td><td>'+(t.best_test||"—")+'</td></tr>').join(""):'<tr><td colspan="8" class="mut">لا نتائج</td></tr>';
+    $("#tr-body").innerHTML=f.length?f.map(t=>'<tr><td>'+esc(t.name)+'</td><td dir="ltr">'+esc(t.email)+'</td><td>'+esc(t.joined)+'</td><td>'+esc(t.last||"—")+'</td><td>'+t.lessons+'</td><td>'+t.cases+'</td><td>'+t.quizzes_passed+'</td><td>'+(t.best_test||"—")+'</td><td><select data-plan="'+t.id+'" aria-label="الباقة"><option value="free"'+(t.plan==="free"?" selected":"")+'>مجانية</option><option value="pro"'+(t.plan==="pro"?" selected":"")+'>مشترك</option></select></td></tr>').join(""):'<tr><td colspan="9" class="mut">لا نتائج</td></tr>';
+    document.querySelectorAll("[data-plan]").forEach(sel=>sel.onchange=async()=>{const t=rows.find(x=>x.id===+sel.dataset.plan);try{await API.req("PUT","/api/admin/users/"+t.id+"/plan",{plan:sel.value});t.plan=sel.value;sel.style.outline="2px solid var(--ok,#2a7)"}catch(e){sel.value=t.plan;alert(e.message)}});
     $("#tr-n").textContent=f.length+" من "+rows.length;
   };
   page('<div class="card" style="margin-top:14px"><div class="row sp"><input id="tr-q" placeholder="بحث بالاسم أو البريد" style="max-width:280px" aria-label="بحث"><span class="row"><span class="mut small" id="tr-n"></span><button class="btn small" id="tr-csv">تصدير CSV</button></span></div>'+
-    '<div style="overflow:auto;margin-top:10px"><table><thead><tr><th>الاسم</th><th>البريد</th><th>انضم</th><th>آخر نشاط</th><th>دروس مكتملة</th><th>حالات منجزة</th><th>اختبارات ناجحة</th><th>أفضل درجة</th></tr></thead><tbody id="tr-body"></tbody></table></div></div>');
+    '<div style="overflow:auto;margin-top:10px"><table><thead><tr><th>الاسم</th><th>البريد</th><th>انضم</th><th>آخر نشاط</th><th>دروس مكتملة</th><th>حالات منجزة</th><th>اختبارات ناجحة</th><th>أفضل درجة</th><th>الباقة</th></tr></thead><tbody id="tr-body"></tbody></table></div></div>');
   draw("");$("#tr-q").oninput=e=>draw(e.target.value);
   $("#tr-csv").onclick=()=>{
-    const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',H=["الاسم","البريد","انضم","آخر نشاط","دروس مكتملة","حالات منجزة","اختبارات ناجحة","أفضل درجة"];
-    const csv="\ufeff"+[H.map(q).join(",")].concat(rows.map(t=>[t.name,t.email,t.joined,t.last,t.lessons,t.cases,t.quizzes_passed,t.best_test].map(q).join(","))).join("\n");
+    const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',H=["الاسم","البريد","انضم","آخر نشاط","دروس مكتملة","حالات منجزة","اختبارات ناجحة","أفضل درجة","الباقة"];
+    const csv="\ufeff"+[H.map(q).join(",")].concat(rows.map(t=>[t.name,t.email,t.joined,t.last,t.lessons,t.cases,t.quizzes_passed,t.best_test,t.plan].map(q).join(","))).join("\n");
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download="trainees.csv";a.click();
   };
 }
