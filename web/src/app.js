@@ -336,7 +336,7 @@ function vLogin(mode){
   '<label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="ur"> تذكرني على هذا الجهاز</label>'+
   '<div class="row" style="margin-top:14px"><button class="btn pri big" id="go">'+(up?"إنشاء الحساب":"دخول")+'</button><button class="btn big" id="sw">'+(up?"لدي حساب":"حساب جديد")+'</button><button class="btn big" id="guest">متابعة كزائر</button></div><div id="lm" role="alert" style="margin-top:10px"></div><div class="msg warn small">الزائر يحفظ تقدّمه في هذا المتصفح فقط، ويضيع إن مُسحت بياناته. عند إنشاء حساب لاحقًا يُنقل تقدّمك إليه.</div></div>';
   $("#sw").onclick=()=>vLogin(up?"in":"up");
-  $("#guest").onclick=()=>{P.user={name:"زائر",email:"",since:new Date().toISOString().slice(0,10)};P.plan="pro";saveP();renderNav();location.hash="#/dash"};
+  $("#guest").onclick=()=>{P.user={name:"زائر",email:"",since:new Date().toISOString().slice(0,10)};P.plan="free";saveP();renderNav();location.hash="#/dash"};
   const go=async()=>{
     const c=API.cfg(),email=$("#ue").value.trim(),pw=$("#up").value,name=up?$("#un").value.trim():"";
     $("#go").disabled=true;
@@ -345,8 +345,8 @@ function vLogin(mode){
       const r=await API.req("POST","/api/login",{email,password:pw});
       c.remember=$("#ur").checked;c.token=r.token;
       const me=await API.req("GET","/api/me");c.admin=!!me.admin;
-      P.user={name:me.name,email:me.email,since:new Date().toISOString().slice(0,10),server:true};P.plan="pro";saveP();
-      await syPull();renderNav();location.hash="#/dash";route();
+      P.user={name:me.name,email:me.email,since:new Date().toISOString().slice(0,10),server:true};P.plan="free";saveP();
+      await syPull();await loadLms();renderNav();location.hash="#/dash";route();
     }catch(e){$("#go").disabled=false;$("#lm").innerHTML='<div class="msg bad">'+esc(e.message)+'</div>'}
   };
   $("#go").onclick=go;$("#up").onkeydown=e=>{if(e.key==="Enter")go()};
@@ -394,7 +394,7 @@ function vDash(){
 /* ===== الدورات والدروس ===== */
 const price=c=>P.ov.price[c.id]!==undefined&&P.ov.price[c.id]!==""?+P.ov.price[c.id]:c.price;
 const hidden=c=>!!P.ov.hide[c.id];
-function locked(c,l){return P.plan==="free"&&!(l.free||c.free)}
+function locked(c,l){return l.lk==="plan"||(P.plan==="free"&&!(l.free||c.free))}
 /* ===== المالية لغير الماليين ===== */
 function metrics(co){
   const tb=DATA[co].tb,ch=DATA[co].chart,g=fsGroups(tb),ks=Object.keys(tb);
@@ -493,7 +493,7 @@ function vPlans(){
   '<div class="card" style="display:grid;gap:8px;align-content:start;border-color:var(--acc)"><div class="row sp"><h3>اشتراك المنصة</h3><span class="chip gold">الأنسب</span></div><div class="num">49 ر.س / شهر</div><p class="mut small">كل التدريب والاختبارات.</p><ul class="small" style="padding-inline-start:18px;margin:0"><li>كل الأنشطة الثمانية وكل المستويات</li><li>اختبارات وشهادات</li><li>المالية لغير الماليين</li><li>كل دروس الدورات</li></ul><button class="btn pri" data-pl="pro">'+(P.plan==="pro"?"باقتك الحالية":"فعّل الاشتراك (تجريبي)")+'</button></div>'+
   '<div class="card" style="display:grid;gap:8px;align-content:start"><h3>دورة منفردة</h3><div class="num">149 – 249 ر.س</div><p class="mut small">تشتري دورة واحدة وتبقى لك.</p><ul class="small" style="padding-inline-start:18px;margin:0"><li>كل دروس الدورة وفيديوهاتها</li><li>حالاتها العملية</li><li>شهادة النشاط</li></ul><a class="btn" href="#/courses">استعرض الدورات</a></div></div>'+
   '<div class="msg warn small">الضغط على أزرار الباقة هنا يبدّل وضع المعاينة فقط ليظهر لك القفل أو الفتح. لا يتم أي دفع.</div>';
-  document.querySelectorAll("[data-pl]").forEach(b=>b.onclick=()=>{P.plan=b.dataset.pl;saveP();vPlans()});
+  document.querySelectorAll("[data-pl]").forEach(b=>b.onclick=()=>{if(syOn()){alert("الباقة تُمنح من حسابك عند المدير ولا تُغيَّر من هنا.");return}P.plan=b.dataset.pl;saveP();vPlans()});
 }
 
 /* ===== لوحة المحتوى ===== */
@@ -522,7 +522,7 @@ function vSettings(){
   '<div class="row" style="margin-top:12px"><button class="btn pri" id="ss">حفظ</button><button class="btn" id="rs">تصفير كل التقدم</button><a class="btn" href="#/admin">لوحة المحتوى</a></div><div id="sm"></div></div>';
   const mark=()=>{document.querySelectorAll("#th button").forEach(b=>b.classList.toggle("on",b.dataset.t===P.theme));document.querySelectorAll("#pl button").forEach(b=>b.classList.toggle("on",b.dataset.p===P.plan))};mark();
   document.querySelectorAll("#th button").forEach(b=>b.onclick=()=>{P.theme=b.dataset.t;saveP();applyTheme();mark()});
-  document.querySelectorAll("#pl button").forEach(b=>b.onclick=()=>{P.plan=b.dataset.p;saveP();mark()});
+  document.querySelectorAll("#pl button").forEach(b=>b.onclick=()=>{if(syOn()){alert("الباقة تُمنح من حسابك عند المدير ولا تُغيَّر من هنا.");return}P.plan=b.dataset.p;saveP();mark()});
   $("#ss").onclick=()=>{P.user=Object.assign(P.user||{since:new Date().toISOString().slice(0,10)},{name:$("#sn").value.trim()||"متدرب",email:$("#se").value.trim()});saveP();renderNav();$("#sm").innerHTML='<div class="msg ok">تم الحفظ</div>'};
   $("#rs").onclick=()=>{if($("#rs").dataset.sure){P.prog={};P.lessons={};P.tests={};P.nfq={};S.test=null;S.nq=null;saveP();$("#sm").innerHTML='<div class="msg ok">صُفِّر التقدم</div>';$("#rs").textContent="تصفير كل التقدم";delete $("#rs").dataset.sure}else{$("#rs").dataset.sure=1;$("#rs").textContent="اضغط مرة أخرى للتأكيد"}};
 }
@@ -543,7 +543,7 @@ function renderNav(){
   const adm=API.cfg().admin&&API.cfg().token;
   const hasU=!!P.user,own=hasU||adm;
   $("#who").innerHTML=own?ddHtml('<span class="who-n">'+esc(hasU?shortName(P.user.name):"المدير")+'</span>',[hasU?lk("dash","لوحتي"):"",hasU?lk("settings","الإعدادات"):"",adm?lk("cases-admin","إدارة الحالات","gold"):"",adm?lk("trainees-admin","المتدربون","gold"):"",lk("erp/backend","الربط بالخلفية"),hasU?'<button type="button" role="menuitem" id="lo">خروج</button>':""],cur==="dash"||cur==="settings"||cur==="cases-admin","dd-u"):'<a class="btn pri" href="#/login">دخول</a>';
-  if($("#lo"))$("#lo").onclick=async()=>{await syLogout();P.user=null;saveP();renderNav();location.hash="#/";route()};
+  if($("#lo"))$("#lo").onclick=async()=>{await syLogout();P.user=null;P.plan="free";saveP();await loadLms();renderNav();location.hash="#/";route()};
   document.querySelectorAll(".top .dd-b").forEach(b=>b.onclick=e=>{e.stopPropagation();const d=b.parentNode,was=d.classList.contains("open");ddClose();if(!was){d.classList.add("open");b.setAttribute("aria-expanded","true")}});
   document.querySelectorAll(".top .dd-m a,.top .dd-m button").forEach(x=>x.addEventListener("click",ddClose));
 }
@@ -558,7 +558,7 @@ function route(){
   if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
   switch(r){
     case"":vLanding();break;case"start":vStart(a.slice(1));break;case"home":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"journey":vJourney();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
-    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;case"section":vSection(a[1]);break;case"quiz":vQuiz(a[1]);break;case"courses-admin":vLmsAdmin();break;case"trainees-admin":vTrainees();break;
+    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;case"section":vSection(a[1]);break;case"quiz":vQuiz(a[1]);break;case"courses-admin":vLmsAdmin();break;case"trainees-admin":vTrainees();break;case"verify":vVerify(a[1]);break;
     case"finance":vFinance();break;case"tests":vTests();break;case"test":vTest(a[1]);break;case"cert":vCert(a[1]);break;
     case"plans":vPlans();break;case"admin":vAdmin();break;case"cases-admin":vCasesAdmin();break;case"settings":vSettings();break;default:vNotFound()
   }

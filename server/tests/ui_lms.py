@@ -31,6 +31,8 @@ def main():
         c2 = mk("course", "دورة بلا قسم", None, {"free": True})
         mk("lesson", "درس", c2, {"free": True})
         c3 = mk("course", "دورة مسودة", sec, {"free": True}, active=False)
+        c4 = mk("course", "دورة التخطي", sec, {"free": True, "lock": "pass", "skip": True, "cert": True, "exam": ex([TF], show="after")})
+        a1 = mk("lesson", "درس تخطي 1", c4, {"free": True, "body": ["نص أ"]}); a2 = mk("lesson", "درس تخطي 2", c4, {"free": True, "body": ["نص ب"]})
         with sync_playwright() as pw:
             br = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
             errs = []
@@ -40,6 +42,11 @@ def main():
             ok("sections_shown", "مسار تمهيدي" in t and "دورة الفهم" in t and "دورات أخرى" in t and "دورة بلا قسم" in t)
             ok("draft_hidden_from_trainee", "دورة مسودة" not in t)
             ok("legacy_replaced", "محاسبة تجارة" not in t)
+            ok("public_has_no_answers", "ans" not in json.dumps(api(base, "GET", "/api/lms")))
+            pg.goto(base + "/#/quiz/%d" % l1); pg.wait_for_selector("text=الاختبار يتطلب حسابًا"); ok("quiz_needs_account", True)
+            pg.goto(base + "/#/login"); pg.wait_for_selector("#sw"); pg.click("#sw"); pg.wait_for_selector("#un")
+            pg.fill("#un", "متدرب"); pg.fill("#ue", "tr@x.com"); pg.fill("#up", "password123"); pg.click("#go"); pg.wait_for_function("location.hash==='#/dash'")
+            pg.goto(base + "/#/courses"); pg.wait_for_selector("h2 a")
             pg.click("text=دورة الفهم"); pg.wait_for_selector("text=الموضوع الأول")
             t = pg.inner_text("#app")
             ok("course_index_topic_and_exam_cards", "الموضوع الأول" in t and "الاختبار النهائي للدورة" in t and "اختبر مستواك وتخطَّ الدورة" in t)
@@ -73,6 +80,23 @@ def main():
             ok("no_cert_when_failed", pg.evaluate("location.hash").startswith("#/quiz"))
             # تخطّي دورة أخرى: نفس الدورة بمحاولة جديدة غير ممكن؛ نجرّب القسم لاحقًا في اختبار آخر
             pg.goto(base + "/#/cert/q%d" % c1); pg.wait_for_selector("text=الشهادة غير متاحة بعد"); ok("cert_locked_until_pass", True)
+            # اختبار بتغذية راجعة بعد كل سؤال + تخطّي الدورة + شهادة موثّقة
+            pg.goto(base + "/#/quiz/%d" % c4); pg.wait_for_selector("#qgo"); pg.click("#qgo"); pg.wait_for_selector("[data-tf]")
+            pg.click('[data-tf="0"]'); pg.click("#qn"); pg.wait_for_selector("text=إجابة خاطئة")
+            ok("feedback_after_wrong", "الصحيح: صح" in pg.inner_text("#app") and pg.inner_text("#qn") == "إنهاء")
+            pg.click("#qn"); pg.wait_for_selector("text=نتيجة الاختبار"); ok("skip_exam_failed", "لم تنجح" in pg.inner_text("#app"))
+            pg.click("#qagain"); pg.wait_for_selector("#qgo"); pg.click("#qgo"); pg.wait_for_selector("[data-tf]"); pg.click('[data-tf="1"]'); pg.click("#qn"); pg.wait_for_selector("text=إجابة صحيحة"); pg.click("#qn")
+            pg.wait_for_selector("text=نتيجة الاختبار"); t = pg.inner_text("#app")
+            ok("skip_exam_passed_marks_done", "ناجح" in t and "تخطّيت المحتوى" in t)
+            ok("lessons_marked_done", pg.evaluate("[...LMS.courses.find(c=>c.nid==%d).lessons].every(l=>P.lessons[l.id])" % c4))
+            pg.goto(base + "/#/lesson/n%d/n%d" % (c4, a2)); pg.wait_for_selector("#fin"); ok("skipped_lesson_open", pg.locator("text=الدرس مقفل").count() == 0 and "نص ب" in pg.inner_text("#app"))
+            pg.goto(base + "/#/cert/q%d" % c4); pg.wait_for_selector(".cert"); ct = pg.inner_text(".cert")
+            code = [w for w in ct.split() if w.startswith("ATP-")][0]
+            ok("cert_has_code_and_name", "متدرب" in ct and "دورة التخطي" in ct and "100%" in ct)
+            v = br.new_page(); v.goto(base + "/#/verify/" + code); v.wait_for_selector(".msg"); ok("verify_page_valid", "شهادة صحيحة" in v.inner_text("#app") and "متدرب" in v.inner_text("#app"))
+            v.goto(base + "/#/verify/ATP-FFFFFF-FFFFFF"); v.wait_for_selector(".msg.bad"); ok("verify_page_invalid", True)
+            # نتيجة الاختبار تُجلب من الخادم لا من المحلي: التلاعب المحلي لا يصنع شهادة
+            pg.evaluate("LP().quiz['q%d']={att:1,best:100,pass:true}" % c1); pg.goto(base + "/#/cert/q%d" % c1); pg.wait_for_selector("text=الشهادة غير متاحة بعد"); ok("local_tamper_no_cert", True)
             ok("no_page_errors", not errs)
             br.close()
     finally:
