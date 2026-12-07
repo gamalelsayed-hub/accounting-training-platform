@@ -201,4 +201,6 @@ CREATE TABLE IF NOT EXISTS case_approvals(code TEXT PRIMARY KEY,approved INTEGER
 -- نشاط اليوم المخصص (غائب = trade): جدول مستقل لأن CREATE IF NOT EXISTS لا يضيف عمودًا لقاعدة قائمة
 CREATE TABLE IF NOT EXISTS custom_day_meta(code TEXT PRIMARY KEY,activity TEXT NOT NULL);
 -- هل تدخل الحالة المخصصة في الاختبار والشهادة؟ (غائب = لا). جدول مستقل لأن CREATE IF NOT EXISTS لا يضيف عمودًا لقاعدة قائمة
+CREATE TABLE IF NOT EXISTS lms_nodes(id INTEGER PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN('section','course','topic','lesson')),parent_id INTEGER,title TEXT NOT NULL,sort INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 0 CHECK(active IN(0,1)),data TEXT NOT NULL DEFAULT '{}',created_by INTEGER,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+-- الدورات: قسم ← دورة ← موضوع ← درس (عقدة واحدة والتفاصيل JSON)؛ المسودة لا يراها غير المالك
 CREATE TABLE IF NOT EXISTS custom_case_meta(activity TEXT NOT NULL,code TEXT NOT NULL,in_exam INTEGER NOT NULL DEFAULT 0 CHECK(in_exam IN(0,1)),PRIMARY KEY(activity,code));

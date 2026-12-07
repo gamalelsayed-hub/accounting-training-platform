@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse, Response
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, opening_add
+from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, opening_add
 from .core import Err, Scope
 from .db import RetryError
 
@@ -149,6 +149,34 @@ def make_app(db_path=None):
     async def adm_day(req):
         u = admin_user(req)
         return days_admin.update(db, u, req.path_params["code"], await body(req))
+
+    @h
+    async def pub_lms(req):
+        return {"nodes": lms.list_public(db)}
+
+    @h
+    async def adm_lms(req):
+        u = admin_user(req)
+        if req.method == "POST":
+            return lms.create(db, u, await body(req))
+        return {"nodes": lms.list_all(db)}
+
+    @h
+    async def adm_lms_node(req):
+        u = admin_user(req); nid = int(req.path_params["nid"])
+        if req.method == "DELETE":
+            return lms.delete(db, u, nid)
+        return lms.update(db, u, nid, await body(req))
+
+    @h
+    async def adm_lms_move(req):
+        u = admin_user(req)
+        return lms.move(db, u, int(req.path_params["nid"]), await body(req))
+
+    @h
+    async def adm_lms_import(req):
+        u = admin_user(req)
+        return lms.import_legacy(db, u, await body(req))
 
     @h
     async def tmpl(req):
@@ -446,6 +474,11 @@ def make_app(db_path=None):
         Route("/api/templates", tmpl),
         Route("/api/custom-cases", pub_cases),
         Route("/api/custom-days", pub_days),
+        Route("/api/lms", pub_lms),
+        Route("/api/admin/lms", adm_lms, methods=["GET", "POST"]),
+        Route("/api/admin/lms/import", adm_lms_import, methods=["POST"]),
+        Route("/api/admin/lms/{nid:int}", adm_lms_node, methods=["PUT", "DELETE"]),
+        Route("/api/admin/lms/{nid:int}/move", adm_lms_move, methods=["POST"]),
         Route("/api/case-overrides", pub_overrides),
         Route("/api/admin/case-overrides", adm_overrides),
         Route("/api/admin/case-overrides/{act}/{code}", adm_override, methods=["PUT", "DELETE"]),

@@ -111,6 +111,10 @@ CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$
             q.append("DROP POLICY IF EXISTS p_custom_cases_w ON custom_cases;")
             q.append("CREATE POLICY p_custom_cases ON custom_cases FOR SELECT USING (active = 1 OR app_admin());")
             q.append("CREATE POLICY p_custom_cases_w ON custom_cases FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
+        elif t == "lms_nodes":
+            q.append("DROP POLICY IF EXISTS p_lms_nodes_w ON lms_nodes;")
+            q.append("CREATE POLICY p_lms_nodes ON lms_nodes FOR SELECT USING (active = 1 OR app_admin());")
+            q.append("CREATE POLICY p_lms_nodes_w ON lms_nodes FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
         elif t == "custom_case_meta":
             q.append("DROP POLICY IF EXISTS p_custom_case_meta_w ON custom_case_meta;")
             q.append("CREATE POLICY p_custom_case_meta ON custom_case_meta FOR SELECT USING (true);")

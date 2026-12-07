@@ -508,7 +508,7 @@ const caNew=()=>({exam:false,act:"trade",level:"beginner",screen:"",situation:""
 const caN=x=>{const v=parseFloat(String(x||"").replace(/,/g,""));return isFinite(v)?v:0};
 async function vCasesAdmin(){ADM_BACK=null;
   const c=API.cfg();
-  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn pri" disabled>قيود سريعة</button><button class="btn" id="tab-static">الحالات الثابتة</button><button class="btn" id="tab-days">أيام ERP</button></div>'+h;$("#tab-days").onclick=()=>{DY=null;vDaysAdmin()};$("#tab-static").onclick=()=>vStaticAdmin()};
+  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn pri" disabled>قيود سريعة</button><button class="btn" id="tab-static">الحالات الثابتة</button><button class="btn" id="tab-days">أيام ERP</button><button class="btn" id="tab-lms">الدورات</button></div>'+h;$("#tab-lms").onclick=()=>{location.hash="#/courses-admin"};$("#tab-days").onclick=()=>{DY=null;vDaysAdmin()};$("#tab-static").onclick=()=>vStaticAdmin()};
   if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول في «الربط بالخلفية» بحساب مدير المنصة أولًا.</p><a class="btn pri" href="#/erp/backend">الربط بالخلفية</a></div>');return}
   page('<p class="mut" style="margin-top:14px">جارٍ التحميل من الخادم…</p>');
   let r;try{r=await API.req("GET","/api/admin/cases")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
@@ -583,7 +583,7 @@ let DY=null;
 const dyNew=()=>({act:"trade",edit:null,title:"",date:"2026-03-01",story:"",att:"",tasks:[{text:"",ref:"",lines:[{a:"",d:"",c:""},{a:"",d:"",c:""}]}]});
 async function vDaysAdmin(){ADM_BACK=null;
   const c=API.cfg();
-  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn" id="tab-cases">قيود سريعة</button><button class="btn" id="tab-static">الحالات الثابتة</button><button class="btn pri" disabled>أيام ERP</button></div>'+h;$("#tab-cases").onclick=()=>vCasesAdmin();$("#tab-static").onclick=()=>vStaticAdmin()};
+  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn" id="tab-cases">قيود سريعة</button><button class="btn" id="tab-static">الحالات الثابتة</button><button class="btn pri" disabled>أيام ERP</button><button class="btn" id="tab-lms">الدورات</button></div>'+h;$("#tab-lms").onclick=()=>{location.hash="#/courses-admin"};$("#tab-cases").onclick=()=>vCasesAdmin();$("#tab-static").onclick=()=>vStaticAdmin()};
   if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول بحساب مدير المنصة أولًا.</p></div>');return}
   page('<p class="mut" style="margin-top:14px">جارٍ التحميل…</p>');
   let r;try{r=await API.req("GET","/api/admin/days")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
@@ -648,7 +648,7 @@ function dyRefresh(){
 let SF={q:"",act:"all"};
 async function vStaticAdmin(){ADM_BACK=null;
   const c=API.cfg();
-  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn" id="tab-cases">قيود سريعة</button><button class="btn pri" disabled>الحالات الثابتة</button><button class="btn" id="tab-days">أيام ERP</button></div>'+h;$("#tab-cases").onclick=()=>vCasesAdmin();$("#tab-days").onclick=()=>{DY=null;vDaysAdmin()}};
+  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الحالات</h1><span class="chip gold">مدير المنصة</span></div><div class="row" style="margin-top:12px"><button class="btn" id="tab-cases">قيود سريعة</button><button class="btn pri" disabled>الحالات الثابتة</button><button class="btn" id="tab-days">أيام ERP</button><button class="btn" id="tab-lms">الدورات</button></div>'+h;$("#tab-lms").onclick=()=>{location.hash="#/courses-admin"};$("#tab-cases").onclick=()=>vCasesAdmin();$("#tab-days").onclick=()=>{DY=null;vDaysAdmin()}};
   if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول في «الربط بالخلفية» بحساب مدير المنصة أولًا.</p><a class="btn pri" href="#/erp/backend">الربط بالخلفية</a></div>');return}
   page('<p class="mut" style="margin-top:14px">جارٍ التحميل من الخادم…</p>');
   let r;try{r=await API.req("GET","/api/admin/case-overrides")}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
