@@ -458,6 +458,7 @@ a.card:hover{border-color:#a78bfa;box-shadow:0 16px 40px rgba(124,92,255,.18)}
 .band .btn:not(.gold){background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.18)}
 .band .btn:not(.gold):hover{border-color:#a78bfa}
 .ledger{background:rgba(18,18,25,.82);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-top:1px solid rgba(167,139,250,.5);box-shadow:0 30px 70px rgba(0,0,0,.5),0 0 60px rgba(124,92,255,.15)}
+.ledger{--ink:#f0f0f8;--mut:#9a9ab0;--line:#2a2a3a;--acc:#a78bfa;--good:#5fd08a;--bad:#ff8f86;--card:#121219;color:var(--ink)}
 .stats{border-top:1px solid rgba(255,255,255,.08)}
 .stagebar a.on{background:linear-gradient(135deg,#8b5cf6,#6366f1)}
 .stn{background:linear-gradient(135deg,#8b5cf6,#6366f1)}
