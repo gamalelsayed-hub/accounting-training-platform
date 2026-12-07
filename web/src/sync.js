@@ -44,6 +44,6 @@ async function syPull(){
 async function syLogout(){
   if(syOn()){clearTimeout(SY.t);try{if(SY.ready)await API.req("PUT","/api/progress",{data:syPick()})}catch(e){}try{await API.req("POST","/api/logout",{})}catch(e){}
     P.prog={};P.lessons={};P.tests={};P.nfq={};delete P.lms;delete P.erp;delete P.start}
-  const c=API.cfg();c.token=null;c.admin=false;c.on=false;SY.ready=false;
+  const c=API.cfg();c.token=null;c.admin=false;c.org_admin=[];c.on=false;SY.ready=false;
 }
 addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&SY.ready&&syOn()){clearTimeout(SY.t);syPush()}});

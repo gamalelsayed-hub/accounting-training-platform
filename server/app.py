@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse, Response
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, opening_add
+from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, orgs, opening_add
 from .core import Err, Scope
 from .db import RetryError
 
@@ -88,7 +88,9 @@ def make_app(db_path=None):
 
     @h
     async def me(req):
-        u = user(req); r = {k: u[k] for k in ("id", "email", "name", "role")}; r["admin"] = core.is_admin(u); r["plan"] = quiz.plan_of(db, u); return r
+        u = user(req); r = {k: u[k] for k in ("id", "email", "name", "role")}; r["admin"] = core.is_admin(u); r["plan"] = quiz.plan_of(db, u)
+        ms = orgs.memberships(db, u); r["orgs"] = [{"id": o["id"], "name": o["name"], "role": o["mrole"]} for o in ms]; r["org_admin"] = [o["id"] for o in ms if o["mrole"] == "admin"]
+        return r
 
     def admin_user(req):
         u = user(req)
@@ -161,6 +163,33 @@ def make_app(db_path=None):
     async def adm_progress(req):
         admin_user(req)
         return progress.admin_list(db)
+
+    @h
+    async def adm_orgs(req):
+        u = admin_user(req)
+        if req.method == "POST":
+            return orgs.create(db, u, await body(req))
+        return orgs.list_all(db, u)
+
+    @h
+    async def adm_org(req):
+        u = admin_user(req); oid = int(req.path_params["oid"])
+        if req.method == "DELETE":
+            return orgs.delete(db, u, oid)
+        return orgs.update(db, u, oid, await body(req))
+
+    @h
+    async def org_mine(req):
+        return orgs.my_orgs(db, user(req))
+
+    @h
+    async def org_members(req):
+        u = user(req); oid = int(req.path_params["oid"])
+        if req.method == "POST":
+            return orgs.add_members(db, u, oid, await body(req))
+        if req.method == "DELETE":
+            return orgs.remove_member(db, u, oid, (await body(req)).get("email"))
+        return orgs.members(db, u, oid)
 
     @h
     async def pub_lms(req):
@@ -529,6 +558,10 @@ def make_app(db_path=None):
         Route("/api/cert/{nid:int}", my_cert, methods=["GET"]),
         Route("/api/verify/{code}", verify_cert, methods=["GET"]),
         Route("/api/admin/users/{uid:int}/plan", adm_plan, methods=["PUT"]),
+        Route("/api/admin/orgs", adm_orgs, methods=["GET", "POST"]),
+        Route("/api/admin/orgs/{oid:int}", adm_org, methods=["PUT", "DELETE"]),
+        Route("/api/org", org_mine, methods=["GET"]),
+        Route("/api/org/{oid:int}/members", org_members, methods=["GET", "POST", "DELETE"]),
         Route("/api/progress", my_progress, methods=["GET", "PUT"]),
         Route("/api/admin/progress", adm_progress, methods=["GET"]),
         Route("/api/admin/lms", adm_lms, methods=["GET", "POST"]),

@@ -344,7 +344,7 @@ function vLogin(mode){
       if(up)await API.req("POST","/api/register",{email,name,password:pw});
       const r=await API.req("POST","/api/login",{email,password:pw});
       c.remember=$("#ur").checked;c.token=r.token;
-      const me=await API.req("GET","/api/me");c.admin=!!me.admin;
+      const me=await API.req("GET","/api/me");c.admin=!!me.admin;c.org_admin=me.org_admin||[];
       P.user={name:me.name,email:me.email,since:new Date().toISOString().slice(0,10),server:true};P.plan="free";saveP();
       await syPull();await loadLms();renderNav();location.hash="#/dash";route();
     }catch(e){$("#go").disabled=false;$("#lm").innerHTML='<div class="msg bad">'+esc(e.message)+'</div>'}
@@ -394,7 +394,7 @@ function vDash(){
 /* ===== الدورات والدروس ===== */
 const price=c=>P.ov.price[c.id]!==undefined&&P.ov.price[c.id]!==""?+P.ov.price[c.id]:c.price;
 const hidden=c=>!!P.ov.hide[c.id];
-function locked(c,l){return l.lk==="plan"||(P.plan==="free"&&!(l.free||c.free))}
+function locked(c,l){if(l.lk==="plan")return true;if(typeof syOn==="function"&&syOn())return false;return P.plan==="free"&&!(l.free||c.free)}
 /* ===== المالية لغير الماليين ===== */
 function metrics(co){
   const tb=DATA[co].tb,ch=DATA[co].chart,g=fsGroups(tb),ks=Object.keys(tb);
@@ -542,7 +542,7 @@ function renderNav(){
   $("#nav").innerHTML=NAVG.map(g=>ddHtml(g[0],g[1].map(n=>lk(n[0],n[1])),g[1].some(n=>n[0]===cur))).join("");
   const adm=API.cfg().admin&&API.cfg().token;
   const hasU=!!P.user,own=hasU||adm;
-  $("#who").innerHTML=own?ddHtml('<span class="who-n">'+esc(hasU?shortName(P.user.name):"المدير")+'</span>',[hasU?lk("dash","لوحتي"):"",hasU?lk("settings","الإعدادات"):"",adm?lk("cases-admin","إدارة الحالات","gold"):"",adm?lk("trainees-admin","المتدربون","gold"):"",lk("erp/backend","الربط بالخلفية"),hasU?'<button type="button" role="menuitem" id="lo">خروج</button>':""],cur==="dash"||cur==="settings"||cur==="cases-admin","dd-u"):'<a class="btn pri" href="#/login">دخول</a>';
+  $("#who").innerHTML=own?ddHtml('<span class="who-n">'+esc(hasU?shortName(P.user.name):"المدير")+'</span>',[hasU?lk("dash","لوحتي"):"",hasU?lk("settings","الإعدادات"):"",adm?lk("cases-admin","إدارة الحالات","gold"):"",adm?lk("trainees-admin","المتدربون","gold"):"",adm?lk("orgs-admin","الجهات","gold"):"",(API.cfg().org_admin||[]).length&&API.cfg().token?lk("org","لوحة الجهة","gold"):"",lk("erp/backend","الربط بالخلفية"),hasU?'<button type="button" role="menuitem" id="lo">خروج</button>':""],cur==="dash"||cur==="settings"||cur==="cases-admin","dd-u"):'<a class="btn pri" href="#/login">دخول</a>';
   if($("#lo"))$("#lo").onclick=async()=>{await syLogout();P.user=null;P.plan="free";saveP();await loadLms();renderNav();location.hash="#/";route()};
   document.querySelectorAll(".top .dd-b").forEach(b=>b.onclick=e=>{e.stopPropagation();const d=b.parentNode,was=d.classList.contains("open");ddClose();if(!was){d.classList.add("open");b.setAttribute("aria-expanded","true")}});
   document.querySelectorAll(".top .dd-m a,.top .dd-m button").forEach(x=>x.addEventListener("click",ddClose));
@@ -558,7 +558,7 @@ function route(){
   if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
   switch(r){
     case"":vLanding();break;case"start":vStart(a.slice(1));break;case"home":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"journey":vJourney();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
-    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;case"section":vSection(a[1]);break;case"quiz":vQuiz(a[1]);break;case"courses-admin":vLmsAdmin();break;case"trainees-admin":vTrainees();break;case"verify":vVerify(a[1]);break;
+    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;case"section":vSection(a[1]);break;case"quiz":vQuiz(a[1]);break;case"courses-admin":vLmsAdmin();break;case"trainees-admin":vTrainees();break;case"verify":vVerify(a[1]);break;case"orgs-admin":vOrgsAdmin();break;case"org":vOrg();break;
     case"finance":vFinance();break;case"tests":vTests();break;case"test":vTest(a[1]);break;case"cert":vCert(a[1]);break;
     case"plans":vPlans();break;case"admin":vAdmin();break;case"cases-admin":vCasesAdmin();break;case"settings":vSettings();break;default:vNotFound()
   }

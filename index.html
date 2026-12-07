@@ -875,7 +875,7 @@ function vLogin(mode){
       if(up)await API.req("POST","/api/register",{email,name,password:pw});
       const r=await API.req("POST","/api/login",{email,password:pw});
       c.remember=$("#ur").checked;c.token=r.token;
-      const me=await API.req("GET","/api/me");c.admin=!!me.admin;
+      const me=await API.req("GET","/api/me");c.admin=!!me.admin;c.org_admin=me.org_admin||[];
       P.user={name:me.name,email:me.email,since:new Date().toISOString().slice(0,10),server:true};P.plan="free";saveP();
       await syPull();await loadLms();renderNav();location.hash="#/dash";route();
     }catch(e){$("#go").disabled=false;$("#lm").innerHTML='<div class="msg bad">'+esc(e.message)+'</div>'}
@@ -925,7 +925,7 @@ function vDash(){
 /* ===== الدورات والدروس ===== */
 const price=c=>P.ov.price[c.id]!==undefined&&P.ov.price[c.id]!==""?+P.ov.price[c.id]:c.price;
 const hidden=c=>!!P.ov.hide[c.id];
-function locked(c,l){return l.lk==="plan"||(P.plan==="free"&&!(l.free||c.free))}
+function locked(c,l){if(l.lk==="plan")return true;if(typeof syOn==="function"&&syOn())return false;return P.plan==="free"&&!(l.free||c.free)}
 /* ===== المالية لغير الماليين ===== */
 function metrics(co){
   const tb=DATA[co].tb,ch=DATA[co].chart,g=fsGroups(tb),ks=Object.keys(tb);
@@ -1087,7 +1087,7 @@ const API={
   },
   co(p){return"/api/companies/"+this.cfg().cid+p},
   /* حالة الأدمن للعرض فقط (إظهار القائمة)؛ كل نقطة إدارة تُفحص في الخادم نفسه */
-  async refreshAdmin(){const c=this.cfg();try{const j=await this.req("GET","/api/me");c.admin=!!j.admin}catch(e){c.admin=false}saveP();if(typeof renderNav==="function")renderNav()}
+  async refreshAdmin(){const c=this.cfg();try{const j=await this.req("GET","/api/me");c.admin=!!j.admin;c.org_admin=j.org_admin||[]}catch(e){c.admin=false;c.org_admin=[]}saveP();if(typeof renderNav==="function")renderNav()}
 };
 const money=s=>fmt(+s);
 const errBox=e=>'<div class="msg bad">'+esc(e.message||e)+'</div>';
@@ -2706,7 +2706,7 @@ async function syPull(){
 async function syLogout(){
   if(syOn()){clearTimeout(SY.t);try{if(SY.ready)await API.req("PUT","/api/progress",{data:syPick()})}catch(e){}try{await API.req("POST","/api/logout",{})}catch(e){}
     P.prog={};P.lessons={};P.tests={};P.nfq={};delete P.lms;delete P.erp;delete P.start}
-  const c=API.cfg();c.token=null;c.admin=false;c.on=false;SY.ready=false;
+  const c=API.cfg();c.token=null;c.admin=false;c.org_admin=[];c.on=false;SY.ready=false;
 }
 addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&SY.ready&&syOn()){clearTimeout(SY.t);syPush()}});
 
@@ -3000,7 +3000,7 @@ const QT_AR={mcq:"اختيار من متعدد",tf:"صح أو خطأ",entry:"ق�
 const laKids=(pid,kind)=>LA.nodes.filter(n=>n.parent_id===pid&&(!kind||n.kind===kind)).sort((a,b)=>a.sort-b.sort||a.id-b.id);
 const laGet=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
 function laSet(o,p,v){const ks=p.split(".");const last=ks.pop();const t=ks.reduce((a,k)=>a[k],o);t[last]=v}
-const laTabs='<div class="row" style="margin-top:12px"><a class="btn" href="#/cases-admin">قيود سريعة</a><button class="btn pri" disabled>الدورات</button><a class="btn" href="#/trainees-admin">المتدربون</a></div>';
+const laTabs='<div class="row" style="margin-top:12px"><a class="btn" href="#/cases-admin">قيود سريعة</a><button class="btn pri" disabled>الدورات</button><a class="btn" href="#/trainees-admin">المتدربون</a><a class="btn" href="#/orgs-admin">الجهات</a></div>';
 
 async function vLmsAdmin(){
   const c=API.cfg();
@@ -3142,7 +3142,7 @@ function laForm(){
 /* ===== المتدربون: تقدّم كل حساب (للمالك) ===== */
 async function vTrainees(){
   const c=API.cfg();
-  const tabs='<div class="row" style="margin-top:12px"><a class="btn" href="#/cases-admin">قيود سريعة</a><a class="btn" href="#/courses-admin">الدورات</a><button class="btn pri" disabled>المتدربون</button></div>';
+  const tabs='<div class="row" style="margin-top:12px"><a class="btn" href="#/cases-admin">قيود سريعة</a><a class="btn" href="#/courses-admin">الدورات</a><button class="btn pri" disabled>المتدربون</button><a class="btn" href="#/orgs-admin">الجهات</a></div>';
   const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">المتدربون</h1><span class="chip gold">مدير المنصة</span></div>'+tabs+h};
   if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول بحساب مدير المنصة أولًا.</p><a class="btn pri" href="#/login">تسجيل الدخول</a></div>');return}
   page('<p class="mut" style="margin-top:14px">جارٍ التحميل…</p>');
@@ -3163,6 +3163,89 @@ async function vTrainees(){
   };
 }
 
+/* ===== الجهات المتعاقدة: إدارة المالك ===== */
+let OA={orgs:[],nodes:[],f:null};
+async function vOrgsAdmin(){
+  const c=API.cfg();
+  const tabs='<div class="row" style="margin-top:12px"><a class="btn" href="#/cases-admin">قيود سريعة</a><a class="btn" href="#/courses-admin">الدورات</a><a class="btn" href="#/trainees-admin">المتدربون</a><button class="btn pri" disabled>الجهات</button></div>';
+  const page=h=>{$("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">الجهات المتعاقدة</h1><span class="chip gold">مدير المنصة</span></div>'+tabs+h};
+  if(!c.token){page('<div class="card" style="margin-top:14px"><p>سجّل الدخول بحساب مدير المنصة أولًا.</p><a class="btn pri" href="#/login">تسجيل الدخول</a></div>');return}
+  page('<p class="mut" style="margin-top:14px">جارٍ التحميل…</p>');
+  try{OA.orgs=(await API.req("GET","/api/admin/orgs")).orgs;OA.nodes=(await API.req("GET","/api/admin/lms")).nodes}catch(e){page('<div class="card" style="margin-top:14px">'+errBox(e)+'</div>');return}
+  OA.f=null;orgList(page);
+}
+function orgList(page){
+  const rows=OA.orgs.map(o=>'<tr><td><b>'+esc(o.name)+'</b></td><td dir="ltr">'+esc(o.domain||"—")+'</td><td>'+o.used+' / '+o.seats+'</td><td>'+esc(o.until||"مفتوح")+'</td><td>'+(o.scope.length?o.scope.length+" عنصر":"كل المحتوى")+'</td><td>'+esc(o.admins.join("، ")||"—")+'</td><td>'+(o.valid?'<span class="chip ok">ساري</span>':'<span class="chip bad">منتهٍ/موقوف</span>')+'</td><td><button class="btn small" data-oe="'+o.id+'">تعديل</button> <button class="btn small" data-od="'+o.id+'">حذف</button></td></tr>').join("");
+  page('<div class="row" style="margin-top:12px"><button class="btn pri" id="o-new">+ جهة</button></div><div class="card" style="margin-top:14px;overflow:auto"><p class="mut small" style="margin-bottom:8px">كل جهة لها عدد مقاعد ونطاق محتوى وتاريخ انتهاء، ومسؤول أو أكثر يدخل «لوحة الجهة» ويضيف متدربيه. أعضاء الجهة يفتح لهم المحتوى المدفوع ضمن نطاقها دون باقة فردية.</p>'+(rows?'<table><thead><tr><th>الجهة</th><th>نطاق البريد</th><th>المقاعد</th><th>ينتهي</th><th>المحتوى</th><th>المسؤولون</th><th>الحالة</th><th></th></tr></thead><tbody>'+rows+'</tbody></table>':'<p class="mut">لا جهات بعد.</p>')+'</div><div id="o-msg" role="alert" style="margin-top:10px"></div>');
+  $("#o-new").onclick=()=>orgForm({id:null,name:"",domain:"",seats:10,until:"",auto_join:false,active:true,scope:[],admins:[]});
+  document.querySelectorAll("[data-oe]").forEach(b=>b.onclick=()=>orgForm(JSON.parse(JSON.stringify(OA.orgs.find(o=>o.id===+b.dataset.oe)))));
+  document.querySelectorAll("[data-od]").forEach(b=>b.onclick=async()=>{const o=OA.orgs.find(x=>x.id===+b.dataset.od);if(!confirm("حذف الجهة «"+o.name+"» وقائمة أعضائها؟ لا يُحذف حساب أي متدرب."))return;try{await API.req("DELETE","/api/admin/orgs/"+o.id);vOrgsAdmin()}catch(e){$("#o-msg").innerHTML=errBox(e)}});
+}
+function orgForm(o){
+  OA.f=o;
+  const secs=OA.nodes.filter(n=>n.kind==="section"),loose=OA.nodes.filter(n=>n.kind==="course"&&n.parent_id==null);
+  const ck=n=>'<label style="display:block;margin-top:4px"><input type="checkbox" data-sc="'+n.id+'"'+(o.scope.includes(n.id)?" checked":"")+'> '+esc(n.title)+'</label>';
+  const tree=secs.map(s=>ck(s)+OA.nodes.filter(c=>c.kind==="course"&&c.parent_id===s.id).map(c=>'<div style="padding-inline-start:22px">'+ck(c)+'</div>').join("")).join("")+loose.map(ck).join("");
+  $("#app").innerHTML='<a href="#/orgs-admin" id="o-back" class="small">← الجهات</a><h1 style="font-size:26px;margin:8px 0">'+(o.id?"تعديل جهة":"إضافة جهة")+'</h1><div class="card"><div class="fgrid">'+
+    '<div class="fld wide"><label>اسم الجهة *</label><input id="of-name" value="'+esc(o.name)+'"></div>'+
+    '<div class="fld"><label>نطاق بريد الجهة (اختياري، مثل uni.edu.sa)</label><input id="of-dom" dir="ltr" value="'+esc(o.domain)+'"></div>'+
+    '<div class="fld"><label>عدد المقاعد</label><input id="of-seats" inputmode="numeric" value="'+o.seats+'"></div>'+
+    '<div class="fld"><label>تاريخ الانتهاء (YYYY-MM-DD، فارغ = مفتوح)</label><input id="of-until" dir="ltr" value="'+esc(o.until)+'"></div>'+
+    '<div class="fld"><label><input type="checkbox" id="of-auto"'+(o.auto_join?" checked":"")+'> انضمام تلقائي لكل من يسجّل ببريد هذا النطاق (حتى امتلاء المقاعد)</label></div>'+
+    '<div class="fld"><label><input type="checkbox" id="of-act"'+(o.active?" checked":"")+'> الجهة فعّالة</label></div>'+
+    '<div class="fld wide"><label>مسؤولو الجهة (بريد في كل سطر؛ يدخلون «لوحة الجهة» ويضيفون المتدربين)</label><textarea id="of-adm" rows="3" dir="ltr">'+esc(o.admins.join("\n"))+'</textarea></div>'+
+    '<div class="fld wide"><label>المحتوى المتاح لأعضائها (بلا تحديد = كل المحتوى المدفوع)</label><div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 12px">'+(tree||'<span class="mut">لا دورات بعد</span>')+'</div></div>'+
+    '</div></div><div class="fm-bar" style="margin-top:14px"><button class="btn pri" id="of-save">حفظ</button><a class="btn" href="#/orgs-admin" id="of-x">إلغاء</a><span id="of-m" role="alert"></span></div>';
+  const back=e=>{e.preventDefault();vOrgsAdmin()};$("#o-back").onclick=back;$("#of-x").onclick=back;
+  $("#of-save").onclick=async()=>{
+    const b={name:$("#of-name").value.trim(),domain:$("#of-dom").value.trim(),seats:+$("#of-seats").value||0,until:$("#of-until").value.trim(),auto_join:$("#of-auto").checked,active:$("#of-act").checked,
+      admins:$("#of-adm").value.split(/[\s,;،]+/).filter(Boolean),scope:[...document.querySelectorAll("[data-sc]:checked")].map(x=>+x.dataset.sc)};
+    $("#of-save").disabled=true;
+    try{await API.req(o.id?"PUT":"POST",o.id?"/api/admin/orgs/"+o.id:"/api/admin/orgs",b);vOrgsAdmin()}catch(e){$("#of-save").disabled=false;$("#of-m").innerHTML=errBox(e)}
+  };
+}
+
+/* ===== لوحة الجهة: لمسؤول الجهة ===== */
+let OG={orgs:[],sel:null,data:null,msg:""};
+async function vOrg(){
+  const c=API.cfg();
+  if(!c.token){$("#app").innerHTML='<div class="card"><p>سجّل الدخول بحساب مسؤول الجهة.</p><a class="btn pri" href="#/login">تسجيل الدخول</a></div>';return}
+  $("#app").innerHTML='<p class="mut">جارٍ التحميل…</p>';
+  try{OG.orgs=(await API.req("GET","/api/org")).orgs}catch(e){$("#app").innerHTML='<div class="card">'+errBox(e)+'</div>';return}
+  if(!OG.orgs.length){$("#app").innerHTML='<div class="card"><h2>لا توجد جهة تديرها</h2><p class="mut">اطلب من مدير المنصة إضافة بريدك مسؤولًا لجهتك.</p></div>';return}
+  if(!OG.sel||!OG.orgs.find(o=>o.id===OG.sel))OG.sel=OG.orgs[0].id;
+  await orgLoad();
+}
+async function orgLoad(){
+  try{OG.data=await API.req("GET","/api/org/"+OG.sel+"/members")}catch(e){$("#app").innerHTML='<div class="card">'+errBox(e)+'</div>';return}
+  orgDraw();
+}
+function orgDraw(){
+  const d=OG.data,o=d.org,left=o.seats-o.used;
+  const rows=q=>d.members.filter(m=>!q||(m.name+" "+m.email).toLowerCase().includes(q.toLowerCase())).map(m=>'<tr><td>'+esc(m.name||"—")+'</td><td dir="ltr">'+esc(m.email)+'</td><td>'+(m.role==="admin"?'<span class="chip gold">مسؤول</span>':m.registered?'<span class="chip ok">مسجّل</span>':'<span class="chip">لم يسجّل بعد</span>')+'</td><td>'+esc(m.last||"—")+'</td><td>'+m.lessons+'</td><td>'+m.quizzes_passed+'</td><td>'+m.certs+'</td><td>'+(m.role==="admin"?"":'<button class="btn small" data-rm="'+esc(m.email)+'">إزالة</button>')+'</td></tr>').join("")||'<tr><td colspan="8" class="mut">لا نتائج</td></tr>';
+  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">لوحة الجهة</h1>'+(OG.orgs.length>1?'<select id="og-sel" aria-label="الجهة">'+OG.orgs.map(x=>'<option value="'+x.id+'"'+(x.id===OG.sel?" selected":"")+'>'+esc(x.name)+'</option>').join("")+'</select>':'<span class="chip gold">'+esc(o.name)+'</span>')+'</div>'+
+   '<div class="grid g3" style="margin-top:14px"><div class="kpi">المقاعد المستخدمة<b>'+o.used+' / '+o.seats+'</b></div><div class="kpi">المتبقي<b>'+Math.max(0,left)+'</b></div><div class="kpi">ينتهي الاشتراك<b>'+esc(o.until||"مفتوح")+'</b></div></div>'+
+   '<div class="card" style="margin-top:14px"><h3>إضافة متدربين</h3><p class="mut small" style="margin:6px 0 8px">اكتب البريد الجامعي، بريد في كل سطر أو مفصولة بفاصلة، أو ارفع ملفًا نصيًا/CSV. يدخلون بحساب مسجّل بالبريد نفسه فيفتح لهم محتوى الجهة تلقائيًا.</p><textarea id="og-em" rows="4" dir="ltr" placeholder="student1@'+esc(o.domain||"uni.edu.sa")+'"></textarea><div class="row" style="margin-top:8px"><button class="btn pri" id="og-add">إضافة</button><label class="btn small">رفع ملف<input type="file" id="og-file" accept=".txt,.csv" hidden></label></div><div id="og-res" role="alert" style="margin-top:8px">'+OG.msg+'</div></div>'+
+   '<div class="card" style="margin-top:14px"><div class="row sp"><input id="og-q" placeholder="بحث بالاسم أو البريد" style="max-width:280px" aria-label="بحث"><button class="btn small" id="og-csv">تصدير CSV</button></div><div style="overflow:auto;margin-top:10px"><table><thead><tr><th>الاسم</th><th>البريد</th><th>الحالة</th><th>آخر نشاط</th><th>دروس مكتملة</th><th>اختبارات ناجحة</th><th>شهادات</th><th></th></tr></thead><tbody id="og-body">'+rows("")+'</tbody></table></div></div>';
+  const bindRm=()=>document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{if(!confirm("إزالة "+b.dataset.rm+" من الجهة؟ يعود له مقعد."))return;try{await API.req("DELETE","/api/org/"+OG.sel+"/members",{email:b.dataset.rm});OG.msg="";orgLoad()}catch(e){$("#og-res").innerHTML=errBox(e)}});
+  bindRm();
+  if($("#og-sel"))$("#og-sel").onchange=e=>{OG.sel=+e.target.value;OG.msg="";orgLoad()};
+  $("#og-q").oninput=e=>{$("#og-body").innerHTML=rows(e.target.value);bindRm()};
+  const add=async txt=>{
+    $("#og-add").disabled=true;
+    try{const r=await API.req("POST","/api/org/"+OG.sel+"/members",{emails:txt});
+      const part=(t,a,cls)=>a.length?'<div class="msg '+cls+' small">'+t+' ('+a.length+'): <span dir="ltr">'+esc(a.join("، "))+'</span></div>':"";
+      OG.msg=part("أُضيف",r.added,"ok")+part("موجود مسبقًا",r.duplicate,"warn")+part("بريد غير صالح",r.invalid,"bad")+part("لا مقاعد كافية لهؤلاء",r.no_seats,"bad");
+      orgLoad()}catch(e){$("#og-add").disabled=false;$("#og-res").innerHTML=errBox(e)}};
+  $("#og-add").onclick=()=>add($("#og-em").value);
+  $("#og-file").onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>add(String(rd.result||""));rd.readAsText(f)};
+  $("#og-csv").onclick=()=>{
+    const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',H=["الاسم","البريد","الحالة","آخر نشاط","دروس مكتملة","اختبارات ناجحة","شهادات"];
+    const csv="\ufeff"+[H.map(q).join(",")].concat(d.members.map(m=>[m.name,m.email,m.role==="admin"?"مسؤول":m.registered?"مسجّل":"لم يسجّل",m.last,m.lessons,m.quizzes_passed,m.certs].map(q).join(","))).join("\n");
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download="org-members.csv";a.click();
+  };
+}
+
 /* ===== التنقل والتوجيه ===== */
 const NAVG=[["تعلّم",[["journey","رحلة التعلّم"],["courses","الدورات"],["finance","المالية لغير الماليين"]]],["تدرّب",[["practice","١ · القيود"],["erp","٢ · النظام"],["tests","٣ · الاختبارات"]]],["المنصة",[["home","عن المنصة"],["plans","الأسعار"]]]];
 const shortName=n=>String(n||"").trim().split(/\s+/).slice(0,2).join(" ");
@@ -3176,7 +3259,7 @@ function renderNav(){
   $("#nav").innerHTML=NAVG.map(g=>ddHtml(g[0],g[1].map(n=>lk(n[0],n[1])),g[1].some(n=>n[0]===cur))).join("");
   const adm=API.cfg().admin&&API.cfg().token;
   const hasU=!!P.user,own=hasU||adm;
-  $("#who").innerHTML=own?ddHtml('<span class="who-n">'+esc(hasU?shortName(P.user.name):"المدير")+'</span>',[hasU?lk("dash","لوحتي"):"",hasU?lk("settings","الإعدادات"):"",adm?lk("cases-admin","إدارة الحالات","gold"):"",adm?lk("trainees-admin","المتدربون","gold"):"",lk("erp/backend","الربط بالخلفية"),hasU?'<button type="button" role="menuitem" id="lo">خروج</button>':""],cur==="dash"||cur==="settings"||cur==="cases-admin","dd-u"):'<a class="btn pri" href="#/login">دخول</a>';
+  $("#who").innerHTML=own?ddHtml('<span class="who-n">'+esc(hasU?shortName(P.user.name):"المدير")+'</span>',[hasU?lk("dash","لوحتي"):"",hasU?lk("settings","الإعدادات"):"",adm?lk("cases-admin","إدارة الحالات","gold"):"",adm?lk("trainees-admin","المتدربون","gold"):"",adm?lk("orgs-admin","الجهات","gold"):"",(API.cfg().org_admin||[]).length&&API.cfg().token?lk("org","لوحة الجهة","gold"):"",lk("erp/backend","الربط بالخلفية"),hasU?'<button type="button" role="menuitem" id="lo">خروج</button>':""],cur==="dash"||cur==="settings"||cur==="cases-admin","dd-u"):'<a class="btn pri" href="#/login">دخول</a>';
   if($("#lo"))$("#lo").onclick=async()=>{await syLogout();P.user=null;P.plan="free";saveP();await loadLms();renderNav();location.hash="#/";route()};
   document.querySelectorAll(".top .dd-b").forEach(b=>b.onclick=e=>{e.stopPropagation();const d=b.parentNode,was=d.classList.contains("open");ddClose();if(!was){d.classList.add("open");b.setAttribute("aria-expanded","true")}});
   document.querySelectorAll(".top .dd-m a,.top .dd-m button").forEach(x=>x.addEventListener("click",ddClose));
@@ -3192,7 +3275,7 @@ function route(){
   if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
   switch(r){
     case"":vLanding();break;case"start":vStart(a.slice(1));break;case"home":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"journey":vJourney();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
-    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;case"section":vSection(a[1]);break;case"quiz":vQuiz(a[1]);break;case"courses-admin":vLmsAdmin();break;case"trainees-admin":vTrainees();break;case"verify":vVerify(a[1]);break;
+    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;case"section":vSection(a[1]);break;case"quiz":vQuiz(a[1]);break;case"courses-admin":vLmsAdmin();break;case"trainees-admin":vTrainees();break;case"verify":vVerify(a[1]);break;case"orgs-admin":vOrgsAdmin();break;case"org":vOrg();break;
     case"finance":vFinance();break;case"tests":vTests();break;case"test":vTest(a[1]);break;case"cert":vCert(a[1]);break;
     case"plans":vPlans();break;case"admin":vAdmin();break;case"cases-admin":vCasesAdmin();break;case"settings":vSettings();break;default:vNotFound()
   }

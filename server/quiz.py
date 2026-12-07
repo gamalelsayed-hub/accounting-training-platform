@@ -1,7 +1,7 @@
 """اختبارات الدورات على الخادم: السحب العشوائي والتصحيح والمحاولات والمدة والشهادات والباقات.
 المتصفح لا يرى الإجابات الصحيحة قبل التسليم، ولا يحسب الدرجة."""
 import json, random, secrets, time
-from . import lms, cases_admin
+from . import lms, cases_admin, orgs
 from .core import Err, ins, is_admin
 
 EPS = 0.005
@@ -148,15 +148,20 @@ def _course_of(by, n):
     return n
 
 
+def _course_ok(c, ent, org):
+    return ent or org == "ALL" or (isinstance(org, set) and c["id"] in org)
+
+
 def _gate(db, u, by, n):
     if entitled(db, u):
         return
+    org = orgs.scope(db, u)
     if n["kind"] == "section":
-        if any(not c["data"].get("free") for c in by.values() if c["kind"] == "course" and c["parent_id"] == n["id"]):
+        if any(not c["data"].get("free") and not _course_ok(c, False, org) for c in by.values() if c["kind"] == "course" and c["parent_id"] == n["id"]):
             raise Err(403, "هذا الاختبار ضمن محتوى للمشتركين")
         return
     c = _course_of(by, n)
-    if c and not (c["data"].get("free") or n["data"].get("free")):
+    if c and not (c["data"].get("free") or n["data"].get("free") or _course_ok(c, False, org)):
         raise Err(403, "هذا الاختبار ضمن محتوى للمشتركين")
 
 
@@ -353,6 +358,7 @@ def public_nodes(db, u):
     nodes = json.loads(json.dumps(lms.list_public(db)))
     by = {n["id"]: n for n in nodes}
     ent = entitled(db, u)
+    org = orgs.scope(db, u) if u and not ent else None
     passed = set()
     if u:
         passed = {r[0] for r in db.execute("SELECT DISTINCT node_id FROM quiz_attempts WHERE user_id=? AND passed=1", (u["id"],)).fetchall()}
@@ -371,7 +377,7 @@ def public_nodes(db, u):
         prev_locked = False
         for i, (l, t) in enumerate(lessons):
             lk = ""
-            if not ent and not (l["data"].get("free") or d.get("free")):
+            if not _course_ok(c, ent, org) and not (l["data"].get("free") or d.get("free")):
                 lk = "plan"
             elif d.get("lock") == "pass" and not skipped and i > 0:
                 p, pt = lessons[i - 1]
