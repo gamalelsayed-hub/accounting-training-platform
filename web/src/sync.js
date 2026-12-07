@@ -60,16 +60,16 @@ function vbar(){
 async function vConfirm(tok){
   $("#app").innerHTML='<p class="mut">جارٍ التأكيد…</p>';
   try{await API.req("POST","/api/email/confirm",{token:tok});const c=API.cfg();c.verified=true;saveP();
-    $("#app").innerHTML='<div class="card" style="max-width:520px;margin:20px auto"><div class="msg ok"><b>تم تأكيد بريدك</b></div><p class="mut" style="margin:10px 0">يمكنك الآن الاستفادة من اشتراك جهتك وإصدار شهاداتك.</p><a class="btn pri" href="#/dash">متابعة</a></div>';
+    $("#app").innerHTML='<div class="card auth" style="max-width:520px;margin:20px auto"><div class="msg ok"><b>تم تأكيد بريدك</b></div><p class="mut" style="margin:10px 0">يمكنك الآن الاستفادة من اشتراك جهتك وإصدار شهاداتك.</p><a class="btn pri" href="#/dash">متابعة</a></div>';
     if(c.token)API.refreshAdmin()}
-  catch(e){$("#app").innerHTML='<div class="card" style="max-width:520px;margin:20px auto"><div class="msg bad"><b>'+esc(e.message)+'</b></div><a class="btn" href="#/login" style="margin-top:10px">تسجيل الدخول</a></div>'}
+  catch(e){$("#app").innerHTML='<div class="card auth" style="max-width:520px;margin:20px auto"><div class="msg bad"><b>'+esc(e.message)+'</b></div><a class="btn" href="#/login" style="margin-top:10px">تسجيل الدخول</a></div>'}
 }
 function vForgot(){
-  $("#app").innerHTML='<div class="card" style="max-width:460px;margin:20px auto"><h1 style="font-size:26px">استعادة كلمة المرور</h1><p class="mut" style="margin:8px 0 14px">اكتب بريدك وسنرسل لك رابطًا لتعيين كلمة مرور جديدة.</p><div class="fld"><label for="fe">البريد</label><input type="email" id="fe" autocomplete="email"></div><div class="row" style="margin-top:12px"><button class="btn pri" id="fgo">إرسال الرابط</button><a class="btn" href="#/login" id="fback">رجوع</a></div><div id="fm" role="alert" style="margin-top:10px"></div></div>';
+  $("#app").innerHTML='<div class="card auth" style="max-width:460px;margin:20px auto"><h1 style="font-size:26px">استعادة كلمة المرور</h1><p class="mut" style="margin:8px 0 14px">اكتب بريدك وسنرسل لك رابطًا لتعيين كلمة مرور جديدة.</p><div class="fld"><label for="fe">البريد</label><input type="email" id="fe" autocomplete="email"></div><div class="row" style="margin-top:12px"><button class="btn pri" id="fgo">إرسال الرابط</button><a class="btn" href="#/login" id="fback">رجوع</a></div><div id="fm" role="alert" style="margin-top:10px"></div></div>';
   $("#fback").onclick=e=>{e.preventDefault();vLogin("in")};
   $("#fgo").onclick=async()=>{$("#fgo").disabled=true;try{await API.req("POST","/api/forgot",{email:$("#fe").value.trim()});$("#fm").innerHTML='<div class="msg ok">إن كان البريد مسجّلًا فقد أُرسل إليه الرابط. افحص الوارد والرسائل غير المرغوبة.</div>'}catch(e){$("#fm").innerHTML='<div class="msg bad">'+esc(e.message)+'</div>'}$("#fgo").disabled=false};
 }
 function vReset(tok){
-  $("#app").innerHTML='<div class="card" style="max-width:460px;margin:20px auto"><h1 style="font-size:26px">كلمة مرور جديدة</h1><div class="fld"><label for="rp">كلمة المرور (8 أحرف على الأقل)</label><input type="password" id="rp" autocomplete="new-password"></div><div class="row" style="margin-top:12px"><button class="btn pri" id="rgo">حفظ</button></div><div id="rm" role="alert" style="margin-top:10px"></div></div>';
+  $("#app").innerHTML='<div class="card auth" style="max-width:460px;margin:20px auto"><h1 style="font-size:26px">كلمة مرور جديدة</h1><div class="fld"><label for="rp">كلمة المرور (8 أحرف على الأقل)</label><input type="password" id="rp" autocomplete="new-password"></div><div class="row" style="margin-top:12px"><button class="btn pri" id="rgo">حفظ</button></div><div id="rm" role="alert" style="margin-top:10px"></div></div>';
   $("#rgo").onclick=async()=>{$("#rgo").disabled=true;try{await API.req("POST","/api/reset",{token:tok,password:$("#rp").value});$("#rm").innerHTML='<div class="msg ok">تم تغيير كلمة المرور. <a href="#/login">سجّل الدخول</a></div>'}catch(e){$("#rgo").disabled=false;$("#rm").innerHTML='<div class="msg bad">'+esc(e.message)+'</div>'}};
 }

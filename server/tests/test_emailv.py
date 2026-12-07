@@ -93,6 +93,13 @@ class T(unittest.TestCase):
         self.assertEqual(self.anon.call("POST", "/api/login", {"email": "t@x.com", "password": "password123"}, token=None)[0], 401)
         self.assertEqual(self.anon.call("POST", "/api/login", {"email": "t@x.com", "password": "newpassword1"}, token=None)[0], 200)
 
+    def test_send_failure_is_reported_not_called_cooldown(self):
+        self.reg(self.u, "t@x.com")
+        real = time.time
+        with mock.patch("server.emailv.send", lambda *a, **k: False), mock.patch("server.emailv.time.time", lambda: real() + 120):
+            s, r = self.u.call("POST", "/api/email/resend")
+        self.assertEqual(s, 502, r)
+
     def test_owner_always_verified_and_manual_verify(self):
         self.reg(self.o, OWNER); self.assertTrue(self.o.call("GET", "/api/me")[1]["verified"])
         self.reg(self.u, "t@x.com"); uid = self.u.call("GET", "/api/me")[1]["id"]

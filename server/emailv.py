@@ -1,6 +1,6 @@
 """تأكيد البريد واستعادة كلمة المرور. الإرسال عبر Resend (HTTP) أو SMTP؛ بلا إعداد لا يُفرض التأكيد كي لا يُقفل أحد.
 ATP_RESEND_KEY + ATP_MAIL_FROM  أو  ATP_SMTP_HOST/PORT/USER/PASS + ATP_MAIL_FROM  ·  ATP_PUBLIC_URL لرابط الموقع  ·  ATP_MAIL_FAKE=1 للاختبار."""
-import hashlib, json, os, secrets, smtplib, ssl, time, urllib.request
+import hashlib, json, os, secrets, smtplib, ssl, sys, time, urllib.error, urllib.request
 from email.message import EmailMessage
 from .core import Err, is_admin, _hash_pw
 
@@ -30,7 +30,7 @@ def send(to, subject, html):
     try:
         if e.get("ATP_RESEND_KEY"):
             rq = urllib.request.Request("https://api.resend.com/emails", method="POST", data=json.dumps({"from": frm, "to": [to], "subject": subject, "html": html}).encode(),
-                                        headers={"authorization": "Bearer " + e["ATP_RESEND_KEY"], "content-type": "application/json"})
+                                        headers={"authorization": "Bearer " + e["ATP_RESEND_KEY"], "content-type": "application/json", "user-agent": "atp-platform/1.0"})
             urllib.request.urlopen(rq, timeout=10).read(); return True
         if e.get("ATP_SMTP_HOST"):
             m = EmailMessage(); m["From"], m["To"], m["Subject"] = frm, to, subject
@@ -43,7 +43,15 @@ def send(to, subject, html):
                     s.login(e["ATP_SMTP_USER"], e.get("ATP_SMTP_PASS", ""))
                 s.send_message(m)
             return True
-    except Exception:
+    except urllib.error.HTTPError as ex:
+        try:
+            body = ex.read().decode("utf-8", "replace")[:300]
+        except Exception:
+            body = ""
+        print(f"[mail] فشل الإرسال: HTTP {ex.code} {body}", file=sys.stderr, flush=True)   # لا يُطبع المفتاح ولا نص الرسالة
+        return False
+    except Exception as ex:
+        print(f"[mail] فشل الإرسال: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
         return False
     return False
 
@@ -95,7 +103,7 @@ def send_verify(db, u, base):
     _admin(db)
     try:
         if _cool(db, u["id"], "verify"):
-            return False
+            return "cool"
         t = _issue(db, u["id"], "verify"); db.commit()
     finally:
         db.set_context(user_id=u["id"])
@@ -120,8 +128,11 @@ def resend(db, u, base):
         raise Err(503, "إرسال البريد غير مفعّل على هذا الخادم")
     if is_verified(db, u):
         return {"ok": True, "already": True}
-    if not send_verify(db, u, base):
+    r = send_verify(db, u, base)
+    if r == "cool":
         raise Err(429, "انتظر دقيقة قبل طلب رسالة جديدة")
+    if not r:
+        raise Err(502, "تعذّر إرسال الرسالة الآن. حاول بعد دقيقة، وإن تكرر الخطأ فتواصل مع الإدارة.")
     return {"ok": True}
 
 
