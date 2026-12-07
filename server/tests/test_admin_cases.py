@@ -20,6 +20,17 @@ class T(unittest.TestCase):
     def tearDown(self):
         os.environ.pop("ATP_OWNER_EMAIL", None); dbh.drop_target(self.f, self.app)
 
+    def test_in_exam_flag(self):
+        r = self.o.call("POST", "/api/admin/cases", {**GOOD, "publish": True})[1]
+        self.assertFalse(r["in_exam"])
+        pub = lambda: self.u.call("GET", "/api/custom-cases")[1]["cases"][0]["in_exam"]
+        self.assertFalse(pub())
+        self.assertEqual(self.o.call("PUT", f"/api/admin/cases/trade/{r['code']}", {"in_exam": True})[0], 200)
+        self.assertTrue(pub())
+        self.assertEqual(self.o.call("PUT", f"/api/admin/cases/trade/{r['code']}", {"in_exam": "x"})[0], 422)
+        self.assertEqual(self.o.call("PUT", f"/api/admin/cases/trade/{r['code']}", {**GOOD, "publish": True, "in_exam": False})[0], 200)
+        self.assertFalse(pub())
+
     def test_me_flags_admin_only_for_owner(self):
         self.assertTrue(self.o.call("GET", "/api/me")[1]["admin"]); self.assertFalse(self.u.call("GET", "/api/me")[1]["admin"])
 

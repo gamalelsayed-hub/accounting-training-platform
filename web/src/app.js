@@ -24,6 +24,8 @@ const accName=a=>C().chart[a]||a;
 function st(co){co=co||S.co;return P.prog[co]=P.prog[co]||{done:{},fail:{},posted:[]}}
 const uniqCodes=()=>{const s=new Set();Object.values(DATA).forEach(v=>v.cases.forEach(c=>s.add(c.code)));return s.size};
 /* حالات المالك المخصصة تُحفظ في DATA[co].custom منفصلة عن الحالات الثابتة: لا تدخل الاختبارات ولا الشهادات ولا أرقام الواجهة التسويقية */
+/* حالات المالك المخصصة التي أُدرجت في الاختبار والشهادة (خيار «تدخل الاختبار» لكل حالة) */
+const examCases=co=>{const v=DATA[co];return v.cases.concat((v.custom||[]).filter(c=>c.in_exam))};
 const caseList=co=>{const v=DATA[co||S.co];return v.cases.concat(v.custom||[])};
 const doneN=k=>Object.keys(st(k).done).filter(c=>!/^U-/.test(c)).length;
 async function loadCustomCases(){
@@ -466,7 +468,7 @@ function vTests(){
   Object.entries(DATA).map(([k,v])=>{const t=P.tests[k];return'<div class="card" style="display:grid;gap:8px;align-content:start"><div class="row sp"><h3>'+esc(v.name)+'</h3>'+(t&&t.best>=PASS?'<span class="chip ok">ناجح</span>':t?'<span class="chip bad">لم ينجح</span>':'<span class="chip">لم يبدأ</span>')+'</div><p class="mut small">'+(t?'أفضل نتيجة '+t.best+'% في '+t.att.length+' محاولات.':'لم تحاول بعد.')+'</p><div class="row"><a class="btn pri" href="#/test/'+k+'">'+(t?"محاولة جديدة":"ابدأ الاختبار")+'</a>'+(t&&t.best>=PASS?'<a class="btn" href="#/cert/'+k+'">الشهادة</a>':"")+'</div></div>'}).join("")+'</div>';
 }
 function startTest(co){
-  S.co=co;const pool=DATA[co].cases.slice().sort(()=>Math.random()-.5).slice(0,NQ);
+  S.co=co;const pool=examCases(co).sort(()=>Math.random()-.5).slice(0,NQ);
   S.test={co,codes:pool.map(c=>c.code),i:0,res:[],done:false};S.rows=[{},{}];S.mode="test";
 }
 function vTest(co){
@@ -474,7 +476,7 @@ function vTest(co){
   if(!S.test||S.test.co!==co)startTest(co);
   const T=S.test;S.co=co;
   if(T.i>=T.codes.length){finishTest();return}
-  const cs=C().cases.find(c=>c.code===T.codes[T.i]);
+  const cs=examCases(S.co).find(c=>c.code===T.codes[T.i]);
   $("#app").innerHTML='<div class="row sp"><h1 style="font-size:26px">اختبار '+esc(C().name)+'</h1><span class="chip">سؤال '+(T.i+1)+' من '+T.codes.length+'</span></div><div class="bar" style="margin:10px 0"><i style="width:'+Math.round(T.i*100/T.codes.length)+'%"></i></div><div class="card" id="case"><div class="sit">'+esc(cs.situation)+'</div><div class="mut small">الشاشة: '+esc(cs.screen)+'</div>'+journalForm(cs,false)+'<div class="row sp" style="margin-top:14px"><a href="#/tests" class="btn">إنهاء</a><button class="btn pri" id="nxt">تأكيد الإجابة</button></div></div>';
   bindJournal(cs,()=>vTest(co));
   $("#nxt").onclick=()=>{const lines=S.rows.filter(r=>r.a).map(r=>({a:r.a,d:+r.d||0,c:+r.c||0}));const r=check(cs,lines);T.res.push({code:cs.code,ok:okRes(r),situation:cs.situation,sol:solText(cs)});T.i++;S.rows=[{},{}];vTest(co)};

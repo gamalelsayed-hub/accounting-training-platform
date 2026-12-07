@@ -50,6 +50,20 @@ def main():
             own.click("#cab"); own.wait_for_selector("#own-newc")
             ok("cancel_returns_to_practice", own.evaluate("location.hash").startswith("#/practice"))
             own.click("#own-newc"); own.wait_for_selector("#ca-sit"); ok("phase1_new_opens_form", not own.is_disabled("#ca-act") or own.input_value("#ca-act") == "trade")
+            # خيار «تدخل في الاختبار والشهادة»
+            own.goto(base + "/#/cases-admin"); own.wait_for_selector("#can"); own.click("#can"); own.wait_for_selector("#ca-sit")
+            own.fill("#ca-sit", "بيع آجل لعميل بمبلغ 2,000 + ضريبة 300"); own.fill("#ca-scr", "فاتورة مبيعات")
+            sel = lambda i, j: f'.ca-a[data-i="{i}"][data-j="{j}"]'
+            own.select_option(sel(0, 0), "1200"); own.fill('.ca-d[data-i="0"][data-j="0"]', "2300")
+            own.select_option(sel(0, 1), "4100"); own.fill('.ca-c[data-i="0"][data-j="1"]', "2000")
+            own.click('.ca-al[data-i="0"]'); own.select_option(sel(0, 2), "2200"); own.fill('.ca-c[data-i="0"][data-j="2"]', "300")
+            ok("exam_checkbox_default_off", not own.is_checked("#ca-exam"))
+            own.check("#ca-exam"); own.click("#cas"); own.wait_for_selector(".ca-ed"); own.click(".ca-tg"); own.wait_for_function("document.body.innerText.includes('منشورة للجميع')")
+            ok("exam_chip_in_list", own.locator("td .chip.gold").count() == 1)
+            tr.goto(base + "/#/tests"); tr.reload(); tr.wait_for_selector(".card")
+            ok("trainee_exam_pool_has_it", tr.evaluate("examCases('trade').some(c=>c.custom&&c.in_exam)") and tr.evaluate("DATA.trade.cases.length")==77)
+            own.click(".ca-ed"); own.wait_for_selector("#ca-exam"); own.uncheck("#ca-exam"); own.click("#cas"); own.wait_for_selector(".ca-ed"); own.wait_for_function("document.querySelectorAll('td .chip.gold').length===0")
+            tr.reload(); tr.wait_for_selector(".card"); ok("uncheck_removes_from_pool", not tr.evaluate("examCases('trade').some(c=>c.custom)"))
             ok("no_page_errors", not errs)
             br.close()
     finally:
