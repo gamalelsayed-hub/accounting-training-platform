@@ -42,6 +42,7 @@ def _count(o):
 
 
 def admin_list(db):
+    vset = {x["user_id"] for x in db.execute("SELECT user_id FROM email_verified").fetchall()}
     rows = db.execute("SELECT u.id,u.email,u.name,u.created,t.data,t.updated FROM users u LEFT JOIN trainee_progress t ON t.user_id=u.id WHERE u.role='trainee' ORDER BY COALESCE(t.updated,u.created) DESC").fetchall()
     plan = {x["user_id"]: x["plan"] for x in db.execute("SELECT user_id,plan FROM user_plans").fetchall()}
     qp = {}
@@ -54,6 +55,6 @@ def admin_list(db):
         passed = qp.get(r["id"], 0)
         cases = sum(_count((v or {}).get("done")) for v in (d.get("prog") or {}).values() if isinstance(v, dict))
         tests = [t.get("best", 0) for t in (d.get("tests") or {}).values() if isinstance(t, dict)]
-        out.append({"id": r["id"], "email": r["email"], "name": r["name"], "joined": str(r["created"])[:10], "last": str(r["updated"] or "")[:16], "plan": plan.get(r["id"], "free"),
+        out.append({"id": r["id"], "email": r["email"], "name": r["name"], "joined": str(r["created"])[:10], "last": str(r["updated"] or "")[:16], "plan": plan.get(r["id"], "free"), "verified": r["id"] in vset,
                     "lessons": _count(d.get("lessons")), "cases": cases, "quizzes_passed": passed, "best_test": max(tests) if tests else 0})
     return {"trainees": out}

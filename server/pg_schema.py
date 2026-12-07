@@ -99,7 +99,7 @@ CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$
             q.append("""CREATE POLICY p_users ON users USING (id = app_uid() OR (app_login() IS NOT NULL AND email = app_login())
               OR id IN (SELECT s.user_id FROM sessions s WHERE s.token_hash = app_tok()) OR app_admin()) WITH CHECK (true);""")
         elif t == "sessions":
-            q.append("CREATE POLICY p_sessions ON sessions USING (user_id = app_uid() OR token_hash = app_tok()) WITH CHECK (user_id = app_uid());")
+            q.append("CREATE POLICY p_sessions ON sessions USING (user_id = app_uid() OR token_hash = app_tok() OR app_admin()) WITH CHECK (user_id = app_uid() OR app_admin());")
         elif t == "audit_log":
             q.append(f"CREATE POLICY p_audit_log ON audit_log USING (user_id = app_uid() AND (company_id IS NULL OR ({own}))) WITH CHECK (user_id = app_uid() AND (company_id IS NULL OR ({own})));")
         elif t == "custom_days":
@@ -131,7 +131,7 @@ CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$
             q.append("DROP POLICY IF EXISTS p_user_plans_w ON user_plans;")
             q.append("CREATE POLICY p_user_plans ON user_plans FOR SELECT USING (user_id = app_uid() OR app_admin());")
             q.append("CREATE POLICY p_user_plans_w ON user_plans FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
-        elif t in ("orgs", "org_members"):
+        elif t in ("orgs", "org_members", "email_tokens", "email_verified"):
             q.append(f"CREATE POLICY p_{t} ON {t} USING (app_admin()) WITH CHECK (app_admin());")      # يصلها الخادم بعد التحقق من الهوية والصلاحية فقط
         elif t == "custom_day_meta":
             q.append("DROP POLICY IF EXISTS p_custom_day_meta_w ON custom_day_meta;")

@@ -329,13 +329,15 @@ function startFx(){
 /* ===== الدخول ===== */
 function vLogin(mode){
   if(P.user){location.hash="#/dash";return}
+  if(mode==="forgot"){vForgot();return}
   const up=mode==="up";
   $("#app").innerHTML='<div class="card" style="max-width:460px;margin:20px auto"><h1 style="font-size:28px">'+(up?"إنشاء حساب":"تسجيل الدخول")+'</h1><p class="mut" style="margin:8px 0 14px">'+(up?"حسابك يحفظ تقدّمك ونتائجك وشهاداتك على الخادم، فتكمل من أي جهاز.":"ادخل لتكمل من حيث توقفت على أي جهاز.")+'</p>'+
   (up?'<div class="fld"><label for="un">الاسم</label><input type="text" id="un" autocomplete="name"></div>':"")+
   '<div class="fld"><label for="ue">البريد</label><input type="email" id="ue" autocomplete="email"></div><div class="fld"><label for="up">كلمة المرور'+(up?" (8 أحرف على الأقل)":"")+'</label><input type="password" id="up" autocomplete="'+(up?"new-password":"current-password")+'"></div>'+
   '<label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="ur"> تذكرني على هذا الجهاز</label>'+
-  '<div class="row" style="margin-top:14px"><button class="btn pri big" id="go">'+(up?"إنشاء الحساب":"دخول")+'</button><button class="btn big" id="sw">'+(up?"لدي حساب":"حساب جديد")+'</button><button class="btn big" id="guest">متابعة كزائر</button></div><div id="lm" role="alert" style="margin-top:10px"></div><div class="msg warn small">الزائر يحفظ تقدّمه في هذا المتصفح فقط، ويضيع إن مُسحت بياناته. عند إنشاء حساب لاحقًا يُنقل تقدّمك إليه.</div></div>';
+  '<div class="row" style="margin-top:14px"><button class="btn pri big" id="go">'+(up?"إنشاء الحساب":"دخول")+'</button><button class="btn big" id="sw">'+(up?"لدي حساب":"حساب جديد")+'</button><button class="btn big" id="guest">متابعة كزائر</button></div>'+(up?"":'<p style="margin-top:10px"><a href="#" id="fg" class="small">نسيت كلمة المرور؟</a></p>')+'<div id="lm" role="alert" style="margin-top:10px"></div><div class="msg warn small">الزائر يحفظ تقدّمه في هذا المتصفح فقط، ويضيع إن مُسحت بياناته. عند إنشاء حساب لاحقًا يُنقل تقدّمك إليه.</div></div>';
   $("#sw").onclick=()=>vLogin(up?"in":"up");
+  if($("#fg"))$("#fg").onclick=e=>{e.preventDefault();vLogin("forgot")};
   $("#guest").onclick=()=>{P.user={name:"زائر",email:"",since:new Date().toISOString().slice(0,10)};P.plan="free";saveP();renderNav();location.hash="#/dash"};
   const go=async()=>{
     const c=API.cfg(),email=$("#ue").value.trim(),pw=$("#up").value,name=up?$("#un").value.trim():"";
@@ -344,7 +346,7 @@ function vLogin(mode){
       if(up)await API.req("POST","/api/register",{email,name,password:pw});
       const r=await API.req("POST","/api/login",{email,password:pw});
       c.remember=$("#ur").checked;c.token=r.token;
-      const me=await API.req("GET","/api/me");c.admin=!!me.admin;c.org_admin=me.org_admin||[];
+      const me=await API.req("GET","/api/me");c.admin=!!me.admin;c.org_admin=me.org_admin||[];c.mail=!!me.mail;c.verified=!!me.verified;
       P.user={name:me.name,email:me.email,since:new Date().toISOString().slice(0,10),server:true};P.plan="free";saveP();
       await syPull();await loadLms();renderNav();location.hash="#/dash";route();
     }catch(e){$("#go").disabled=false;$("#lm").innerHTML='<div class="msg bad">'+esc(e.message)+'</div>'}
@@ -558,10 +560,11 @@ function route(){
   if(r!=="practice"&&r!=="test"&&S.mode==="test"&&!S.test)S.mode="learn";
   switch(r){
     case"":vLanding();break;case"start":vStart(a.slice(1));break;case"home":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"journey":vJourney();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
-    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;case"section":vSection(a[1]);break;case"quiz":vQuiz(a[1]);break;case"courses-admin":vLmsAdmin();break;case"trainees-admin":vTrainees();break;case"verify":vVerify(a[1]);break;case"orgs-admin":vOrgsAdmin();break;case"org":vOrg();break;
+    case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;case"section":vSection(a[1]);break;case"quiz":vQuiz(a[1]);break;case"courses-admin":vLmsAdmin();break;case"trainees-admin":vTrainees();break;case"verify":vVerify(a[1]);break;case"confirm":vConfirm(a[1]);break;case"reset":vReset(a[1]);break;case"orgs-admin":vOrgsAdmin();break;case"org":vOrg();break;
     case"finance":vFinance();break;case"tests":vTests();break;case"test":vTest(a[1]);break;case"cert":vCert(a[1]);break;
     case"plans":vPlans();break;case"admin":vAdmin();break;case"cases-admin":vCasesAdmin();break;case"settings":vSettings();break;default:vNotFound()
   }
+  if(typeof vbar==="function")vbar();
 }
 loadP();applyTheme();
 window.addEventListener("hashchange",route);

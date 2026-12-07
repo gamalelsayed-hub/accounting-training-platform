@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse, Response
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, orgs, opening_add
+from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, orgs, emailv, opening_add
 from .core import Err, Scope
 from .db import RetryError
 
@@ -36,6 +36,9 @@ def make_app(db_path=None):
         if not isinstance(b, dict):
             raise Err(400, "جسم الطلب يجب أن يكون كائنًا")
         return b
+
+    def site(req):
+        return (os.environ.get("ATP_PUBLIC_URL") or str(req.base_url)).rstrip("/")
 
     def tok(req):
         a = req.headers.get("authorization", "")
@@ -76,7 +79,13 @@ def make_app(db_path=None):
 
     @h
     async def register(req):
-        b = await body(req); return {"id": core.register(db, b.get("email"), b.get("name"), b.get("password"))}
+        b = await body(req); uid = core.register(db, b.get("email"), b.get("name"), b.get("password"))
+        try:
+            emailv.send_verify(db, {"id": uid, "email": (b.get("email") or "").strip().lower(), "name": b.get("name")}, site(req))
+        except Exception:
+            pass                                          # فشل الإرسال لا يُفشل التسجيل؛ يعيد المتدرب الطلب من حسابه
+        db.set_context()
+        return {"id": uid}
 
     @h
     async def login(req):
@@ -88,7 +97,7 @@ def make_app(db_path=None):
 
     @h
     async def me(req):
-        u = user(req); r = {k: u[k] for k in ("id", "email", "name", "role")}; r["admin"] = core.is_admin(u); r["plan"] = quiz.plan_of(db, u)
+        u = user(req); r = {k: u[k] for k in ("id", "email", "name", "role")}; r["admin"] = core.is_admin(u); r["plan"] = quiz.plan_of(db, u); r["mail"] = emailv.configured(); r["verified"] = emailv.is_verified(db, u)
         ms = orgs.memberships(db, u); r["orgs"] = [{"id": o["id"], "name": o["name"], "role": o["mrole"]} for o in ms]; r["org_admin"] = [o["id"] for o in ms if o["mrole"] == "admin"]
         return r
 
@@ -190,6 +199,27 @@ def make_app(db_path=None):
         if req.method == "DELETE":
             return orgs.remove_member(db, u, oid, (await body(req)).get("email"))
         return orgs.members(db, u, oid)
+
+    @h
+    async def email_confirm(req):
+        return emailv.confirm(db, (await body(req)).get("token"))
+
+    @h
+    async def email_resend(req):
+        return emailv.resend(db, user(req), site(req))
+
+    @h
+    async def forgot_pw(req):
+        return emailv.forgot(db, (await body(req)).get("email"), site(req))
+
+    @h
+    async def reset_pw(req):
+        b = await body(req); return emailv.reset(db, b.get("token"), b.get("password"))
+
+    @h
+    async def adm_verify(req):
+        admin_user(req)
+        return emailv.admin_verify(db, int(req.path_params["uid"]))
 
     @h
     async def pub_lms(req):
@@ -562,6 +592,11 @@ def make_app(db_path=None):
         Route("/api/admin/orgs/{oid:int}", adm_org, methods=["PUT", "DELETE"]),
         Route("/api/org", org_mine, methods=["GET"]),
         Route("/api/org/{oid:int}/members", org_members, methods=["GET", "POST", "DELETE"]),
+        Route("/api/email/confirm", email_confirm, methods=["POST"]),
+        Route("/api/email/resend", email_resend, methods=["POST"]),
+        Route("/api/forgot", forgot_pw, methods=["POST"]),
+        Route("/api/reset", reset_pw, methods=["POST"]),
+        Route("/api/admin/users/{uid:int}/verify", adm_verify, methods=["PUT"]),
         Route("/api/progress", my_progress, methods=["GET", "PUT"]),
         Route("/api/admin/progress", adm_progress, methods=["GET"]),
         Route("/api/admin/lms", adm_lms, methods=["GET", "POST"]),

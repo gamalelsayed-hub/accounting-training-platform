@@ -26,7 +26,7 @@ const API={
   },
   co(p){return"/api/companies/"+this.cfg().cid+p},
   /* حالة الأدمن للعرض فقط (إظهار القائمة)؛ كل نقطة إدارة تُفحص في الخادم نفسه */
-  async refreshAdmin(){const c=this.cfg();try{const j=await this.req("GET","/api/me");c.admin=!!j.admin;c.org_admin=j.org_admin||[]}catch(e){c.admin=false;c.org_admin=[]}saveP();if(typeof renderNav==="function")renderNav()}
+  async refreshAdmin(){const c=this.cfg();try{const j=await this.req("GET","/api/me");c.admin=!!j.admin;c.org_admin=j.org_admin||[];c.mail=!!j.mail;c.verified=!!j.verified}catch(e){c.admin=false;c.org_admin=[]}saveP();if(typeof renderNav==="function")renderNav()}
 };
 const money=s=>fmt(+s);
 const errBox=e=>'<div class="msg bad">'+esc(e.message||e)+'</div>';

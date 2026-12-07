@@ -3,7 +3,7 @@
 import json, re, time
 from contextlib import contextmanager
 from .core import Err, ins, is_admin
-from . import lms
+from . import lms, emailv
 
 EMAIL = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$")
@@ -35,6 +35,8 @@ def memberships(db, u):
     """جهات المستخدم السارية (بالبريد المدعوّ أو بنطاق الانضمام التلقائي)."""
     em = (u.get("email") or "").strip().lower()
     dom = em.split("@")[-1]
+    if not emailv.is_verified(db, u):
+        return []                                     # الانضمام والصلاحية بالبريد يتطلبان بريدًا مؤكَّدًا
     with elevated(db, u):
         db.execute("UPDATE org_members SET user_id=? WHERE lower(email)=? AND user_id IS NULL", (u["id"], em))
         for o in db.execute("SELECT * FROM orgs WHERE auto_join=1 AND active=1 AND lower(domain)=?", (dom,)).fetchall():
@@ -178,6 +180,8 @@ def _org_for_admin(db, u, oid):
     if is_admin(u):
         return o
     em = (u.get("email") or "").strip().lower()
+    if not emailv.is_verified(db, u):
+        raise Err(403, "أكّد بريدك أولًا لتدخل لوحة الجهة")
     if not db.execute("SELECT 1 FROM org_members WHERE org_id=? AND lower(email)=? AND role='admin'", (oid, em)).fetchone():
         raise Err(403, "هذه اللوحة لمسؤول الجهة فقط")
     if not _valid(o):
@@ -187,6 +191,8 @@ def _org_for_admin(db, u, oid):
 
 def my_orgs(db, u):
     em = (u.get("email") or "").strip().lower()
+    if not emailv.is_verified(db, u):
+        return {"orgs": []}
     with elevated(db, u):
         rows = db.execute("SELECT o.* FROM orgs o JOIN org_members m ON m.org_id=o.id WHERE lower(m.email)=? AND m.role='admin' ORDER BY o.id", (em,)).fetchall()
         return {"orgs": [_out(db, o) for o in rows]}
