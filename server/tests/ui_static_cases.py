@@ -31,7 +31,6 @@ def main():
             own.click('.sf-ed[data-c="C-S-01"]'); own.wait_for_selector("#ca-sit")
             ok("form_prefilled_from_original", "1,000" in own.input_value("#ca-sit") and own.input_value("#ca-act") == "trade" and own.is_disabled("#ca-act"))
             own.fill("#ca-sit", "بيع آجل لعميل بمبلغ 2,000 + ضريبة 300")
-            own.fill('.ca-d[data-i="0"][data-j="0"]', "2300"); own.fill('.ca-c[data-i="0"][data-j="1"]', "2000"); own.fill('.ca-c[data-i="0"][data-j="2"]', "300")
             own.click("#cas"); own.wait_for_selector(".sf-tg")
             ok("saved_as_draft", "مسودة تعديل" in own.inner_text("#app"))
             tr.goto(base + "/#/practice/trade"); tr.reload(); tr.wait_for_selector(".item")

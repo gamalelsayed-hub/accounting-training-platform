@@ -501,6 +501,9 @@ function bNext(codes,prefix){let m=0;codes.forEach(c=>{const r=String(c).match(/
 const CA_LV={beginner:"مبتدئ",intermediate:"متوسط",advanced:"متقدم"};
 const CA_NAT={"1":["أصول",1],"2":["خصوم",-1],"3":["حقوق ملكية",-1],"4":["إيرادات",-1],"5":["مصروفات",1]};   // الإشارة: +1 تزيد بالمدين، -1 تزيد بالدائن
 let CA=null,CAF="all";
+let ADM_BACK=null;
+/* العودة إلى الصفحة التي فُتح منها النموذج (من أدوات المالك داخل الصفحات)، وإلا إلى شاشة الإدارة */
+function admBack(fb){ERP.ownerLoaded=false;ERP.all=null;if(ADM_BACK){const b=ADM_BACK;ADM_BACK=null;if(location.hash===b)route();else location.hash=b}else fb()}
 const caNew=()=>({act:"trade",level:"beginner",screen:"",situation:"",explanation:"",entries:[[{a:"",d:"",c:""},{a:"",d:"",c:""}]],edit:null});
 const caN=x=>{const v=parseFloat(String(x||"").replace(/,/g,""));return isFinite(v)?v:0};
 async function vCasesAdmin(){
@@ -542,7 +545,7 @@ function caForm(){
     document.querySelectorAll(".ca-d").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].d=x.value);
     document.querySelectorAll(".ca-c").forEach(x=>A.entries[+x.dataset.i][+x.dataset.j].c=x.value)};
   const redo=f=>()=>{rd();f();caForm()};
-  $("#cab").onclick=()=>{const st=A.stat;CA=null;st?vStaticAdmin():vCasesAdmin()};
+  $("#cab").onclick=()=>{const st=A.stat;CA=null;admBack(()=>st?vStaticAdmin():vCasesAdmin())};
   $("#ca-act").onchange=e=>{rd();A.act=e.target.value;A.entries=A.entries.map(en=>en.map(l=>({a:"",d:l.d,c:l.c})));caForm()};
   $("#cae").onclick=redo(()=>A.entries.push([{a:"",d:"",c:""},{a:"",d:"",c:""}]));
   document.querySelectorAll(".ca-xe").forEach(b=>b.onclick=redo(()=>A.entries.splice(+b.dataset.i,1)));
@@ -552,7 +555,7 @@ function caForm(){
   const save=async(pub)=>{
     rd();const g=$("#cas");g.disabled=true;$("#cam").innerHTML="";
     const body={activity:A.act,level:A.level,screen:A.screen,situation:A.situation,explanation:A.explanation,entries:A.entries.map(e=>e.filter(l=>l.a||l.d||l.c).map(l=>({a:l.a,d:l.d||"0",c:l.c||"0"})))};if(pub)body.publish=true;
-    try{if(A.stat){delete body.activity;await API.req("PUT","/api/admin/case-overrides/"+A.act+"/"+A.edit,body);await loadCustomCases();CA=null;vStaticAdmin()}else{await API.req(A.edit?"PUT":"POST",A.edit?"/api/admin/cases/"+A.act+"/"+A.edit:"/api/admin/cases",body);await loadCustomCases();CA=null;vCasesAdmin()}}
+    try{if(A.stat){delete body.activity;await API.req("PUT","/api/admin/case-overrides/"+A.act+"/"+A.edit,body);await loadCustomCases();CA=null;admBack(vStaticAdmin)}else{await API.req(A.edit?"PUT":"POST",A.edit?"/api/admin/cases/"+A.act+"/"+A.edit:"/api/admin/cases",body);await loadCustomCases();CA=null;admBack(vCasesAdmin)}}
     catch(x){g.disabled=false;$("#cam").innerHTML=errBox(x)}
   };
   $("#cas").onclick=()=>save(false);if($("#casp"))$("#casp").onclick=()=>save(true);
@@ -613,7 +616,7 @@ function dyForm(){
     document.querySelectorAll(".dy-tx").forEach(x=>A.tasks[+x.dataset.i].text=x.value);document.querySelectorAll(".dy-rf").forEach(x=>A.tasks[+x.dataset.i].ref=x.value);
     document.querySelectorAll(".dy-a").forEach(x=>A.tasks[+x.dataset.i].lines[+x.dataset.j].a=x.value);document.querySelectorAll(".dy-d").forEach(x=>A.tasks[+x.dataset.i].lines[+x.dataset.j].d=x.value);document.querySelectorAll(".dy-c").forEach(x=>A.tasks[+x.dataset.i].lines[+x.dataset.j].c=x.value)};
   const redo=f=>()=>{rd();f();dyForm()};
-  $("#dyb").onclick=()=>{DY=null;vDaysAdmin()};
+  $("#dyb").onclick=()=>{DY=null;admBack(vDaysAdmin)};
   $("#dy-act").onchange=e=>{rd();A.act=e.target.value;A.tasks=A.tasks.map(t=>({text:t.text,ref:"",lines:[{a:"",d:"",c:""},{a:"",d:"",c:""}]}));dyForm()};
   $("#dyt").onclick=redo(()=>A.tasks.push({text:"",ref:"",lines:[{a:"",d:"",c:""},{a:"",d:"",c:""}]}));
   document.querySelectorAll(".dy-xt").forEach(b=>b.onclick=redo(()=>A.tasks.splice(+b.dataset.i,1)));
@@ -624,7 +627,7 @@ function dyForm(){
   const save=async pub=>{rd();const g=$("#dys");g.disabled=true;$("#dym").innerHTML="";
     const body={activity:A.act,title:A.title,date:A.date,story:A.story,att:A.att.split("\n").map(x=>x.trim()).filter(Boolean),
       tasks:A.tasks.map(t=>t.ref?{text:t.text,ref:t.ref}:{text:t.text,entries:[t.lines.filter(l=>l.a||l.d||l.c).map(l=>({a:l.a,d:l.d||"0",c:l.c||"0"}))]})};if(pub)body.publish=true;
-    try{await API.req(A.edit?"PUT":"POST",A.edit?"/api/admin/days/"+A.edit:"/api/admin/days",body);await loadCustomCases();DY=null;vDaysAdmin()}catch(x){g.disabled=false;$("#dym").innerHTML=errBox(x)}};
+    try{await API.req(A.edit?"PUT":"POST",A.edit?"/api/admin/days/"+A.edit:"/api/admin/days",body);await loadCustomCases();DY=null;admBack(vDaysAdmin)}catch(x){g.disabled=false;$("#dym").innerHTML=errBox(x)}};
   $("#dys").onclick=()=>save(false);if($("#dysp"))$("#dysp").onclick=()=>save(true);
   dyRefresh();
 }
@@ -672,3 +675,25 @@ async function vStaticAdmin(){
   act(".sf-rv",b=>confirm("استرجاع الحالة "+b.dataset.c+" إلى أصلها؟ يُحذف تعديلك.")?API.req("DELETE","/api/admin/case-overrides/"+b.dataset.a+"/"+b.dataset.c):Promise.resolve());
   act(".sf-ap",b=>API.req("PUT","/api/admin/approvals/"+b.dataset.c,{approved:b.dataset.v==="1"}));
 }
+
+
+/* ===== أدوات المالك داخل الصفحات (تفتح النموذج من مكانه وتعود إليه) ===== */
+const isOwner=()=>!!(API.cfg().admin&&API.cfg().token);
+const dyFrom=x=>({act:x.activity||"trade",edit:x.id,title:x.title,date:x.date,story:x.story,att:x.raw_att.join("\n"),tasks:x.raw_tasks.map(t=>({text:t.text,ref:t.ref||"",lines:t.entries?t.entries[0].map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})):[{a:"",d:"",c:""},{a:"",d:"",c:""}]}))});
+async function ownerDays(){            /* كل أيام المالك (بما فيها المسودات) لنشاط الشركة الحالية */
+  if(!isOwner()){ERP.drafts=[];return}
+  try{const r=await API.req("GET","/api/admin/days");ERP.all=r.days}catch(e){ERP.all=[]}
+  ERP.drafts=(ERP.all||[]).filter(d=>!d.active&&(d.activity||"trade")===curAct());
+}
+function ownerNewDay(){ADM_BACK=location.hash;DY=dyNew();DY.act=curAct();dyForm()}
+async function ownerEditDay(id){ADM_BACK=location.hash;try{if(!ERP.all)await ownerDays();DY=dyFrom(ERP.all.find(x=>x.id===id));dyForm()}catch(e){ADM_BACK=null;alert(e.message)}}
+async function ownerToggleDay(id,on){try{await API.req("PUT","/api/admin/days/"+id,{active:on});await loadCustomCases();await ownerDays();route()}catch(e){alert(e.message)}}
+function ownerNewCase(act){ADM_BACK=location.hash;CA=caNew();CA.act=act;caForm()}
+async function ownerEditCase(act,code){          /* حالة ثابتة (مسودة ثم نشر) أو حالة مخصصة */
+  ADM_BACK=location.hash;
+  try{const cu=(DATA[act].custom||[]).find(x=>x.code===code);
+    if(cu){CA={act:act,level:cu.level,screen:cu.screen,situation:cu.situation,explanation:cu.explanation,edit:cu.code,entries:cu.entries.map(e=>e.map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})))};caForm();return}
+    const r=await API.req("GET","/api/admin/case-overrides"),o=r.overrides.find(y=>y.activity===act&&y.code===code),x=o||DATA[act].cases.find(y=>y.code===code);
+    const src=(!o&&x._orig)||x;
+    CA={stat:true,act:act,level:src.level,screen:src.screen||"",situation:src.situation,explanation:src.explanation||"",edit:code,entries:src.entries.map(e=>e.map(l=>({a:l.a,d:l.d?String(l.d):"",c:l.c?String(l.c):""})))};caForm()
+  }catch(e){ADM_BACK=null;alert(e.message)}}

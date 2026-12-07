@@ -155,8 +155,22 @@ def _need_static(act, code):
         raise Err(404, "الحالة الثابتة غير موجودة")
 
 
+def doc_days_using(code):
+    """أيام المستندات (T01–T07) التي تستخدم الحالة: النظام نفسه يولّد قيودها، فلا يجوز تغيير قيودها."""
+    days = json.load(open(os.path.join(ROOT, "web", "src", "erp_trade.json"), encoding="utf-8"))["days"]
+    return [d["id"] for d in days if not d.get("je_day") and code in d["codes"]]
+
+
+def _norm(entries):
+    return [[(str(l["a"]), round(float(l["d"] or 0), 2), round(float(l["c"] or 0), 2)) for l in e] for e in entries]
+
+
 def save_override(db, user, act, code, b):
     _need_static(act, code)
+    if act == "trade" and "entries" in b:
+        used = doc_days_using(code)
+        if used and _norm(b["entries"]) != _norm(static_cases()[act][code]["entries"]):
+            raise Err(422, "قيود هذه الحالة مرتبطة بيوم مستندات (%s) يولّد النظام قيوده تلقائيًا، فلا تُعدَّل. عدّل النص فقط." % "، ".join(used))
     if set(b) <= {"active"}:
         if not isinstance(b.get("active"), bool):
             raise Err(422, "active قيمة منطقية")

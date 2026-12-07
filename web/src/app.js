@@ -126,10 +126,11 @@ function pRender(){
 }
 function vCases(){
   const cs=caseList().filter(c=>S.lvl==="all"||c.level===S.lvl),s=st();
-  $("#view").innerHTML='<div class="prac"><div><div class="row" style="margin-bottom:8px"><select id="lvl" aria-label="المستوى"><option value="all">كل المستويات</option>'+Object.entries(LV).map(([k,v])=>'<option value="'+k+'"'+(S.lvl===k?" selected":"")+'>'+v+'</option>').join("")+'</select></div><div class="list">'+
+  $("#view").innerHTML='<div class="prac"><div>'+(isOwner()?'<div class="row sp" style="margin-bottom:8px"><span class="chip gold">أدوات المالك</span><button class="btn pri small" id="own-newc">+ حالة جديدة</button></div>':"")+'<div class="row" style="margin-bottom:8px"><select id="lvl" aria-label="المستوى"><option value="all">كل المستويات</option>'+Object.entries(LV).map(([k,v])=>'<option value="'+k+'"'+(S.lvl===k?" selected":"")+'>'+v+'</option>').join("")+'</select></div><div class="list">'+
    cs.map(c=>'<button class="item'+(S.sel===c.code?" on":"")+'" data-c="'+c.code+'"><span><b>'+c.code+'</b><span class="dot '+(s.done[c.code]?"ok":s.fail[c.code]?"bad":"")+'"></span><small>'+esc(c.situation)+'</small></span><span class="chip">'+LV[c.level]+'</span>'+(c.custom?'<span class="chip gold">مخصصة</span>':"")+'</button>').join("")+
    '</div></div><div id="case"></div></div>';
   $("#lvl").onchange=e=>{S.lvl=e.target.value;pRender()};
+  if($("#own-newc"))$("#own-newc").onclick=()=>ownerNewCase(S.co);
   document.querySelectorAll(".item").forEach(e=>e.onclick=()=>{S.sel=e.dataset.c;S.rows=[{},{}];S.dform={};S.res=null;pRender()});
   drawCase();
 }
@@ -137,7 +138,8 @@ function drawCase(){
   const el=$("#case"),cs=caseList().find(c=>c.code===S.sel);
   if(!cs){el.innerHTML='<div class="sit mut">اختر حالة من القائمة لتبدأ.</div>';return}
   const kind=screenKind(cs),useDoc=kind&&S.view!=="journal";
-  let h='<h2>'+cs.code+' <span class="chip">'+LV[cs.level]+'</span></h2><div class="sit">'+esc(cs.situation)+'</div><div class="mut small">الشاشة: '+esc(cs.screen)+'</div>'+
+  const used=isOwner()?ERP.days.filter(d=>d.codes&&d.codes.includes(cs.code)):[];
+  let h='<h2>'+cs.code+' <span class="chip">'+LV[cs.level]+'</span></h2>'+(isOwner()?'<div class="row" style="margin:6px 0"><button class="btn small" id="own-edc">تعديل الحالة</button>'+(used.length?'<span class="chip">تُستخدم في: '+used.map(d=>d.id).join("، ")+'</span>':"")+'</div>':"")+'<div class="sit">'+esc(cs.situation)+'</div><div class="mut small">الشاشة: '+esc(cs.screen)+'</div>'+
     '<details class="howto"><summary>كيف أحل هذه الحالة؟</summary><ol><li>اقرأ الموقف وحدّد ماذا حدث: ما الذي دخل وما الذي خرج؟</li><li>اختر الحسابات المتأثرة، ثم قرّر لكل حساب: مدين أم دائن؟</li><li>القاعدة: الأصول والمصروفات تزيد بالمدين، والخصوم وحقوق الملكية والإيرادات تزيد بالدائن.</li><li>اجعل مجموع المدين = مجموع الدائن، ثم اضغط «تحقق».</li></ol></details>';
   if(kind)h+='<div class="row" style="margin:10px 0"><span class="seg" id="vw"><button data-v="doc" class="'+(useDoc?"on":"")+'">شاشة المستند</button><button data-v="journal" class="'+(useDoc?"":"on")+'">قيد يومية</button></span></div>';
   if(useDoc){
@@ -556,6 +558,7 @@ function renderNav(){
   document.querySelectorAll(".top .dd-m a,.top .dd-m button").forEach(x=>x.addEventListener("click",ddClose));
 }
 document.addEventListener("click",ddClose);
+document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("#own-edc"))ownerEditCase(S.co,S.sel)});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")ddClose()});
 let lastR=null;
 function route(){

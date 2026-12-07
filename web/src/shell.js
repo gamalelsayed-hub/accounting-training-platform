@@ -43,7 +43,7 @@ function sysFrame(a){
       '<div class="sub" data-sub="'+g.k+'"'+(exp?"":" hidden")+'>'+g.links.map(l=>'<a class="lk '+(act(l[0])?"on":"")+'" href="#/erp/'+l[0]+'">'+l[1]+'</a>').join("")+'</div>';
   });
   side+='<div class="sep"></div><a class="lk '+(m==="cases"||m==="file"?"on":"")+'" href="#/erp/cases">'+ico("cases")+'ملفات التدريب</a>'+
-    '<a class="lk" href="#/">'+ico("back")+'العودة إلى المنصة</a>';
+    (isOwner()?'<a class="lk" href="#/cases-admin">'+ico("cases")+'إدارة الحالات</a>':"")+'<a class="lk" href="#/">'+ico("back")+'العودة إلى المنصة</a>';
   const top='<div class="sys-top"><button class="sys-ib sys-menu" id="sb-t" aria-label="القائمة">'+ico("menu")+'</button>'+
     (on?'<a class="chip ok" href="#/erp/backend" title="قيود اليومية والأستاذ والميزان من الخادم">وضع الخلفية</a>':'<a class="chip" href="#/erp/backend" title="المحرك المحلي: البيانات في متصفحك">محلي</a>')+
     '<div class="sys-search" id="cmd-t" role="button" tabindex="0">'+ico("search")+'<span>ابحث أو اكتب أمرًا</span><kbd>Ctrl K</kbd></div><div class="sp1"></div>'+

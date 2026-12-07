@@ -135,15 +135,21 @@ function eHome(){
 }
 function eCases(){
   const p=eP();
-  $("#erpmain").innerHTML='<h2>المرحلة ٢: طبّق في النظام</h2>'+stageBar(2)+'<p class="mut" style="margin:4px 0 14px">أيام عمل للشركة التجارية. افتح الملف، اقرأه، ثم نفّذ المطلوب داخل النظام. الأيام T08 فما فوق قيود يومية، وتناسب من أتقن المرحلة ١.</p><div class="grid g2">'+
-   days().map(x=>'<a class="card folder" href="#/erp/file/'+x.id+'"><div class="row sp"><span class="chip">'+dstr(x.date)+'</span>'+(p.done[x.id]?'<span class="chip ok">منجز</span>':p.active===x.id?'<span class="chip gold">قيد العمل</span>':'<span class="chip">جديد</span>')+'</div><h3 style="margin-top:10px">'+x.n+'. '+esc(x.title)+'</h3><p class="mut small">'+esc(x.story.slice(0,90))+'…</p></a>').join("")+'</div>';
+  if(isOwner()&&!ERP.ownerLoaded){ERP.ownerLoaded=true;ownerDays().then(()=>{if(location.hash==="#/erp/cases")eCases()})}
+  const own=isOwner(),card=(x,draft)=>'<div><a class="card folder" href="#/erp/file/'+x.id+'"><div class="row sp"><span class="chip">'+dstr(x.date)+'</span>'+(draft?'<span class="chip">مسودة (أنت فقط)</span>':p.done[x.id]?'<span class="chip ok">منجز</span>':p.active===x.id?'<span class="chip gold">قيد العمل</span>':'<span class="chip">جديد</span>')+'</div><h3 style="margin-top:10px">'+(draft?"":x.n+". ")+esc(x.title)+'</h3><p class="mut small">'+esc(x.story.slice(0,90))+'…</p></a>'+
+    (own&&(x.custom||draft)?'<div class="row" style="margin-top:6px"><button class="btn small own-ed" data-id="'+x.id+'">تعديل</button><button class="btn small own-tg" data-id="'+x.id+'" data-v="'+(draft?1:0)+'">'+(draft?"نشر للمتدربين":"إلغاء النشر")+'</button></div>':"")+'</div>';
+  $("#erpmain").innerHTML=(own?'<div class="row sp" style="margin-bottom:10px"><span class="chip gold">أدوات المالك</span><span class="row"><button class="btn pri small" id="own-new">+ يوم جديد</button><a class="btn small" href="#/cases-admin">إدارة الحالات</a></span></div>':"")+'<h2>المرحلة ٢: طبّق في النظام</h2>'+stageBar(2)+'<p class="mut" style="margin:4px 0 14px">أيام عمل للشركة التجارية. افتح الملف، اقرأه، ثم نفّذ المطلوب داخل النظام. الأيام T08 فما فوق قيود يومية، وتناسب من أتقن المرحلة ١.</p><div class="grid g2">'+
+   days().map(x=>card(x,false)).join("")+(own?(ERP.drafts||[]).map(x=>card(x,true)).join(""):"")+'</div>';
+  if(own){$("#own-new").onclick=ownerNewDay;
+    document.querySelectorAll(".own-ed").forEach(b=>b.onclick=()=>ownerEditDay(b.dataset.id));
+    document.querySelectorAll(".own-tg").forEach(b=>b.onclick=()=>ownerToggleDay(b.dataset.id,b.dataset.v==="1"))}
 }
 function eFile(a){
-  const x=days().find(d=>d.id===a[1]);if(!x){eCases();return}
+  const x=days().find(d=>d.id===a[1])||(isOwner()?(ERP.drafts||[]).find(d=>d.id===a[1]):null),draft=x&&!days().includes(x);if(!x){eCases();return}
   $("#erpmain").innerHTML='<div class="paper"><div class="ph"><div><b>الشركة التجارية</b><div class="small mut">قسم المحاسبة · ملف عمل</div></div><div class="small mut" style="text-align:end">ملف رقم '+x.n+'<br>'+dstr(x.date)+'</div></div><h2 style="margin:14px 0 8px">'+esc(x.title)+'</h2><h3>الموقف</h3><p>'+esc(x.story)+'</p>'+
    x.att.map(t=>'<div class="att"><b>مرفق: '+esc(t.t)+'</b><ul>'+t.rows.map(r=>'<li>'+esc(r)+'</li>').join("")+'</ul></div>').join("")+
-   '<h3>المطلوب</h3><ol>'+x.tasks.map(t=>'<li>'+esc(t.text)+'</li>').join("")+'</ol></div><div class="row" style="margin-top:14px"><button class="btn gold big" id="startd">ابدأ العمل في النظام</button><a class="btn" href="#/erp/cases">رجوع</a></div>';
-  $("#startd").onclick=()=>{eP().active=x.id;E.res=null;saveP();location.hash="#/erp/home"};
+   '<h3>المطلوب</h3><ol>'+x.tasks.map(t=>'<li>'+esc(t.text)+'</li>').join("")+'</ol></div><div class="row" style="margin-top:14px">'+(draft?'<span class="msg">هذه مسودة تراها أنت فقط. انشرها من «ملفات التدريب» ليبدأ العمل عليها ويُفحص.</span>':'<button class="btn gold big" id="startd">ابدأ العمل في النظام</button>')+'<a class="btn" href="#/erp/cases">رجوع</a></div>';
+  if(!draft)$("#startd").onclick=()=>{eP().active=x.id;E.res=null;saveP();location.hash="#/erp/home"};
 }
 function drawPanel(){
   const el=$("#casep"),d=curDay();if(!el)return;
