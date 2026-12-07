@@ -61,11 +61,14 @@ a.card:hover{transform:translateY(-3px);border-color:var(--gold-hi);box-shadow:0
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--paper);padding:3px;gap:2px}
 .seg button{border:0;background:none;padding:7px 15px;border-radius:9px;font-weight:600;color:var(--mut)}
 .seg button.on{background:var(--acc);color:var(--acc-ink)}
-select,input[type=text],input[type=email],textarea{border:1px solid var(--line);border-radius:11px;padding:9px 12px;background:var(--card);max-width:100%}
+select,input[type=text],input[type=email],input[type=password],textarea{border:1px solid var(--line);border-radius:11px;padding:9px 12px;background:var(--card);max-width:100%}
 select:focus,input:focus,textarea:focus{border-color:var(--gold-hi)}
 textarea{width:100%;min-height:90px}
 .fld{display:grid;grid-template-columns:180px 1fr;gap:8px;align-items:center;margin:10px 0}
 .fld label{color:var(--mut);font-size:14px;font-weight:600}
+.auth .fld{grid-template-columns:1fr;gap:6px}
+.auth .fld input{width:100%;box-sizing:border-box}
+.auth .row .btn{flex:1 1 auto}
 @media(max-width:600px){.fld{grid-template-columns:1fr}}
 .msg{padding:13px 16px;border-radius:12px;margin-top:14px;font-size:15px}
 .msg.ok{background:var(--good-soft);color:var(--good)}.msg.bad{background:var(--bad-soft);color:var(--bad)}.msg.warn{background:var(--warn-soft);color:var(--warn)}

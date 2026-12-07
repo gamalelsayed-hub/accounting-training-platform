@@ -331,7 +331,7 @@ function vLogin(mode){
   if(P.user){location.hash="#/dash";return}
   if(mode==="forgot"){vForgot();return}
   const up=mode==="up";
-  $("#app").innerHTML='<div class="card" style="max-width:460px;margin:20px auto"><h1 style="font-size:28px">'+(up?"إنشاء حساب":"تسجيل الدخول")+'</h1><p class="mut" style="margin:8px 0 14px">'+(up?"حسابك يحفظ تقدّمك ونتائجك وشهاداتك على الخادم، فتكمل من أي جهاز.":"ادخل لتكمل من حيث توقفت على أي جهاز.")+'</p>'+
+  $("#app").innerHTML='<div class="card auth" style="max-width:460px;margin:20px auto"><h1 style="font-size:28px">'+(up?"إنشاء حساب":"تسجيل الدخول")+'</h1><p class="mut" style="margin:8px 0 14px">'+(up?"حسابك يحفظ تقدّمك ونتائجك وشهاداتك على الخادم، فتكمل من أي جهاز.":"ادخل لتكمل من حيث توقفت على أي جهاز.")+'</p>'+
   (up?'<div class="fld"><label for="un">الاسم</label><input type="text" id="un" autocomplete="name"></div>':"")+
   '<div class="fld"><label for="ue">البريد</label><input type="email" id="ue" autocomplete="email"></div><div class="fld"><label for="up">كلمة المرور'+(up?" (8 أحرف على الأقل)":"")+'</label><input type="password" id="up" autocomplete="'+(up?"new-password":"current-password")+'"></div>'+
   '<label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="ur"> تذكرني على هذا الجهاز</label>'+
