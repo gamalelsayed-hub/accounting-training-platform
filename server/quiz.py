@@ -1,7 +1,7 @@
 """اختبارات الدورات على الخادم: السحب العشوائي والتصحيح والمحاولات والمدة والشهادات والباقات.
 المتصفح لا يرى الإجابات الصحيحة قبل التسليم، ولا يحسب الدرجة."""
 import json, random, secrets, time
-from . import lms, cases_admin, orgs
+from . import lms, cases_admin, orgs, emailv
 from .core import Err, ins, is_admin
 
 EPS = 0.005
@@ -307,7 +307,10 @@ def finish(db, u, aid):
         if n["kind"] in ("course", "section") and n["data"].get("skip"):
             out["skip"] = True
         if n["kind"] in ("course", "section") and n["data"].get("cert", True) is not False:
-            out["cert"] = _issue(db, u, n, r["score"])
+            if emailv.is_verified(db, u):
+                out["cert"] = _issue(db, u, n, r["score"])
+            else:
+                out["need_verify"] = True
     if ex.get("show", "end") != "never":
         out["review"] = [{"ok": str(i) in ans and grade(q, ans[str(i)]), "sol": solution(q), "why": q.get("why", ""), "answered": str(i) in ans} for i, q in enumerate(qs)]
     return out
@@ -333,7 +336,14 @@ def _cert(r):
 def my_cert(db, u, nid):
     r = db.execute("SELECT * FROM certificates WHERE user_id=? AND node_id=?", (u["id"], nid)).fetchone()
     if not r:
-        raise Err(404, "لا توجد شهادة بعد")
+        n = _nodes(db, u).get(nid)
+        best = db.execute("SELECT MAX(score) FROM quiz_attempts WHERE user_id=? AND node_id=? AND passed=1", (u["id"], nid)).fetchone()[0]
+        if not n or best is None or n["kind"] not in ("course", "section") or n["data"].get("cert", True) is False:
+            raise Err(404, "لا توجد شهادة بعد")
+        if not emailv.is_verified(db, u):
+            raise Err(403, "نجحت في الاختبار. أكّد بريدك الإلكتروني لتصدر شهادتك الموثّقة.")
+        _issue(db, u, n, best)
+        r = db.execute("SELECT * FROM certificates WHERE user_id=? AND node_id=?", (u["id"], nid)).fetchone()
     return _cert(r)
 
 

@@ -43,7 +43,7 @@ class RLS(P4C):
         rows = {r[0]: (r[1], r[2]) for r in sup.execute("SELECT relname,relrowsecurity,relforcerowsecurity FROM pg_class WHERE relkind='r' AND relnamespace='public'::regnamespace")}
         pol = {r[0] for r in sup.execute("SELECT tablename FROM pg_policies WHERE schemaname='public'")}
         sup.close()
-        self.assertEqual(len(rows), 39)
+        self.assertEqual(len(rows), 41)
         self.assertEqual([t for t, (e, f) in rows.items() if not (e and f)], [])
         self.assertEqual(sorted(set(rows) - pol), [])
 
