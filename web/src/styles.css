@@ -482,7 +482,7 @@ body.sys .sys-brand i,.sys-brand i{background:linear-gradient(135deg,#a78bfa,#63
 .stats span{color:#9d9db4}
 
 footer{padding:40px 0 28px;margin-top:20px;border-top:1px solid rgba(255,255,255,.05)}
-.ft{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:28px}
+.ft{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:28px}
 .ft .ft-brand p{margin-top:10px;max-width:38ch}
 .ft-col{display:grid;gap:8px;align-content:start}.ft-col b{margin-bottom:4px}
 .ft-col a{color:var(--mut);text-decoration:none;font-size:14px}.ft-col a:hover{color:var(--ink)}
@@ -508,3 +508,4 @@ footer{padding:40px 0 28px;margin-top:20px;border-top:1px solid rgba(255,255,255
 .dd-b.on{background:rgba(167,139,250,.2);color:var(--ink);font-weight:700}
 
 .vid.yt{padding:0;background:#000;display:block;overflow:hidden}.vid.yt iframe,.vid.yt video,.vid.yt #yt{width:100%;height:100%;border:0;display:block}
+body.sys[data-sys="dark"] .chip.gold{background:rgba(167,139,250,.16);color:#d9ccff}
