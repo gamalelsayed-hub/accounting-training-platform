@@ -335,10 +335,12 @@ td .small.bad,td.bad{color:var(--bad,#e5484d)}td .small.ok,td.ok{color:var(--ok,
 .lp-way,.lp-ft{text-decoration:none;color:inherit}
 .lp-ft .ico,.lp-way .ico{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold-soft),transparent);border:1px solid var(--line);margin-bottom:10px}
 .lp-ft .ico svg,.lp-way .ico svg{width:24px;height:24px;stroke:var(--gold);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.lp-ft:hover,.lp-way:hover{border-color:var(--gold-hi);box-shadow:0 14px 34px rgba(11,22,48,.16)}
+a.lp-way:hover{border-color:var(--gold-hi);box-shadow:0 14px 34px rgba(11,22,48,.16)}
+.lp-ft{cursor:default}
 .lp-no{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#f6e2a8,#d3a94c);color:#0b1630;font-family:var(--fd);font-size:20px;margin-bottom:10px}
 .lp-faq{display:grid;gap:10px;margin-top:14px}.lp-faq summary{cursor:pointer;font-weight:700}.lp-faq details p{margin-top:8px}
-.lp-cta{background:linear-gradient(135deg,#0b1630,#142a5c);color:#fff;border:1px solid rgba(227,194,119,.35)}.lp-cta h2,.lp-cta p{color:#fff}
+.lp-cta .btn:not(.gold){color:#fff;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.28)}
+.card.lp-cta{background:linear-gradient(135deg,#0b1630,#142a5c);color:#fff;border:1px solid rgba(227,194,119,.35)}.lp-cta h2,.lp-cta p{color:#fff}
 @media(prefers-reduced-motion:reduce){.shp.s1,.shp.s2,.shp.s3,.shp.s4,.lp .hero h1 em,.lp .ledger{animation:none}.lp-body .rv-p{opacity:1;transform:none;transition:none}}
 @media(max-width:900px){.shp.s3,.shp.s4{display:none}}
 /* إحصاءات الهيرو: تتجاوز نمط .stats العام الخاص بلوحة النظام */

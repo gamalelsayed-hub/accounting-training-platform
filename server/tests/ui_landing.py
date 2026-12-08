@@ -26,7 +26,7 @@ def main():
             ctx = br.new_context(viewport={"width": 1366, "height": 800}); pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto(base + "/"); pg.evaluate("localStorage.clear()"); pg.goto(base + "/#/"); pg.wait_for_selector(".lp .hero h1")
             ok("hero_present", "نظام شركة كامل" in pg.inner_text(".lp .hero h1"))
-            ok("shapes_and_canvas", pg.locator(".shp").count() == 4 and pg.locator("#fx").count() == 1)
+            ok("calm_hero_no_shapes", pg.locator(".shp").count() == 0 and pg.locator("#fx").count() == 0)
             # الأرقام من المحتوى الفعلي
             real = pg.evaluate("[totalCases(),Object.keys(DATA).length,CONTENT.courses.length,3].map(n=>fmt(n))")
             pg.wait_for_function("r=>JSON.stringify([...document.querySelectorAll('.stats b')].map(b=>b.textContent))===JSON.stringify(r)", arg=real, timeout=4000)
@@ -47,7 +47,7 @@ def main():
             pg.goto(base + "/#/"); pg.wait_for_selector(".lp .hero h1"); pg.click('#nav .dd-b >> nth=0'); pg.click('#nav a[href="#/courses"]'); pg.wait_for_function("location.hash==='#/courses'"); ok("nav_still_works", True)
             # تقليل الحركة
             rc = br.new_context(viewport={"width": 1366, "height": 800}, reduced_motion="reduce"); rp = rc.new_page(); rp.goto(base + "/#/"); rp.wait_for_selector(".lp .hero h1")
-            ok("reduced_motion_content_visible", rp.evaluate("document.querySelectorAll('.rv-p').length===0") and rp.evaluate("getComputedStyle(document.querySelector('.shp')).animationName==='none'"))
+            ok("reduced_motion_content_visible", rp.evaluate("document.querySelectorAll('.rv-p').length===0"))
             # الجوال
             for w in (360, 390, 768):
                 mc = br.new_context(viewport={"width": w, "height": 800}); mp = mc.new_page(); mp.on("pageerror", lambda e: errs.append(str(e)))
