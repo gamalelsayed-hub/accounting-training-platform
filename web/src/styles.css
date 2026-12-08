@@ -164,7 +164,7 @@ body::before{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none
 .erp-side a:hover{background:var(--paper)}.erp-side a.on{background:var(--acc-soft);color:var(--acc);font-weight:700}
 .erp-side .mod{margin:12px 12px 4px;font-size:12px;font-weight:800;color:var(--gold);font-family:var(--fd)}
 .casep{position:sticky;top:84px;border-top:4px solid var(--gold-hi)}
-.folder{text-decoration:none;color:inherit}
+.folder{display:block;text-decoration:none;color:inherit}
 .paper{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:34px 38px;box-shadow:var(--shadow);max-width:760px;position:relative}
 .paper::before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:linear-gradient(var(--gold-hi),var(--acc))}
 .paper .ph{display:flex;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:10px}
@@ -448,6 +448,10 @@ footer{border-top:0;background:transparent}
 a.card:hover{border-color:#a78bfa;box-shadow:0 16px 40px rgba(124,92,255,.18)}
 .card{background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,0)) ,var(--card)}
 .chip.gold{background:rgba(167,139,250,.14);color:#cdbbff}
+:root[data-theme="light"] .chip.gold{background:rgba(99,102,241,.12);color:#4338ca}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .chip.gold{background:rgba(99,102,241,.12);color:#4338ca}}
+:root[data-theme="light"] .band .chip.gold{background:rgba(167,139,250,.14);color:#d9ccff}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .band .chip.gold{background:rgba(167,139,250,.14);color:#d9ccff}}
 .bar i,.pbar i{background:linear-gradient(90deg,#8b5cf6,#22d3ee)}
 .band{background:radial-gradient(800px 420px at 80% -10%,rgba(139,92,246,.38),transparent 60%),radial-gradient(700px 420px at 0% 110%,rgba(34,211,238,.16),transparent 60%),#09090e}
 .band::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:26px 26px;mask-image:linear-gradient(180deg,#000,transparent 85%);-webkit-mask-image:linear-gradient(180deg,#000,transparent 85%);pointer-events:none}
