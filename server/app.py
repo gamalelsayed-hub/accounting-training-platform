@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse, Response
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, orgs, emailv, opening_add
+from . import ratelimit, statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, orgs, emailv, opening_add
 from .core import Err, Scope
 from .db import RetryError
 
@@ -253,7 +253,15 @@ def make_app(db_path=None):
 
     @h
     async def verify_cert(req):
-        return quiz.verify(db, req.path_params["code"])
+        ip = ratelimit.ip_of(req)
+        if ratelimit.blocked(ip):
+            raise Err(429, "محاولات تحقق كثيرة. انتظر عدة دقائق ثم أعد المحاولة.")
+        try:
+            return quiz.verify(db, req.path_params["code"])
+        except Err as e:
+            if e.status == 404:
+                ratelimit.miss(ip)
+            raise
 
     @h
     async def adm_plan(req):
