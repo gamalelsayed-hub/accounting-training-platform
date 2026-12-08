@@ -217,30 +217,38 @@ def _deadline(ex, r):
 
 
 def start(db, u, nid):
+    """بدء محاولة: فحص المحاولة المفتوحة وحد المحاولات وإنشاء الجديدة في معاملة واحدة (تسلسل كتّاب SQLite / SERIALIZABLE مع إعادة المحاولة في PostgreSQL)،
+    فلا تُنشأ محاولتان مفتوحتان معًا ولا يُتجاوز الحد بطلبين متزامنين."""
     n, ex, _ = _find(db, u, nid)
-    op = db.execute("SELECT * FROM quiz_attempts WHERE user_id=? AND node_id=? AND finished=0 ORDER BY id DESC", (u["id"], nid)).fetchone()
-    if op:
-        dl = _deadline(ex, op)
-        if dl and time.time() > dl:
-            finish(db, u, op["id"])
-        else:
-            return _attempt_view(op, ex)
-    used = db.execute("SELECT COUNT(*) FROM quiz_attempts WHERE user_id=? AND node_id=?", (u["id"], nid)).fetchone()[0]
-    if ex.get("attempts") and used >= ex["attempts"]:
-        raise Err(403, "استنفدت محاولات هذا الاختبار")
-    pool = [x for x in (_resolve(db, q) for q in ex["questions"]) if x]
-    if not pool:
-        raise Err(422, "لا أسئلة صالحة في هذا الاختبار")
-    if ex.get("shuffle", True):
-        random.shuffle(pool)
-    pool = pool[:min(ex.get("count") or len(pool), len(pool))]
-    for q in pool:
-        if q["t"] == "mcq":
-            q["perm"] = list(range(len(q["opts"])))
-            if ex.get("shuffle", True):
-                random.shuffle(q["perm"])
-    aid = ins(db, "INSERT INTO quiz_attempts(user_id,node_id,qs,started) VALUES(?,?,?,?)", (u["id"], nid, json.dumps(pool, ensure_ascii=False), time.time()))
-    db.commit()
+    db.commit(); db.begin()
+    try:
+        op = db.execute("SELECT * FROM quiz_attempts WHERE user_id=? AND node_id=? AND finished=0 ORDER BY id DESC", (u["id"], nid)).fetchone()
+        if op:
+            dl = _deadline(ex, op)
+            if dl and time.time() > dl:
+                finish(db, u, op["id"])          # يُنهي المنتهية ويثبّت (commit)
+                db.begin()
+            else:
+                db.commit()
+                return _attempt_view(op, ex)
+        used = db.execute("SELECT COUNT(*) FROM quiz_attempts WHERE user_id=? AND node_id=?", (u["id"], nid)).fetchone()[0]
+        if ex.get("attempts") and used >= ex["attempts"]:
+            raise Err(403, "استنفدت محاولات هذا الاختبار")
+        pool = [x for x in (_resolve(db, q) for q in ex["questions"]) if x]
+        if not pool:
+            raise Err(422, "لا أسئلة صالحة في هذا الاختبار")
+        if ex.get("shuffle", True):
+            random.shuffle(pool)
+        pool = pool[:min(ex.get("count") or len(pool), len(pool))]
+        for q in pool:
+            if q["t"] == "mcq":
+                q["perm"] = list(range(len(q["opts"])))
+                if ex.get("shuffle", True):
+                    random.shuffle(q["perm"])
+        aid = ins(db, "INSERT INTO quiz_attempts(user_id,node_id,qs,started) VALUES(?,?,?,?)", (u["id"], nid, json.dumps(pool, ensure_ascii=False), time.time()))
+        db.commit()
+    except Exception:
+        db.rollback(); raise
     return _attempt_view(_load(db, u, aid), ex)
 
 
@@ -348,7 +356,11 @@ def my_cert(db, u, nid):
 
 
 def verify(db, code):
-    r = db.execute("SELECT * FROM certificates WHERE code=?", (str(code).strip().upper(),)).fetchone()
+    db.set_context(admin=True)                        # التحقق العام: قراءة شهادة واحدة بالرقم فقط، دون فتح الجدول لأي مستخدم
+    try:
+        r = db.execute("SELECT * FROM certificates WHERE code=?", (str(code).strip().upper(),)).fetchone()
+    finally:
+        db.set_context()
     if not r:
         raise Err(404, "رقم الشهادة غير صحيح")
     return dict(_cert(r), valid=True)

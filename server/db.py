@@ -48,6 +48,10 @@ class SqliteDB:
         self.c.execute("PRAGMA foreign_keys=ON")
         if schema_sql:
             self.c.executescript(schema_sql)
+            try:                                                   # قواعد SQLite قائمة قبل عمود الإزالة (إضافة فقط)
+                self.c.execute("ALTER TABLE org_members ADD COLUMN removed INTEGER NOT NULL DEFAULT 0"); self.c.commit()
+            except sqlite3.OperationalError:
+                pass
 
     def execute(self, sql, params=()):
         try:

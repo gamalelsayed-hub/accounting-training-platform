@@ -92,6 +92,8 @@ CREATE OR REPLACE FUNCTION app_login() RETURNS text LANGUAGE sql STABLE AS $$ SE
 CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT COALESCE(current_setting('app.is_admin', true), '') = '1' $$;"""]
     own = "company_id IN (SELECT c.id FROM companies c WHERE c.owner_user_id = app_uid()) AND (app_cid() IS NULL OR company_id = app_cid())"
     for t, has_cid in sorted(tables.items()):
+        if t == "org_members":
+            q.append("ALTER TABLE org_members ADD COLUMN IF NOT EXISTS removed INTEGER NOT NULL DEFAULT 0;")      # إضافة فقط (قواعد قائمة قبل هذا التحديث)
         q.append(f"ALTER TABLE {t} ENABLE ROW LEVEL SECURITY; ALTER TABLE {t} FORCE ROW LEVEL SECURITY; DROP POLICY IF EXISTS p_{t} ON {t};")
         if t == "companies":
             q.append("CREATE POLICY p_companies ON companies USING (owner_user_id = app_uid() AND (app_cid() IS NULL OR id = app_cid())) WITH CHECK (owner_user_id = app_uid());")
@@ -125,7 +127,7 @@ CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$
             q.append("CREATE POLICY p_quiz_attempts ON quiz_attempts USING (user_id = app_uid() OR app_admin()) WITH CHECK (user_id = app_uid());")
         elif t == "certificates":
             q.append("DROP POLICY IF EXISTS p_certificates_w ON certificates;")
-            q.append("CREATE POLICY p_certificates ON certificates FOR SELECT USING (true);")
+            q.append("CREATE POLICY p_certificates ON certificates FOR SELECT USING (app_admin());")   # القراءة لصاحبها (سياسة الكتابة أدناه) أو للإدارة؛ التحقق العام برقم الشهادة يرفع الصلاحية داخل الخادم لسطر واحد فقط
             q.append("CREATE POLICY p_certificates_w ON certificates FOR ALL USING (user_id = app_uid()) WITH CHECK (user_id = app_uid());")
         elif t == "user_plans":
             q.append("DROP POLICY IF EXISTS p_user_plans_w ON user_plans;")

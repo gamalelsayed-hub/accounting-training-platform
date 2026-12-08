@@ -27,7 +27,7 @@ def _valid(o):
 
 
 def _used(db, oid):
-    return db.execute("SELECT COUNT(*) FROM org_members WHERE org_id=? AND role='member'", (oid,)).fetchone()[0]
+    return db.execute("SELECT COUNT(*) FROM org_members WHERE org_id=? AND role='member' AND removed=0", (oid,)).fetchone()[0]
 
 
 # ---------- العضوية والصلاحية ----------
@@ -38,12 +38,16 @@ def memberships(db, u):
     if not emailv.is_verified(db, u):
         return []                                     # الانضمام والصلاحية بالبريد يتطلبان بريدًا مؤكَّدًا
     with elevated(db, u):
-        db.execute("UPDATE org_members SET user_id=? WHERE lower(email)=? AND user_id IS NULL", (u["id"], em))
-        for o in db.execute("SELECT * FROM orgs WHERE auto_join=1 AND active=1 AND lower(domain)=?", (dom,)).fetchall():
-            if _valid(o) and not db.execute("SELECT 1 FROM org_members WHERE org_id=? AND lower(email)=?", (o["id"], em)).fetchone() and _used(db, o["id"]) < o["seats"]:
-                db.execute("INSERT INTO org_members(org_id,email,user_id,role) VALUES(?,?,?,'member')", (o["id"], em, u["id"]))
-        db.commit()
-        rows = db.execute("SELECT o.*,m.role AS mrole FROM orgs o JOIN org_members m ON m.org_id=o.id WHERE lower(m.email)=? ORDER BY o.id", (em,)).fetchall()
+        db.commit(); db.begin()                    # فحص المقاعد والإدراج معاملة واحدة فلا يتجاوز الانضمام التلقائي المتزامن الحد
+        try:
+            db.execute("UPDATE org_members SET user_id=? WHERE lower(email)=? AND user_id IS NULL", (u["id"], em))
+            for o in db.execute("SELECT * FROM orgs WHERE auto_join=1 AND active=1 AND lower(domain)=?", (dom,)).fetchall():
+                if _valid(o) and not db.execute("SELECT 1 FROM org_members WHERE org_id=? AND lower(email)=?", (o["id"], em)).fetchone() and _used(db, o["id"]) < o["seats"]:
+                    db.execute("INSERT INTO org_members(org_id,email,user_id,role) VALUES(?,?,?,'member')", (o["id"], em, u["id"]))
+            db.commit()
+        except Exception:
+            db.rollback(); raise
+        rows = db.execute("SELECT o.*,m.role AS mrole FROM orgs o JOIN org_members m ON m.org_id=o.id WHERE lower(m.email)=? AND m.removed=0 ORDER BY o.id", (em,)).fetchall()
     return [dict(r) for r in rows if _valid(r)]
 
 
@@ -124,7 +128,7 @@ def _set_admins(db, oid, emails):
         old = db.execute("SELECT id FROM org_members WHERE org_id=? AND lower(email)=?", (oid, e)).fetchone()
         uid = db.execute("SELECT id FROM users WHERE lower(email)=?", (e,)).fetchone()
         if old:
-            db.execute("UPDATE org_members SET role='admin' WHERE id=?", (old["id"],))
+            db.execute("UPDATE org_members SET role='admin',removed=0 WHERE id=?", (old["id"],))
         else:
             db.execute("INSERT INTO org_members(org_id,email,user_id,role) VALUES(?,?,?,'admin')", (oid, e, uid["id"] if uid else None))
 
@@ -202,7 +206,7 @@ def members(db, u, oid):
     with elevated(db, u):
         o = _org_for_admin(db, u, oid)
         rows = db.execute("""SELECT m.id,m.email,m.role,m.added,u.id AS uid,u.name,t.data,t.updated FROM org_members m LEFT JOIN users u ON lower(u.email)=lower(m.email)
-                             LEFT JOIN trainee_progress t ON t.user_id=u.id WHERE m.org_id=? ORDER BY m.role,m.id""", (oid,)).fetchall()
+                             LEFT JOIN trainee_progress t ON t.user_id=u.id WHERE m.org_id=? AND m.removed=0 ORDER BY m.role,m.id""", (oid,)).fetchall()
         out = []
         for r in rows:
             d = json.loads(r["data"]) if r["data"] else {}
@@ -226,22 +230,29 @@ def add_members(db, u, oid, b):
     with elevated(db, u):
         o = _org_for_admin(db, u, oid)
         added, dup, bad, nosl = [], [], [], []
-        for e in raw:
-            e = str(e).strip().lower()
-            if not e:
-                continue
-            if not EMAIL.match(e):
-                bad.append(e); continue
-            if o["domain"] and (b or {}).get("domain_only") and e.split("@")[-1] != o["domain"]:
-                bad.append(e); continue
-            if db.execute("SELECT 1 FROM org_members WHERE org_id=? AND lower(email)=?", (oid, e)).fetchone():
-                dup.append(e); continue
-            if _used(db, oid) >= o["seats"]:
-                nosl.append(e); continue
-            uid = db.execute("SELECT id FROM users WHERE lower(email)=?", (e,)).fetchone()
-            db.execute("INSERT INTO org_members(org_id,email,user_id,role) VALUES(?,?,?,'member')", (oid, e, uid["id"] if uid else None))
-            added.append(e)
-        db.commit()
+        db.commit(); db.begin()                  # عدّ المقاعد والإدراج في معاملة واحدة
+        try:
+          for e in raw:
+              e = str(e).strip().lower()
+              if not e:
+                  continue
+              if not EMAIL.match(e):
+                  bad.append(e); continue
+              if o["domain"] and (b or {}).get("domain_only") and e.split("@")[-1] != o["domain"]:
+                  bad.append(e); continue
+              ex_ = db.execute("SELECT id,removed FROM org_members WHERE org_id=? AND lower(email)=?", (oid, e)).fetchone()
+              if ex_ and not ex_["removed"]:
+                  dup.append(e); continue
+              if _used(db, oid) >= o["seats"]:
+                  nosl.append(e); continue
+              if ex_:                                   # أُزيل سابقًا: يعيده المسؤول صراحةً
+                  db.execute("UPDATE org_members SET removed=0 WHERE id=?", (ex_["id"],)); added.append(e); continue
+              uid = db.execute("SELECT id FROM users WHERE lower(email)=?", (e,)).fetchone()
+              db.execute("INSERT INTO org_members(org_id,email,user_id,role) VALUES(?,?,?,'member')", (oid, e, uid["id"] if uid else None))
+              added.append(e)
+          db.commit()
+        except Exception:
+            db.rollback(); raise
         return {"added": added, "duplicate": dup, "invalid": bad, "no_seats": nosl, "used": _used(db, oid), "seats": o["seats"]}
 
 
@@ -249,11 +260,14 @@ def remove_member(db, u, oid, email):
     with elevated(db, u):
         _org_for_admin(db, u, oid)
         em = str(email or "").strip().lower()
-        r = db.execute("SELECT id,role FROM org_members WHERE org_id=? AND lower(email)=?", (oid, em)).fetchone()
-        if not r:
+        r = db.execute("SELECT id,role,removed FROM org_members WHERE org_id=? AND lower(email)=?", (oid, em)).fetchone()
+        if not r or r["removed"]:
             raise Err(404, "العضو غير موجود")
         if r["role"] == "admin" and not is_admin(u):
             raise Err(403, "حذف مسؤول الجهة من صلاحية مدير المنصة")
-        db.execute("DELETE FROM org_members WHERE id=?", (r["id"],))
+        if r["role"] == "member":                      # علامة إزالة (لا حذف): تمنع عودته بالانضمام التلقائي، ويُعاد بإضافة صريحة
+            db.execute("UPDATE org_members SET removed=1 WHERE id=?", (r["id"],))
+        else:
+            db.execute("DELETE FROM org_members WHERE id=?", (r["id"],))
         db.commit()
     return {"ok": True}
