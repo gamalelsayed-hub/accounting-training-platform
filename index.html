@@ -345,10 +345,12 @@ td .small.bad,td.bad{color:var(--bad,#e5484d)}td .small.ok,td.ok{color:var(--ok,
 .lp-way,.lp-ft{text-decoration:none;color:inherit}
 .lp-ft .ico,.lp-way .ico{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold-soft),transparent);border:1px solid var(--line);margin-bottom:10px}
 .lp-ft .ico svg,.lp-way .ico svg{width:24px;height:24px;stroke:var(--gold);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.lp-ft:hover,.lp-way:hover{border-color:var(--gold-hi);box-shadow:0 14px 34px rgba(11,22,48,.16)}
+a.lp-way:hover{border-color:var(--gold-hi);box-shadow:0 14px 34px rgba(11,22,48,.16)}
+.lp-ft{cursor:default}
 .lp-no{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#f6e2a8,#d3a94c);color:#0b1630;font-family:var(--fd);font-size:20px;margin-bottom:10px}
 .lp-faq{display:grid;gap:10px;margin-top:14px}.lp-faq summary{cursor:pointer;font-weight:700}.lp-faq details p{margin-top:8px}
-.lp-cta{background:linear-gradient(135deg,#0b1630,#142a5c);color:#fff;border:1px solid rgba(227,194,119,.35)}.lp-cta h2,.lp-cta p{color:#fff}
+.lp-cta .btn:not(.gold){color:#fff;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.28)}
+.card.lp-cta{background:linear-gradient(135deg,#0b1630,#142a5c);color:#fff;border:1px solid rgba(227,194,119,.35)}.lp-cta h2,.lp-cta p{color:#fff}
 @media(prefers-reduced-motion:reduce){.shp.s1,.shp.s2,.shp.s3,.shp.s4,.lp .hero h1 em,.lp .ledger{animation:none}.lp-body .rv-p{opacity:1;transform:none;transition:none}}
 @media(max-width:900px){.shp.s3,.shp.s4{display:none}}
 /* إحصاءات الهيرو: تتجاوز نمط .stats العام الخاص بلوحة النظام */
@@ -790,29 +792,29 @@ function vLanding(){
   const c0=DATA.trade.cases[0],pc=Object.keys(DATA).length,ent=c0.entries[0],nc=CONTENT.courses.length,tc=totalCases();
   const ic=d=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>';
   const FT=[
-    ["قيود تلقائية من المستند","كل فاتورة وسند وتسليم يولّد قيده، ولا يُرحَّل شيء من الواجهة وحدها.",ic('<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/>')],
-    ["مخزون بالتكلفة المتوسطة","حركة المخزون وقيمته تخرج من سجل واحد، ولا يسمح النظام برصيد سالب.",ic('<path d="M3 8l9-5 9 5-9 5-9-5z"/><path d="M3 8v8l9 5 9-5V8"/>')],
-    ["قوائم مالية من الدفتر","قائمة الدخل والمركز المالي وحركة النقد مشتقة من القيود فقط.",ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>')],
-    ["ميزان وتناسق","ميزان المراجعة وفحوص التناسق تكشف أي فرق بين المستندات والدفاتر.",ic('<path d="M12 3v18M5 7h14M7 7l-3 7a3 3 0 006 0L7 7zm10 0l-3 7a3 3 0 006 0l-3-7z"/>')],
-    ["بيانات بعدة طرق عرض","دليل الحسابات والأطراف والأصناف: قائمة وشجري وبطاقات وتقرير، مع تصدير.",ic('<rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7"/>')],
-    ["تصنيف تدفقات تعدّله أنت","قواعد تصنيف النقد (تشغيلي/استثماري/تمويلي) قابلة للتعديل لكل شركة.",ic('<path d="M4 7h16M4 12h10M4 17h6"/><circle cx="18" cy="16" r="3"/>')]];
-  const ST=[["اختر نشاطك","تبدأ بالشركة التجارية الجاهزة، وبقية الأنشطة تُضاف تباعًا."],["نفّذ الحالات","موقف عملي بمبالغ واضحة تدخله في شاشة المستند نفسها."],["راجع القوائم","الميزان والقوائم المالية تتغير فورًا بما أدخلت، وتتحقق من صحتها."]];
+    ["قيود تلقائية من المستند","كل مستند يولّد قيده.",ic('<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/>')],
+    ["مخزون بالتكلفة المتوسطة","من سجل واحد، بلا رصيد سالب.",ic('<path d="M3 8l9-5 9 5-9 5-9-5z"/><path d="M3 8v8l9 5 9-5V8"/>')],
+    ["قوائم مالية من الدفتر","مشتقة من القيود فقط.",ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>')],
+    ["ميزان وتناسق","فحوص تكشف أي فرق.",ic('<path d="M12 3v18M5 7h14M7 7l-3 7a3 3 0 006 0L7 7zm10 0l-3 7a3 3 0 006 0l-3-7z"/>')],
+    ["بيانات بعدة طرق عرض","قائمة وشجرة وبطاقات وتصدير.",ic('<rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7"/>')],
+    ["تصنيف تدفقات تعدّله أنت","قواعد النقد قابلة للتعديل.",ic('<path d="M4 7h16M4 12h10M4 17h6"/><circle cx="18" cy="16" r="3"/>')]];
+  const ST=[["اختر نشاطك","ابدأ بالشركة التجارية."],["نفّذ الحالات","موقف عملي بمبالغ واضحة."],["راجع القوائم","تتغير فورًا بما أدخلت."]];
   const AC=Object.entries(DATA).map(([k,v])=>'<a class="card act '+(ERP_READY[k]?'on':'off')+' rv" href="'+(ERP_READY[k]?'#/erp/home':'#/practice/'+k)+'"><div class="row sp"><span class="badge">'+CO_ICON[k]+'</span><span class="chip '+(ERP_READY[k]?'ok':'')+'">'+(ERP_READY[k]?'نظام كامل':'قيد التجهيز')+'</span></div><h3>'+esc(v.name)+'</h3><p class="mut small">'+v.cases.length+' حالة تدريبية</p></a>').join("");
-  const FQ=[["هل المنصة مجانية؟","الأسعار المعروضة في صفحة الأسعار للعرض فقط حاليًا، ولا يوجد دفع فعلي في هذه النسخة."],["أين تُحفظ بياناتي؟","في وضع الخلفية تُحفظ على الخادم لحسابك. وفي الوضع المحلي تُحفظ في متصفحك فقط."],["هل الأرقام والأسماء حقيقية؟","لا، كلها مختلقة للتدريب، ولا علاقة لها بأي شركة أو شخص."],["هل أحتاج خبرة سابقة؟","لا. توجد دورة للأساسيات، ثم تنتقل إلى الحالات العملية بالتدريج."]];
-  $("#band").innerHTML='<div class="band lp"><i class="orb a"></i><i class="orb b"></i><i class="shp s1"></i><i class="shp s2"></i><i class="shp s3"></i><i class="shp s4"></i><canvas id="fx" aria-hidden="true"></canvas><div class="wrap"><section class="hero"><div><span class="chip gold">'+tc+' حالة تدريبية في '+pc+' أنشطة</span>'+
-   '<h1>تعلّم المحاسبة على <em>نظام شركة كامل</em>، لا على أمثلة جامدة</h1><p class="lead">تدخل المستندات، فتتولد القيود والمخزون والقوائم المالية أمامك، وتتحقق من صحة عملك خطوة بخطوة.</p>'+
+  const FQ=[["هل المنصة مجانية؟","الأسعار للعرض فقط حاليًا، ولا يوجد دفع فعلي."],["أين تُحفظ بياناتي؟","على الخادم لحسابك، أو في متصفحك في الوضع المحلي."],["هل الأرقام والأسماء حقيقية؟","لا، كلها مختلقة للتدريب."],["هل أحتاج خبرة سابقة؟","لا. نبدأ بالأساسيات ثم نتدرّج."]];
+  $("#band").innerHTML='<div class="band lp"><i class="orb a"></i><i class="orb b"></i><div class="wrap"><section class="hero"><div><span class="chip gold">'+tc+' حالة تدريبية في '+pc+' أنشطة</span>'+
+   '<h1>تعلّم المحاسبة على <em>نظام شركة كامل</em>، لا على أمثلة جامدة</h1><p class="lead">أدخل المستند وشاهد القيود والقوائم تتولد أمامك.</p>'+
    '<div class="row"><a class="btn gold big" id="lp-go" href="#/start">ابدأ الآن</a><a class="btn big" id="lp-see" href="#/erp/home">شاهد النظام</a></div></div>'+
    '<div class="ledger" aria-label="مثال قيد"><div class="mut small" style="padding-top:14px">مثال: '+esc(c0.situation)+'</div><table class="tbl"><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>'+ent.map(l=>'<tr><td>'+esc(accName(l.a))+'</td><td class="n">'+(l.d?fmt(l.d):"")+'</td><td class="n">'+(l.c?fmt(l.c):"")+'</td></tr>').join("")+'</table></div></section>'+
    '<div class="stats"><div><b data-n="'+tc+'">0</b><span>حالة تدريبية</span></div><div><b data-n="'+pc+'">0</b><span>أنشطة وشركات</span></div><div><b data-n="'+nc+'">0</b><span>دورات</span></div><div><b data-n="3">0</b><span>طرق للتعلم</span></div></div></div></div>';
   startFx();
   $("#app").innerHTML='<div class="lp-body">'+
-   '<section class="sec"><h2 class="rv">ثلاث طرق للتعلم على نفس الأرقام</h2><p class="sub rv">تدريب عملي ودورات وفهم مالي لغير المحاسبين.</p><div class="grid g3">'+
-    [["تدرّب على نظام حقيقي","شركة لكل نشاط بدليل حسابات ومستندات وقوائم.",ic('<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/>'),"#/start/practical"],["دورات يشرحها محاسب","دروس مرتبطة بحالات عملية، مع اختبارات وشهادات.",ic('<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M10 9.5v4l4-2z"/><path d="M8 20h8"/>'),"#/courses"],["المالية لغير الماليين","اقرأ التقارير وافهم الأرقام دون كتابة قيود.",ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),"#/finance"]].map(x=>'<a class="card pill3 lp-way rv" href="'+x[3]+'"><span class="ico">'+x[2]+'</span><h3>'+x[0]+'</h3><p class="mut">'+x[1]+'</p></a>').join("")+'</div></section>'+
-   '<section class="sec"><h2 class="rv">نظام متكامل، لا حاسبة قيود</h2><p class="sub rv">كل ما يلي موجود فعلًا في النظام الذي تتدرّب عليه.</p><div class="grid g3">'+FT.map(f=>'<div class="card lp-ft rv"><span class="ico">'+f[2]+'</span><h3>'+f[0]+'</h3><p class="mut">'+f[1]+'</p></div>').join("")+'</div></section>'+
+   '<section class="sec"><h2 class="rv">ثلاث طرق للتعلم</h2><div class="grid g3">'+
+    [["تدرّب على نظام حقيقي","شركة لكل نشاط.",ic('<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/>'),"#/start/practical"],["دورات يشرحها محاسب","دروس واختبارات وشهادات.",ic('<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M10 9.5v4l4-2z"/><path d="M8 20h8"/>'),"#/courses"],["المالية لغير الماليين","افهم الأرقام دون قيود.",ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),"#/finance"]].map(x=>'<a class="card pill3 lp-way rv" href="'+x[3]+'"><span class="ico">'+x[2]+'</span><h3>'+x[0]+'</h3><p class="mut">'+x[1]+'</p></a>').join("")+'</div></section>'+
+   '<section class="sec"><h2 class="rv">نظام متكامل، لا حاسبة قيود</h2><div class="grid g3">'+FT.map(f=>'<div class="card lp-ft rv"><span class="ico">'+f[2]+'</span><h3>'+f[0]+'</h3><p class="mut">'+f[1]+'</p></div>').join("")+'</div></section>'+
    '<section class="sec"><h2 class="rv">كيف تعمل الحالة الواحدة</h2><div class="grid g3 lp-steps">'+ST.map((s,i)=>'<div class="card lp-st rv"><b class="lp-no">'+(i+1)+'</b><h3>'+s[0]+'</h3><p class="mut">'+s[1]+'</p></div>').join("")+'</div></section>'+
    '<section class="sec"><div class="row sp"><h2 class="rv">اختر نشاطك</h2><a href="#/practice">كل الأنشطة</a></div><div class="grid g4" style="margin-top:16px">'+AC+'</div></section>'+
    '<section class="sec"><h2 class="rv">أسئلة شائعة</h2><div class="lp-faq">'+FQ.map(q=>'<details class="card rv"><summary>'+q[0]+'</summary><p class="mut">'+q[1]+'</p></details>').join("")+'</div></section>'+
-   '<section class="card cta sec lp-cta rv"><div class="row sp"><div><h2>جاهز تبدأ؟</h2><p style="margin-top:6px">ابدأ بالشركة التجارية الآن، وانتقل بين الدورات والتطبيق العملي في أي وقت.</p></div><div class="row"><a class="btn gold big" href="#/start">ابدأ الآن</a><a class="btn big" href="#/plans">الأسعار</a></div></div></section></div>';
+   '<section class="card cta sec lp-cta rv"><div class="row sp"><div><h2>جاهز تبدأ؟</h2></div><div class="row"><a class="btn gold big" href="#/start">ابدأ الآن</a><a class="btn big" href="#/plans">الأسعار</a></div></div></section></div>';
   landFx();
 }
 function landFx(){
