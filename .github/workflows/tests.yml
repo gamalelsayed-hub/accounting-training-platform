@@ -1,0 +1,53 @@
+# اختبارات المنصة مع كل طلب دمج ودفع إلى main.
+# sqlite: كل الاختبارات الخادمية على SQLite + التأكد أن الواجهة المبنية (index.html) مطابقة لمصادرها في web/src.
+# postgres: نفس الاختبارات على PostgreSQL مع RLS (عنقود محلي مؤقت بمصادقة trust على مقبس يونكس، كما في بيئة التطوير).
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -r requirements.txt
+      - name: الواجهة المبنية مطابقة للمصادر
+        run: |
+          python3 web/src/build.py
+          git diff --exit-code --stat -- index.html web/accounting-training.html || (echo "::error::شغّل python3 web/src/build.py وأضف الناتج إلى الالتزام"; exit 1)
+      - name: اختبارات الخادم (SQLite)
+        run: python3 -m unittest discover -s server/tests -t . -p "test_*.py"
+      - name: اختبارات المحرك
+        run: |
+          pip install pytest
+          python3 -m pytest -q engine/tests
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ATP_TEST_BACKEND: pg
+      PGHOST: /tmp
+      PGPORT: "55432"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -r requirements.txt
+      - name: تشغيل PostgreSQL محلي
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libpq5 postgresql >/dev/null
+          BIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1)
+          sudo rm -rf /tmp/pgdata && sudo mkdir /tmp/pgdata && sudo chown postgres /tmp/pgdata
+          sudo -u postgres $BIN/initdb -D /tmp/pgdata -A trust -U postgres >/dev/null
+          sudo -u postgres $BIN/pg_ctl -D /tmp/pgdata -o "-p 55432 -k /tmp" -l /tmp/pg.log -w start
+      - name: اختبارات الخادم (PostgreSQL)
+        run: python3 -m unittest discover -s server/tests -t . -p "test_*.py"

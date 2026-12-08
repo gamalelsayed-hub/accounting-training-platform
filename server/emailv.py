@@ -14,7 +14,7 @@ def configured():
 
 
 def _brand():
-    return os.environ.get("ATP_BRAND") or "منصة تدريب المحاسبين"
+    return os.environ.get("ATP_BRAND") or "أكاديمية جمال إتقان"
 
 
 def send(to, subject, html):
@@ -90,11 +90,15 @@ def _cool(db, uid, kind):
     return bool(r and r[0] and time.time() - r[0] < COOLDOWN)
 
 
-def _wrap(title, body, link, btn):
-    return ('<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #ddd;border-radius:12px">'
-            f'<h2 style="margin:0 0 12px">{title}</h2><p style="line-height:1.8">{body}</p>'
-            f'<p style="margin:22px 0"><a href="{link}" style="background:#1b6b4a;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none">{btn}</a></p>'
-            f'<p style="color:#777;font-size:12px;word-break:break-all">إن لم يعمل الزر انسخ الرابط:<br>{link}</p></div>')
+def _wrap(title, body, link, btn, note=""):
+    from html import escape
+    lk = escape(link, quote=True)
+    return ('<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #ddd;border-radius:12px;color:#222">'
+            f'<div style="color:#1b6b4a;font-weight:bold;margin-bottom:10px">{escape(_brand())}</div>'
+            f'<h2 style="margin:0 0 12px">{title}</h2><p style="line-height:1.9;margin:0">{body}</p>'
+            f'<p style="margin:22px 0"><a href="{lk}" style="background:#1b6b4a;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;display:inline-block">{btn}</a></p>'
+            f'<p style="color:#777;font-size:12px;line-height:1.8;word-break:break-all">إن لم يعمل الزر فانسخ الرابط التالي وافتحه في المتصفح:<br>{lk}</p>'
+            + (f'<p style="color:#777;font-size:12px;line-height:1.8;border-top:1px solid #eee;padding-top:10px;margin-top:14px">{note}</p>' if note else "") + '</div>')
 
 
 def send_verify(db, u, base):
@@ -108,7 +112,8 @@ def send_verify(db, u, base):
     finally:
         db.set_context(user_id=u["id"])
     link = f"{base}/#/confirm/{t}"
-    return send(u["email"], f"تأكيد بريدك في {_brand()}", _wrap("أكّد بريدك الإلكتروني", f"أهلًا {u['name']}، اضغط الزر لتأكيد بريدك والاستفادة من اشتراك جهتك وإصدار شهاداتك. ينتهي الرابط خلال 3 أيام.", link, "تأكيد البريد"))
+    from html import escape
+    return send(u["email"], f"تأكيد بريدك الإلكتروني - {_brand()}", _wrap("أكّد بريدك الإلكتروني", f"أهلًا {escape(str(u['name']))}، شكرًا لتسجيلك. اضغط الزر أدناه لتأكيد بريدك، فيتفعّل اشتراك جهتك إن وُجد وتتمكن من إصدار شهاداتك. الرابط صالح لمدة 3 أيام.", link, "تأكيد البريد", "إن لم تنشئ حسابًا عندنا فلا حاجة لأي إجراء، يمكنك تجاهل هذه الرسالة."))
 
 
 def confirm(db, token):
@@ -150,7 +155,7 @@ def forgot(db, email, base):
     finally:
         db.set_context()
     link = f"{base}/#/reset/{t}"
-    send(u["email"], f"استعادة كلمة المرور في {_brand()}", _wrap("استعادة كلمة المرور", "طلبتَ تعيين كلمة مرور جديدة. إن لم تكن أنت فتجاهل الرسالة. ينتهي الرابط خلال ساعة.", link, "تعيين كلمة مرور جديدة"))
+    send(u["email"], f"استعادة كلمة المرور - {_brand()}", _wrap("استعادة كلمة المرور", "وصلنا طلب لتعيين كلمة مرور جديدة لحسابك. اضغط الزر أدناه واختر كلمة مرور جديدة (8 أحرف على الأقل). الرابط صالح لمدة ساعة ويُستخدم مرة واحدة.", link, "تعيين كلمة مرور جديدة", "إن لم تطلب ذلك أنت فتجاهل الرسالة، فلن يتغير شيء في حسابك ما لم يُفتح الرابط."))
     return {"ok": True}
 
 

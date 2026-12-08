@@ -110,9 +110,20 @@ const draftChip=x=>x.draft?' <span class="chip">مسودة</span>':"";
 const examBadge=(x,nid)=>qOn(x)?'<span class="chip gold">'+(qpass(nid)?"اختبار: ناجح":"اختبار")+'</span>':"";
 
 /* ===== الصفحات ===== */
+const courseMin=c=>c.lessons.reduce((a,l)=>a+(+l.min||0),0);
+const fmtMin=m=>m>=60?(Math.floor(m/60)+" س"+(m%60?" و"+m%60+" د":"")):m+" دقيقة";
+function lessonSteps(c,l,co,done){
+  const q=LP().quiz["q"+l.nid]||{},ds=st(co).done,dn=l.cases.filter(k=>ds[k]).length,st_=[];
+  if(l.video)st_.push({t:"شاهد الفيديو",ok:done||(l.watch>0?watchPct(l)>=l.watch:watchPct(l)>=90),d:l.watch>0?watchPct(l)+"%":""});
+  if(l.cases.length)st_.push({t:"طبّق الحالات",ok:dn>=l.cases.length,d:dn+"/"+l.cases.length});
+  if(qOn(l))st_.push({t:"اختبر نفسك",ok:!!q.pass,d:q.pass?q.best+"%":""});
+  st_.push({t:"أنهِ الدرس",ok:done,d:""});
+  const nx=st_.find(x=>!x.ok);
+  return'<div class="card" style="margin:6px 0 14px;padding:12px 16px"><div class="row" style="gap:8px;flex-wrap:wrap">'+st_.map((x,i)=>'<span class="chip'+(x.ok?" ok":"")+'">'+(x.ok?"✓ ":(i+1)+". ")+x.t+(x.d?" · "+x.d:"")+'</span>').join("")+'</div><p class="mut small" style="margin-top:8px">'+(nx?"الخطوة التالية: "+nx.t:"أنجزت كل خطوات هذا الدرس.")+'</p></div>';
+}
 function courseCard(c){
   const p=courseProg(c);
-  return'<a class="card" href="#/course/'+c.id+'" style="text-decoration:none;color:inherit;display:grid;gap:8px;align-content:start"><div class="row sp"><span class="chip">'+LV[c.level]+'</span>'+(price(c)?'<span class="chip gold">'+price(c)+' ر.س</span>':'<span class="chip ok">مجانية</span>')+draftChip(c)+'</div><h3>'+esc(c.title)+'</h3><p class="mut small">'+esc(c.desc)+'</p><div class="bar"><i style="width:'+p.p+'%"></i></div><span class="small mut">'+c.lessons.length+' دروس · أنجزت '+p.d+'</span></a>';
+  return'<a class="card" href="#/course/'+c.id+'" style="text-decoration:none;color:inherit;display:grid;gap:8px;align-content:start"><div class="row sp"><span class="chip">'+LV[c.level]+'</span>'+(price(c)?'<span class="chip gold">'+price(c)+' ر.س</span>':'<span class="chip ok">مجانية</span>')+draftChip(c)+'</div><h3>'+esc(c.title)+'</h3><p class="mut small">'+esc(c.desc)+'</p><div class="bar"><i style="width:'+p.p+'%"></i></div><span class="small mut">'+c.lessons.length+' دروس'+(courseMin(c)?' · '+fmtMin(courseMin(c)):'')+' · أنجزت '+p.d+'</span></a>';
 }
 function ownerBar(){return isOwner()?'<div class="row" style="margin:8px 0"><span class="chip gold">أدوات المالك</span><a class="btn small" href="#/courses-admin">إدارة الدورات</a></div>':""}
 function vCourses(){
@@ -140,14 +151,14 @@ function vCourse(id){
   const c=CONTENT.courses.find(x=>x.id===id);if(!c){vNotFound();return}
   const p=courseProg(c),sec=c.section!=null&&LMS.by[c.section];
   let rows="",n=0;
-  c.topics.forEach(t=>{
+  (c.topics||[{implicit:true,lessons:c.lessons}]).forEach(t=>{
     if(!t.implicit)rows+='<div class="row sp" style="padding:14px 0 4px"><h3>'+esc(t.title)+draftChip(t)+'</h3>'+examBadge(t,t.nid)+'</div>'+(t.desc?'<p class="mut small">'+esc(t.desc)+'</p>':"");
     t.lessons.forEach(l=>{n++;const s=lessonState(c,l);
       rows+='<a href="#/lesson/'+c.id+'/'+l.id+'" style="display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><span><b>'+n+'. '+esc(l.title)+'</b>'+draftChip(l)+'<br><span class="mut small">'+(l.min?l.min+' دقيقة · ':"")+(l.video?'فيديو · ':"")+l.cases.length+' حالة عملية'+(qOn(l)?' · اختبار':"")+'</span></span><span>'+chipOf(s)+'</span></a>'});
     if(!t.implicit&&qOn(t)&&LMS.on)rows+=examCard(t,t.nid,"اختبار الموضوع: "+t.title);
   });
   const sk=LP().skip[c.id];
-  $("#app").innerHTML='<a href="#/courses" class="small">← كل الدورات</a>'+(sec?' <a href="#/section/'+sec.id+'" class="small">· '+esc(sec.title)+'</a>':"")+'<div class="row sp" style="margin:8px 0"><h1 style="font-size:30px">'+esc(c.title)+draftChip(c)+'</h1>'+(price(c)?'<span class="chip gold">'+price(c)+' ر.س أو ضمن الاشتراك</span>':'<span class="chip ok">مجانية</span>')+'</div>'+ownerBar()+'<p class="mut">'+esc(c.desc)+'</p><div class="bar" style="margin:12px 0"><i style="width:'+p.p+'%"></i></div>'+
+  $("#app").innerHTML='<a href="#/courses" class="small">← كل الدورات</a>'+(sec?' <a href="#/section/'+sec.id+'" class="small">· '+esc(sec.title)+'</a>':"")+'<div class="row sp" style="margin:8px 0"><h1 style="font-size:30px">'+esc(c.title)+draftChip(c)+'</h1>'+(price(c)?'<span class="chip gold">'+price(c)+' ر.س أو ضمن الاشتراك</span>':'<span class="chip ok">مجانية</span>')+'</div>'+ownerBar()+'<p class="mut">'+esc(c.desc)+'</p>'+(courseMin(c)?'<p class="mut small" style="margin-top:6px">'+c.lessons.length+' دروس · المدة الإجمالية نحو '+fmtMin(courseMin(c))+'</p>':"")+'<div class="bar" style="margin:12px 0"><i style="width:'+p.p+'%"></i></div>'+
    (sk?'<div class="msg ok">تخطّيت هذه الدورة باجتياز اختبارها.</div>':"")+
    (qOn(c)&&c.skip&&!sk?'<div class="card" style="margin:10px 0"><b>تعرف هذه الدورة؟</b><p class="mut small" style="margin:4px 0 8px">اجتز اختبارها النهائي مباشرة لتتخطى دروسها وتحصل على الشهادة.</p><a class="btn pri" href="#/quiz/'+c.nid+'">اختبر مستواك وتخطَّ الدورة</a></div>':"")+
    '<div class="card" style="padding:6px 18px">'+rows+'</div>'+examCard(c,c.nid,"الاختبار النهائي للدورة");
@@ -161,6 +172,7 @@ function vLesson(cid,lid){
   else if(sq){h+='<div class="card"><h3>الدرس مقفل</h3><p class="mut" style="margin:6px 0 12px">'+esc(sq)+'</p>'+(prev?'<a class="btn pri" href="#/lesson/'+c.id+'/'+prev.id+'">اذهب إلى الدرس السابق</a>':"")+'</div>'}
   else{
     const done=!!P.lessons[l.id],needW=l.video&&l.watch>0;
+    h+=lessonSteps(c,l,co,done);
     h+='<div class="grid" style="grid-template-columns:1.4fr 1fr;gap:16px" id="lg"><div>'+lmsVideo(l)+
      (needW&&!done?'<div class="card" style="margin-top:10px"><div class="row sp"><span>المشاهدة المطلوبة '+l.watch+'%</span><b id="wp">'+watchPct(l)+'%</b></div><div class="bar"><i id="wpb" style="width:'+watchPct(l)+'%"></i></div></div>':"")+
      (l.body.length?'<div class="card" style="margin-top:14px"><h3>ملخص الدرس</h3>'+l.body.map(t=>'<p style="margin-top:8px">'+esc(t)+'</p>').join("")+'</div>':"")+

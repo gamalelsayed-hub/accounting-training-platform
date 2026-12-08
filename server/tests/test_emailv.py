@@ -26,6 +26,13 @@ class T(unittest.TestCase):
         s, r = c.call("POST", "/api/register", {"email": email, "name": name, "password": "password123"}, token=None); self.assertEqual(s, 200, r)
         c.tok = c.call("POST", "/api/login", {"email": email, "password": "password123"}, token=None)[1]["token"]
 
+    def test_email_escapes_name_and_states_ignore_note(self):
+        self.reg(self.u, "esc@uni.edu.sa", name="<b>x</b>&")
+        self.u.call("POST", "/api/email/resend", {})
+        m = [x for x in emailv.OUTBOX if x["to"] == "esc@uni.edu.sa"][-1]
+        self.assertNotIn("<b>x</b>", m["html"]); self.assertIn("&lt;b&gt;x&lt;/b&gt;", m["html"])
+        self.assertIn("فلا حاجة لأي إجراء", m["html"]); self.assertIn("أكاديمية جمال إتقان", m["html"])
+
     def last_token(self, to, kind):
         for m in reversed(emailv.OUTBOX):
             if m["to"] == to and f"/#/{kind}/" in m["html"]:
