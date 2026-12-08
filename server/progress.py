@@ -3,7 +3,7 @@ import json
 from .core import Err
 from . import quiz, orgs
 
-KEYS = ("prog", "lessons", "tests", "nfq", "lms", "erp", "start")
+KEYS = ("prog", "lessons", "tests", "nfq", "lms", "erp", "start", "lrm", "rst")   # lrm: شواهد حذف الدروس، rst: وقت آخر تصفير
 MAX = 400_000
 
 
@@ -24,17 +24,38 @@ def get(db, u):
     lm = data.setdefault("lms", {}) if isinstance(data.get("lms", {}), dict) else {}
     lm["quiz"] = quiz.all_stats(db, u["id"])
     lm.setdefault("watch", {}); lm.setdefault("skip", {})
-    return {"data": data, "updated": r["updated"] if r else None, "exists": bool(r), "plan": quiz.plan_of(db, u), "orgs": [o["name"] for o in orgs.memberships(db, u)]}
+    return {"data": data, "rev": int(data.get("rev", 0) or 0), "updated": r["updated"] if r else None, "exists": bool(r), "plan": quiz.plan_of(db, u), "orgs": [o["name"] for o in orgs.memberships(db, u)]}
 
 
 def put(db, u, body):
-    data = json.dumps(_clean((body or {}).get("data")), ensure_ascii=False)
-    if db.execute("SELECT 1 FROM trainee_progress WHERE user_id=?", (u["id"],)).fetchone():
-        db.execute("UPDATE trainee_progress SET data=?,updated=CURRENT_TIMESTAMP WHERE user_id=?", (data, u["id"]))
+    """حفظ التقدّم بمقارنة-وتبديل: يرفض الحفظ (409) إن كانت للحساب نسخة أحدث على الخادم من التي بنى عليها الجهاز، فلا يطمس جهازٌ عمل جهاز آخر."""
+    body = body or {}
+    new = _clean(body.get("data"))
+    row = db.execute("SELECT data FROM trainee_progress WHERE user_id=?", (u["id"],)).fetchone()
+    cur_raw = row["data"] if row else None
+    try:
+        cur = json.loads(cur_raw) if cur_raw else {}
+    except ValueError:
+        cur = {}
+    rev = int(cur.get("rev", 0)) if isinstance(cur, dict) and str(cur.get("rev", 0)).lstrip("-").isdigit() else 0
+    base = body.get("base")
+    if base is not None and row and str(base) != str(rev):
+        raise Err(409, "للحساب نسخة أحدث على الخادم")
+    new["rev"] = rev + 1
+    data = json.dumps(new, ensure_ascii=False)
+    if row:
+        r = db.execute("UPDATE trainee_progress SET data=?,updated=CURRENT_TIMESTAMP WHERE user_id=? AND data=?", (data, u["id"], cur_raw))
+        if r.rowcount == 0:
+            db.rollback()
+            raise Err(409, "للحساب نسخة أحدث على الخادم")
     else:
-        db.execute("INSERT INTO trainee_progress(user_id,data) VALUES(?,?)", (u["id"], data))
+        try:
+            db.execute("INSERT INTO trainee_progress(user_id,data) VALUES(?,?)", (u["id"], data))
+        except Exception:
+            db.rollback()
+            raise Err(409, "للحساب نسخة أحدث على الخادم")
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "rev": rev + 1}
 
 
 def _count(o):

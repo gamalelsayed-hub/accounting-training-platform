@@ -197,7 +197,7 @@ function vJournal(){
   p.forEach(e=>{const cs=caseList().find(c=>c.code===e.code);h+='<div class="sit"><b>'+e.code+'</b> — '+esc(cs?cs.situation:"")+'<div class="tblw"><table class="tbl">'+lineRows(e.lines)+'</table></div></div>'});
   h+='<div class="row" style="margin-top:12px"><button class="btn" id="reset">تصفير قيود هذه الشركة</button></div>';
   $("#view").innerHTML=h;
-  $("#reset").onclick=()=>{P.prog[S.co]={done:{},fail:{},posted:[]};saveP();pRender()};
+  $("#reset").onclick=()=>{P.prog[S.co]={done:{},fail:{},posted:[]};syReset();saveP();pRender()};
 }
 function srcSwitch(){return'<div class="row" style="margin-bottom:12px"><span class="seg" id="ss"><button data-s="mine" class="'+(S.fsrc!=="full"?"on":"")+'">قيود المتدرب</button><button data-s="full" class="'+(S.fsrc==="full"?"on":"")+'">سيناريو ربع السنة الكامل</button></span></div>'}
 function bindSrc(){document.querySelectorAll("#ss button").forEach(b=>b.onclick=()=>{S.fsrc=b.dataset.s;pRender()})}
@@ -305,7 +305,7 @@ function vHome(){
    '<div class="card pill3 rise"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><h3>المالية لغير الماليين</h3><p class="mut">لمن يقرأ التقارير ولا يكتب القيود: قائمة الدخل والمركز المالي والنسب، على أرقام الشركة نفسها.</p></div></div></section>'+
   '<section class="sec"><div class="row sp"><h2>اختر نشاطك</h2><a href="#/practice">كل الأنشطة</a></div><div class="grid g4" style="margin-top:16px">'+secs+'</div></section>'+
   '<section class="sec"><h2>كيف تعمل الحالة الواحدة</h2><div class="grid g4" style="margin-top:16px">'+[["اقرأ الموقف","موقف عملي بمبالغ واضحة، مثل بيع آجل مع ضريبة."],["افتح الشاشة","فاتورة أو سند أو قيد يومية حسب الحالة."],["رحّل","النظام يقارن قيدك بالصحيح، ولو أخطأت يقول أين."],["شاهد الأثر","القيد يدخل الميزان والقوائم مباشرة."]].map((x,i)=>'<div class="card"><span class="badge">'+(i+1)+'</span><h3 style="margin-top:12px">'+x[0]+'</h3><p class="mut small" style="margin-top:4px">'+x[1]+'</p></div>').join("")+'</div></section>'+
-  '<section class="card cta sec"><div class="row sp"><div><h2>ابدأ مجانًا</h2><p style="margin-top:6px">دورة الأساسيات وحالات الشركة التجارية للمبتدئين مفتوحة. الاشتراك يفتح بقية الأنشطة والاختبارات والشهادات.</p></div><div class="row"><a class="btn gold big" href="#/login">إنشاء حساب تجريبي</a><a class="btn big" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.25)" href="#/plans">الأسعار</a></div></div></section>';
+  '<section class="card cta sec"><div class="row sp"><div><h2>ابدأ مجانًا</h2><p style="margin-top:6px">دورة الأساسيات وحالات الشركة التجارية للمبتدئين مفتوحة. الاشتراك يفتح بقية الأنشطة والاختبارات والشهادات.</p></div><div class="row"><a class="btn gold big" href="#/login">إنشاء حساب</a><a class="btn big" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.25)" href="#/plans">الأسعار</a></div></div></section>';
 }
 
 
@@ -385,9 +385,9 @@ function vDash(){
   const next=la.find(x=>!P.lessons[x.l.id]&&!locked(x.c,x.l));
   let nextCase=null;for(const [k,v] of Object.entries(DATA)){const s=st(k);const c=v.cases.find(c=>!s.done[c.code]);if(c&&(doneN(k)>0||!nextCase)){nextCase={co:k,c};if(Object.keys(s.done).length>0)break}}
   $("#app").innerHTML='<h1 style="font-size:30px">أهلًا '+esc(P.user?P.user.name:"بك")+'</h1><p class="mut" style="margin:4px 0 18px">تابع من حيث توقفت.</p>'+
-  '<div class="grid g4"><div class="kpi">حالات منجزة<b>'+done+'</b><span class="mut small">من '+totalCases()+'</span></div><div class="kpi">دروس مكتملة<b>'+ld+'</b><span class="mut small">من '+la.length+'</span></div><div class="kpi">اختبارات ناجحة<b>'+passedTests().length+'</b><span class="mut small">من '+Object.keys(DATA).length+'</span></div><div class="kpi">الباقة<b style="font-size:20px;direction:rtl;text-align:start">'+(P.plan==="pro"?"اشتراك (تجريبي)":"مجانية")+'</b></div></div>'+
+  '<div class="grid g4"><div class="kpi">حالات منجزة<b>'+done+'</b><span class="mut small">من '+totalCases()+'</span></div><div class="kpi">دروس مكتملة<b>'+ld+'</b><span class="mut small">من '+la.length+'</span></div><div class="kpi">اختبارات ناجحة<b>'+passedTests().length+'</b><span class="mut small">من '+Object.keys(DATA).length+'</span></div><div class="kpi">الباقة<b style="font-size:20px;direction:rtl;text-align:start">'+(P.plan==="pro"?"اشتراك":"مجانية")+'</b></div></div>'+
   '<div class="grid g2" style="margin-top:16px"><div class="card"><h3>الخطوة التالية</h3>'+
-   (next?'<p style="margin:8px 0">الدرس: <b>'+esc(next.l.title)+'</b><br><span class="mut small">'+esc(next.c.title)+'</span></p><a class="btn pri" href="#/lesson/'+next.c.id+'/'+next.l.id+'">افتح الدرس</a> ':'<p class="mut">أنهيت كل الدروس المتاحة لك.</p>')+
+   (next?(()=>{const cp=courseProg(next.c);return'<p style="margin:8px 0 4px"><span class="mut small">دورتك الحالية: '+esc(next.c.title)+'</span><br>الدرس التالي: <b>'+esc(next.l.title)+'</b></p><div class="row sp small" style="margin-top:8px"><span class="mut">'+cp.d+' من '+cp.n+' دروس</span><b>'+cp.p+'%</b></div><div class="bar" style="margin-bottom:12px"><i style="width:'+cp.p+'%"></i></div><a class="btn pri" href="#/lesson/'+next.c.id+'/'+next.l.id+'">'+(ld>0?"أكمل من حيث توقفت":"ابدأ أول درس")+'</a> '})():'<p class="mut">أنهيت كل الدروس المتاحة لك.</p>')+
    (nextCase?'<a class="btn" href="#/practice/'+nextCase.co+'/'+nextCase.c.code+'">حالة: '+nextCase.c.code+'</a>':"")+'</div>'+
   '<div class="card"><h3>تقدمك في الأنشطة</h3><div style="display:grid;gap:10px;margin-top:10px">'+Object.entries(DATA).map(([k,v])=>{const d=doneN(k),p=Math.round(d*100/v.cases.length);return'<a href="#/practice/'+k+'" style="text-decoration:none;color:inherit"><div class="row sp small"><span>'+esc(v.name)+'</span><span class="mut">'+d+' / '+v.cases.length+'</span></div><div class="bar"><i style="width:'+p+'%"></i></div></a>'}).join("")+'</div></div></div>'+
   '<div class="card" style="margin-top:16px"><div class="row sp"><h3>الاختبارات والشهادات</h3><a href="#/tests">كل الاختبارات</a></div>'+(Object.keys(P.tests).length?'<div class="tblw"><table class="tbl"><tr><th>النشاط</th><th>أفضل نتيجة</th><th>المحاولات</th><th></th></tr>'+Object.entries(P.tests).map(([k,t])=>'<tr><td>'+esc(DATA[k].name)+'</td><td>'+t.best+'%</td><td>'+t.att.length+'</td><td>'+(t.best>=PASS?'<a href="#/cert/'+k+'">الشهادة</a>':'<span class="chip bad">لم ينجح بعد</span>')+'</td></tr>').join("")+'</table></div>':'<p class="mut" style="margin-top:6px">لم تخض اختبارًا بعد.</p>')+'</div>';
@@ -439,7 +439,7 @@ function vFinance(){
   CONTENT.nf.map((n,i)=>'<div class="card" style="margin-bottom:14px"><div class="row sp"><h3>'+(i+1)+'. '+esc(n.title)+'</h3><button class="btn small" data-nd="'+n.id+'">'+(P.lessons[n.id]?"مكتمل":"أنهيت")+'</button></div>'+n.body.map(t=>'<p style="margin-top:8px">'+esc(t)+'</p>').join("")+'<div class="grid g4" style="margin-top:12px">'+cards(m,n.metric)+'</div></div>').join("")+
   '<div class="card"><div class="row sp"><h3>اختبر فهمك</h3><span class="chip" id="nfs"></span></div><div id="nq"></div></div>';
   $("#nfco").onchange=e=>{S.nfco=e.target.value;vFinance()};
-  document.querySelectorAll("[data-nd]").forEach(b=>b.onclick=()=>{const k=b.dataset.nd;if(P.lessons[k])delete P.lessons[k];else P.lessons[k]=1;saveP();b.textContent=P.lessons[k]?"مكتمل":"أنهيت"});
+  document.querySelectorAll("[data-nd]").forEach(b=>b.onclick=()=>{const k=b.dataset.nd;lsToggle(k);saveP();b.textContent=P.lessons[k]?"مكتمل":"أنهيت"});
   drawNQ();
 }
 function drawNQ(){
@@ -483,25 +483,25 @@ function vCert(co){
   if(/^q\d+$/.test(co)){lmsCert(co.slice(1));return}
   const t=P.tests[co];if(!DATA[co]){vNotFound();return}
   if(!t||t.best<PASS){$("#app").innerHTML='<div class="card"><h2>الشهادة غير متاحة بعد</h2><p class="mut" style="margin:6px 0 12px">تحصل عليها بعد النجاح في اختبار '+esc(DATA[co].name)+' بنسبة '+PASS+'% أو أكثر.</p><a class="btn pri" href="#/test/'+co+'">ابدأ الاختبار</a></div>';return}
-  $("#app").innerHTML='<div class="cert" id="cert"><div class="mut">'+esc(brand())+'</div><h2>شهادة إتمام</h2><p>تشهد المنصة بأن</p><div class="nm">'+esc(P.user?P.user.name:"المتدرب")+'</div><p>أتمّ بنجاح اختبار «محاسبة '+esc(DATA[co].name)+'» بنتيجة <b>'+t.best+'%</b></p><p class="mut small" style="margin-top:10px">التاريخ: '+esc(t.date||"")+' · شهادة تجريبية للمراجعة</p></div><div class="row" style="margin-top:14px"><button class="btn pri" id="pr">طباعة</button><a class="btn" href="#/tests">رجوع</a></div>';
+  $("#app").innerHTML='<div class="cert" id="cert"><div class="mut">'+esc(brand())+'</div><h2>شهادة إتمام</h2><p>تشهد المنصة بأن</p><div class="nm">'+esc(P.user?P.user.name:"المتدرب")+'</div><p>أتمّ بنجاح اختبار «محاسبة '+esc(DATA[co].name)+'» بنتيجة <b>'+t.best+'%</b></p><p class="mut small" style="margin-top:10px">التاريخ: '+esc(t.date||"")+' · ملخص نتيجة محلي غير موثّق إلكترونيًا؛ الشهادة الموثّقة برقم تحقق تصدر من اختبار الدورة</p></div><div class="row" style="margin-top:14px"><button class="btn pri" id="pr">طباعة</button><a class="btn" href="#/tests">رجوع</a></div>';
   $("#pr").onclick=()=>{try{window.print()}catch(e){}};
 }
 
 /* ===== الأسعار ===== */
 function vPlans(){
   const row=(a,b,c)=>'<tr><td>'+a+'</td><td>'+b+'</td><td>'+c+'</td></tr>';
-  $("#app").innerHTML='<h1 style="font-size:30px">الأسعار</h1><p class="mut" style="margin:6px 0 16px">الأرقام تجريبية للمراجعة. الدفع غير مفعّل في هذه النسخة.</p><div class="grid g3">'+
-  '<div class="card" style="display:grid;gap:8px;align-content:start"><h3>مجاني</h3><div class="num">0 ر.س</div><p class="mut small">للتجربة والبداية.</p><ul class="small" style="padding-inline-start:18px;margin:0"><li>دورة الأساسيات كاملة</li><li>الدرس الأول من كل دورة</li><li>حالات الشركة التجارية</li></ul><button class="btn" data-pl="free">'+(P.plan==="free"?"باقتك الحالية":"التحويل لمجانية (تجريبي)")+'</button></div>'+
-  '<div class="card" style="display:grid;gap:8px;align-content:start;border-color:var(--acc)"><div class="row sp"><h3>اشتراك المنصة</h3><span class="chip gold">الأنسب</span></div><div class="num">49 ر.س / شهر</div><p class="mut small">كل التدريب والاختبارات.</p><ul class="small" style="padding-inline-start:18px;margin:0"><li>كل الأنشطة الثمانية وكل المستويات</li><li>اختبارات وشهادات</li><li>المالية لغير الماليين</li><li>كل دروس الدورات</li></ul><button class="btn pri" data-pl="pro">'+(P.plan==="pro"?"باقتك الحالية":"فعّل الاشتراك (تجريبي)")+'</button></div>'+
+  $("#app").innerHTML='<h1 style="font-size:30px">الأسعار</h1><p class="mut" style="margin:6px 0 16px">لا يوجد دفع إلكتروني ولا تجديد تلقائي حاليًا. يُفعَّل الاشتراك من إدارة المنصة بعد التواصل معها، وتُنشر شروط الدفع والإلغاء والاسترداد قبل أي خصم. <a href="#/subscription">سياسة الاشتراك</a></p><div class="grid g3">'+
+  '<div class="card" style="display:grid;gap:8px;align-content:start"><h3>مجاني</h3><div class="num">0 ر.س</div><p class="mut small">للتجربة والبداية.</p><ul class="small" style="padding-inline-start:18px;margin:0"><li>دورة الأساسيات كاملة</li><li>الدرس الأول من كل دورة</li><li>حالات الشركة التجارية</li></ul><button class="btn" data-pl="free">'+(P.plan==="free"?"باقتك الحالية":(syOn()?"باقتك تُدار من الإدارة":"معاينة المجانية"))+'</button></div>'+
+  '<div class="card" style="display:grid;gap:8px;align-content:start;border-color:var(--acc)"><div class="row sp"><h3>اشتراك المنصة</h3><span class="chip gold">الأنسب</span></div><div class="num">49 ر.س / شهر</div><p class="mut small">كل التدريب والاختبارات.</p><ul class="small" style="padding-inline-start:18px;margin:0"><li>كل الأنشطة الثمانية وكل المستويات</li><li>اختبارات وشهادات</li><li>المالية لغير الماليين</li><li>كل دروس الدورات</li></ul><button class="btn pri" data-pl="pro">'+(P.plan==="pro"?"باقتك الحالية":(syOn()?"للاشتراك تواصل مع الإدارة":"معاينة الاشتراك"))+'</button></div>'+
   '<div class="card" style="display:grid;gap:8px;align-content:start"><h3>دورة منفردة</h3><div class="num">149 – 249 ر.س</div><p class="mut small">تشتري دورة واحدة وتبقى لك.</p><ul class="small" style="padding-inline-start:18px;margin:0"><li>كل دروس الدورة وفيديوهاتها</li><li>حالاتها العملية</li><li>شهادة النشاط</li></ul><a class="btn" href="#/courses">استعرض الدورات</a></div></div>'+
-  '<div class="msg warn small">الضغط على أزرار الباقة هنا يبدّل وضع المعاينة فقط ليظهر لك القفل أو الفتح. لا يتم أي دفع.</div>';
+  '<div class="msg warn small">'+(syOn()?"باقة حسابك يمنحها المدير ولا تتغير من هذه الصفحة.":"أزرار المعاينة تبدّل العرض على جهازك فقط ليظهر لك القفل أو الفتح، ولا يتم أي دفع.")+'</div>';
   document.querySelectorAll("[data-pl]").forEach(b=>b.onclick=()=>{if(syOn()){alert("الباقة تُمنح من حسابك عند المدير ولا تُغيَّر من هنا.");return}P.plan=b.dataset.pl;saveP();vPlans()});
 }
 
 /* ===== لوحة المحتوى ===== */
 function vAdmin(){
   const rows=Object.entries(DATA).map(([k,v])=>{const n=l=>v.cases.filter(c=>c.level===l).length;return'<tr><td>'+esc(v.name)+'</td><td class="n">'+n("beginner")+'</td><td class="n">'+n("intermediate")+'</td><td class="n">'+n("advanced")+'</td><td class="n">'+v.cases.length+'</td><td class="n">'+Object.keys(v.chart).length+'</td></tr>'}).join("");
-  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">لوحة المحتوى</h1><span class="chip">للمشرف · تجريبية</span></div>'+
+  $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">لوحة المحتوى</h1><span class="chip">للمشرف</span></div>'+
   '<div class="grid g2" style="margin-top:14px"><div class="card"><h3>اسم المنصة</h3><div class="row" style="margin-top:8px"><input type="text" id="bn" aria-label="اسم المنصة" value="'+esc(brand())+'"><button class="btn pri" id="bs">حفظ</button></div></div>'+
   '<div class="card"><h3>المستخدمون</h3><p class="mut small" style="margin-top:6px">المستخدم الحالي: '+esc(P.user?P.user.name:"لا يوجد")+'. قائمة المستخدمين والاشتراكات تظهر هنا بعد ربط الخادم.</p></div></div>'+
   '<div class="card" style="margin-top:16px"><h3>مكتبة الحالات</h3><div class="tblw"><table class="tbl"><tr><th>النشاط</th><th class="n">مبتدئ</th><th class="n">متوسط</th><th class="n">متقدم</th><th class="n">الحالات</th><th class="n">الحسابات</th></tr>'+rows+'</table></div></div>'+
@@ -526,7 +526,7 @@ function vSettings(){
   document.querySelectorAll("#th button").forEach(b=>b.onclick=()=>{P.theme=b.dataset.t;saveP();applyTheme();mark()});
   document.querySelectorAll("#pl button").forEach(b=>b.onclick=()=>{if(syOn()){alert("الباقة تُمنح من حسابك عند المدير ولا تُغيَّر من هنا.");return}P.plan=b.dataset.p;saveP();mark()});
   $("#ss").onclick=()=>{P.user=Object.assign(P.user||{since:new Date().toISOString().slice(0,10)},{name:$("#sn").value.trim()||"متدرب",email:$("#se").value.trim()});saveP();renderNav();$("#sm").innerHTML='<div class="msg ok">تم الحفظ</div>'};
-  $("#rs").onclick=()=>{if($("#rs").dataset.sure){P.prog={};P.lessons={};P.tests={};P.nfq={};S.test=null;S.nq=null;saveP();$("#sm").innerHTML='<div class="msg ok">صُفِّر التقدم</div>';$("#rs").textContent="تصفير كل التقدم";delete $("#rs").dataset.sure}else{$("#rs").dataset.sure=1;$("#rs").textContent="اضغط مرة أخرى للتأكيد"}};
+  $("#rs").onclick=()=>{if($("#rs").dataset.sure){P.prog={};P.lessons={};P.tests={};P.nfq={};syReset();S.test=null;S.nq=null;saveP();$("#sm").innerHTML='<div class="msg ok">صُفِّر التقدم</div>';$("#rs").textContent="تصفير كل التقدم";delete $("#rs").dataset.sure}else{$("#rs").dataset.sure=1;$("#rs").textContent="اضغط مرة أخرى للتأكيد"}};
 }
 function vNotFound(){$("#app").innerHTML='<div class="card"><h2>الصفحة غير موجودة</h2><a class="btn pri" href="#/">الرئيسية</a></div>'}
 
@@ -552,6 +552,28 @@ function renderNav(){
 document.addEventListener("click",ddClose);
 document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("#own-edc"))ownerEditCase(S.co,S.sel)});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")ddClose()});
+/* ===== الصفحات القانونية: نصوص تصف السلوك الفعلي للمنصة اليوم، وتُراجَع عند أي تغيير (دفع، مزوّد جديد) ===== */
+const LEGAL={
+ privacy:["سياسة الخصوصية",[
+  ["ما نجمعه","الاسم والبريد الإلكتروني وكلمة المرور (تُخزَّن مشفّرة بالتجزئة ولا نراها)، وتقدّمك في الدروس والحالات، ونتائج الاختبارات والشهادات الصادرة لك. في الوضع المحلي يبقى تقدّمك في متصفحك فقط."],
+  ["كيف نستخدمه","لتشغيل حسابك ومزامنة تقدّمك بين أجهزتك، وإصدار الشهادات والتحقق منها، وإرسال رسائل تأكيد البريد واستعادة كلمة المرور. لا نبيع بياناتك ولا نعرض إعلانات."],
+  ["من يعالج بياناتك","مزوّدو الاستضافة وقاعدة البيانات يخزّنون بياناتك لتشغيل المنصة، ومزوّد إرسال البريد يستلم عنوانك ونص الرسالة فقط لإيصالها. تُحفظ نسخ احتياطية مشفّرة للقاعدة مدة محدودة."],
+  ["الشهادات","صفحة التحقق العام تعرض اسم الحامل وعنوان الدورة والدرجة وتاريخ الإصدار لمن يملك رقم الشهادة فقط."],
+  ["حقوقك","تواصل مع إدارة المنصة لتصحيح بياناتك أو طلب حذف حسابك."]]],
+ terms:["شروط الاستخدام",[
+  ["طبيعة المنصة","منصة للتدريب على المحاسبة. كل الأسماء والأرقام والشركات في الحالات مختلقة للتعليم، ولا تمثّل شركة أو شخصًا حقيقيًا، ولا تُعدّ استشارة محاسبية أو ضريبية أو قانونية."],
+  ["حسابك","أنت مسؤول عن سرّية كلمة مرورك. لا تشارك حسابك، ولا تحاول الوصول إلى بيانات غيرك أو تعطيل المنصة."],
+  ["الشهادات","شهادة إتمام من المنصة تثبت اجتياز اختبارها، وليست شهادة مهنية أو أكاديمية معتمدة من جهة رسمية."],
+  ["التغيير والإيقاف","قد نحدّث المحتوى والخصائص، ولإدارة المنصة تعليق حساب يسيء استخدام الخدمة."]]],
+ subscription:["سياسة الاشتراك والإلغاء",[
+  ["الوضع الحالي","لا يوجد دفع إلكتروني ولا تجديد تلقائي. تُفعَّل الباقة المدفوعة لحسابك يدويًا من إدارة المنصة بعد التواصل معها."],
+  ["الإلغاء","يمكنك طلب إلغاء باقتك في أي وقت بالتواصل مع الإدارة، فتعود لحسابك المجاني ويبقى تقدّمك وشهاداتك الصادرة."],
+  ["الدفع والاسترداد","عند إتاحة الدفع الإلكتروني ستُنشر هنا شروط الأسعار والتجديد والاسترداد قبل أي خصم، ولن يُخصم منك شيء دون موافقتك الصريحة."]]]
+};
+function vLegal(k){
+  const d=LEGAL[k];
+  $("#app").innerHTML='<div class="crumb"><a href="#/">البداية</a> ‹ '+d[0]+'</div><h1 style="font-size:30px;margin-bottom:14px">'+d[0]+'</h1><div class="card" style="display:grid;gap:14px;max-width:760px">'+d[1].map(x=>'<div><h3>'+x[0]+'</h3><p class="mut" style="margin-top:4px;line-height:1.9">'+x[1]+'</p></div>').join("")+'</div>';
+}
 let lastR=null;
 function route(){
   const a=location.hash.replace(/^#\/?/,"").split("/").map(decodeURIComponent),r=a[0];
@@ -562,7 +584,7 @@ function route(){
     case"":vLanding();break;case"start":vStart(a.slice(1));break;case"home":vHome();break;case"login":vLogin();break;case"dash":vDash();break;case"journey":vJourney();break;case"practice":vPractice(a.slice(1));break;case"erp":vErp(a.slice(1));break;
     case"courses":vCourses();break;case"course":vCourse(a[1]);break;case"lesson":vLesson(a[1],a[2]);break;case"section":vSection(a[1]);break;case"quiz":vQuiz(a[1]);break;case"courses-admin":vLmsAdmin();break;case"trainees-admin":vTrainees();break;case"verify":vVerify(a[1]);break;case"confirm":vConfirm(a[1]);break;case"reset":vReset(a[1]);break;case"orgs-admin":vOrgsAdmin();break;case"org":vOrg();break;
     case"finance":vFinance();break;case"tests":vTests();break;case"test":vTest(a[1]);break;case"cert":vCert(a[1]);break;
-    case"plans":vPlans();break;case"admin":vAdmin();break;case"cases-admin":vCasesAdmin();break;case"settings":vSettings();break;default:vNotFound()
+    case"plans":vPlans();break;case"privacy":case"terms":case"subscription":vLegal(r);break;case"admin":vAdmin();break;case"cases-admin":vCasesAdmin();break;case"settings":vSettings();break;default:vNotFound()
   }
   if(typeof vbar==="function")vbar();
 }

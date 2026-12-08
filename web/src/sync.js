@@ -1,8 +1,26 @@
 /* ===== مزامنة تقدّم المتدرب مع الخادم =====
    الحفظ المحلي يبقى كما هو (يعمل دون اتصال). عند الدخول بحساب حقيقي: يُجلب تقدّم الحساب ويُدمج مع المحلي (اتحاد لا يُضيّع شيئًا)،
    ثم يُرفع. بعد ذلك كل حفظ يُرفع بعد لحظة. */
-const SYNC_KEYS=["prog","lessons","tests","nfq","lms","erp","start"];
-const SY={t:null,ready:false,busy:false,again:false,err:null};
+const SYNC_KEYS=["prog","lessons","tests","nfq","lms","erp","start","lrm","rst"];
+const SY={t:null,ready:false,busy:false,again:false,err:null,rev:0};
+/* الدروس: قيمة الإكمال وقت الإكمال، والإلغاء يترك «شاهد حذف» (lrm) بوقته، فيفوز الأحدث بين الجهازين ولا يعود المحذوف بعد المزامنة.
+   التصفير الكامل يسجّل P.rst.t؛ ومن لديه تصفير أحدث يُعتمد تقدّمه كاملًا ويُسقَط تقدّم الطرف الأقدم. */
+function lsDone(k){P.lessons=P.lessons||{};P.lessons[k]=Date.now();if(P.lrm)delete P.lrm[k]}
+function lsUndo(k){if(P.lessons)delete P.lessons[k];P.lrm=P.lrm||{};P.lrm[k]=Date.now()}
+function lsToggle(k){if(P.lessons&&P.lessons[k])lsUndo(k);else lsDone(k)}
+function syReset(){P.rst={t:Date.now()};P.lrm={}}
+const SY_RK=["prog","lessons","tests","nfq"];
+function syMergeAll(loc,srv){
+  const lr=(loc.rst||{}).t||0,sr=(srv.rst||{}).t||0;let L=loc,S=srv;
+  if(sr>lr){L=Object.assign({},loc);SY_RK.forEach(k=>delete L[k]);L.lrm={}}
+  else if(lr>sr){S=Object.assign({},srv);SY_RK.forEach(k=>delete S[k]);S.lrm={}}
+  const o={};
+  SYNC_KEYS.forEach(k=>{if(k==="lessons"||k==="lrm")return;const v=syMerge(L[k],S[k]);if(v!==undefined)o[k]=v});
+  const ls={},rm={},num=x=>typeof x==="number"?x:(x?1:0);
+  const ks=new Set([].concat(Object.keys(L.lessons||{}),Object.keys(S.lessons||{}),Object.keys(L.lrm||{}),Object.keys(S.lrm||{})));
+  ks.forEach(k=>{const d=Math.max(num((L.lessons||{})[k]),num((S.lessons||{})[k])),r=Math.max(num((L.lrm||{})[k]),num((S.lrm||{})[k]));if(d>r)ls[k]=d;else if(r)rm[k]=r});
+  o.lessons=ls;o.lrm=rm;
+  return o}
 function syMerge(a,b){
   if(a===undefined)return b;if(b===undefined)return a;
   if(typeof a==="number"&&typeof b==="number")return Math.max(a,b);
@@ -17,25 +35,32 @@ function syQueue(){
   if(!SY.ready||!syOn())return;
   clearTimeout(SY.t);SY.t=setTimeout(syPush,1200);
 }
-async function syPush(){
+async function syPush(n){
   if(!SY.ready||!syOn())return;
   if(SY.busy){SY.again=true;return}
   SY.busy=true;clearTimeout(SY.t);
-  try{await API.req("PUT","/api/progress",{data:syPick()});SY.err=null}catch(e){SY.err=e.message}
+  try{const r=await API.req("PUT","/api/progress",{data:syPick(),base:SY.rev});SY.rev=r.rev;SY.err=null}
+  catch(e){
+    if(e.status===409&&(n||0)<3){SY.busy=false;if(await syFetchMerge())return syPush((n||0)+1);return}   /* نسخة أحدث على الخادم: ادمجها ثم أعد الرفع */
+    SY.err=e.message}
   SY.busy=false;if(SY.again){SY.again=false;syQueue()}
 }
+/* يجلب نسخة الخادم ويدمجها محليًا؛ يرجع true عند النجاح */
+async function syFetchMerge(){
+  let r;try{r=await API.req("GET","/api/progress")}catch(e){SY.err=e.message;return false}
+  if(r.exists){const m=syMergeAll(syPick(),r.data);SYNC_KEYS.forEach(k=>{if(m[k]!==undefined)P[k]=m[k]})}
+  SY.rev=r.rev||0;
+  P.lms=P.lms||{watch:{},quiz:{},skip:{}};P.lms.quiz=(r.data.lms||{}).quiz||{};
+  if(r.plan)P.plan=r.plan;
+  try{localStorage.setItem(K2,JSON.stringify(P))}catch(e){}
+  return true}
 /* يرجع true إذا تغيّر شيء محليًا بعد الدمج */
 async function syPull(){
   SY.ready=false;
   if(!syOn())return false;
-  let r;try{r=await API.req("GET","/api/progress")}catch(e){SY.err=e.message;return false}
   const before=JSON.stringify(syPick())+P.plan+JSON.stringify((P.lms||{}).quiz||{});
-  const srvQuiz=(r.data.lms||{}).quiz||{};
-  if(r.exists)SYNC_KEYS.forEach(k=>{if(r.data[k]!==undefined)P[k]=syMerge(P[k],r.data[k])});
-  P.lms=P.lms||{watch:{},quiz:{},skip:{}};P.lms.quiz=srvQuiz;       /* نتائج الاختبارات يملكها الخادم: تُستبدل ولا تُدمج */
-  if(r.plan)P.plan=r.plan;
+  if(!await syFetchMerge())return false;
   P.ov=P.ov||{brand:"",price:{},hide:{}};
-  try{localStorage.setItem(K2,JSON.stringify(P))}catch(e){}
   SY.ready=true;SY.err=null;
   await syPush();
   return before!==JSON.stringify(syPick())+P.plan+JSON.stringify(P.lms.quiz);
@@ -43,7 +68,7 @@ async function syPull(){
 /* عند الخروج: يُرفع آخر ما فُعل ثم يُمسح التقدّم من هذا الجهاز كي لا يختلط بحساب آخر */
 async function syLogout(){
   if(syOn()){clearTimeout(SY.t);try{if(SY.ready)await API.req("PUT","/api/progress",{data:syPick()})}catch(e){}try{await API.req("POST","/api/logout",{})}catch(e){}
-    P.prog={};P.lessons={};P.tests={};P.nfq={};delete P.lms;delete P.erp;delete P.start}
+    P.prog={};P.lessons={};P.tests={};P.nfq={};P.lrm={};delete P.rst;delete P.lms;delete P.erp;delete P.start;SY.rev=0}
   const c=API.cfg();c.token=null;c.admin=false;c.org_admin=[];c.mail=false;c.verified=true;c.on=false;SY.ready=false;
 }
 addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&SY.ready&&syOn()){clearTimeout(SY.t);syPush()}});

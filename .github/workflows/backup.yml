@@ -3,7 +3,8 @@
 # الأسرار المطلوبة في Settings ▸ Secrets and variables ▸ Actions (لا تُكتب في أي ملف):
 #   ATP_ADMIN_DB        عنوان الاتصال المباشر بالقاعدة (دور يتجاوز RLS، بدون -pooler)
 #   ATP_BACKUP_PASSPHRASE   كلمة سر التشفير (احتفظ بها خارج GitHub، فبدونها لا يُفتح الملف)
-# الفك: openssl enc -d -aes-256-cbc -pbkdf2 -in atp-backup.dump.enc -out atp.dump  ثم  pg_restore --clean --if-exists -d <قاعدة> atp.dump
+# الفك والتحقق: انظر server/RESTORE.md. باختصار: تحقق أولًا من التوقيع atp-backup.dump.enc.hmac (يكشف أي تلاعب) ثم
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in atp-backup.dump.enc -out atp.dump  ثم  pg_restore --clean --if-exists -d <قاعدة> atp.dump
 name: backup-neon
 on:
   schedule:
@@ -40,10 +41,18 @@ jobs:
         run: |
           test -n "$P" || { echo "السر ATP_BACKUP_PASSPHRASE غير مضبوط"; exit 1; }
           f=$(ls backups/* | head -1)
-          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:P -in "$f" -out atp-backup.dump.enc
-          rm -rf backups
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:P -in "$f" -out atp-backup.dump.enc
+          # توقيع HMAC على الملف المشفَّر (تشفير ثم توقيع) بمفتاح مشتق مختلف: يكشف التلاعب أو التلف قبل الفك
+          openssl dgst -sha256 -mac HMAC -macopt "key:${P}|mac" -r atp-backup.dump.enc | cut -d' ' -f1 > atp-backup.dump.enc.hmac
+          test -s atp-backup.dump.enc.hmac
+          # تحقق فوري من الفك: يجب أن ينتج ملفًا يقرؤه pg_restore
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:P -in atp-backup.dump.enc -out /tmp/check.dump
+          /usr/lib/postgresql/18/bin/pg_restore --list /tmp/check.dump | grep -q "TABLE DATA public journal_lines"
+          rm -rf backups /tmp/check.dump
       - uses: actions/upload-artifact@v4
         with:
           name: atp-backup-encrypted
-          path: atp-backup.dump.enc
+          path: |
+            atp-backup.dump.enc
+            atp-backup.dump.enc.hmac
           retention-days: 30

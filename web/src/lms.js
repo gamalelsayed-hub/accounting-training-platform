@@ -118,7 +118,7 @@ function ownerBar(){return isOwner()?'<div class="row" style="margin:8px 0"><spa
 function vCourses(){
   if(!LMS.on||!LMS.secs.length){
     const cs=CONTENT.courses.filter(c=>!hidden(c));
-    $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">الدورات</h1><span class="chip gold">أسعار تجريبية للمراجعة</span></div>'+ownerBar()+'<p class="mut" style="margin:6px 0 16px">كل درس مرتبط بحالات عملية. الدرس الأول من كل دورة مفتوح للتجربة.</p><div class="grid g3">'+cs.map(courseCard).join("")+'</div>';return}
+    $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">الدورات</h1></div>'+ownerBar()+'<p class="mut" style="margin:6px 0 16px">كل درس مرتبط بحالات عملية. الدرس الأول من كل دورة مفتوح للتجربة.</p><div class="grid g3">'+cs.map(courseCard).join("")+'</div>';return}
   const loose=LMS.courses.filter(c=>c.section==null&&!hidden(c));
   $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">الدورات</h1></div>'+ownerBar()+
    LMS.secs.map(s=>'<section style="margin-top:22px"><div class="row sp"><h2><a href="#/section/'+s.nid+'" style="text-decoration:none;color:inherit">'+esc(s.title)+'</a>'+draftChip(s)+'</h2><span class="row">'+examBadge(s,s.nid)+'<a class="btn small" href="#/section/'+s.nid+'">عرض القسم</a></span></div>'+(s.desc?'<p class="mut" style="margin:4px 0 10px">'+esc(s.desc)+'</p>':"")+
@@ -171,7 +171,7 @@ function vLesson(cid,lid){
   }
   $("#app").innerHTML=h;
   const lg=$("#lg");if(lg&&matchMedia("(max-width:760px)").matches)lg.style.gridTemplateColumns="1fr";
-  if($("#fin")){$("#fin").onclick=()=>{if(P.lessons[l.id])delete P.lessons[l.id];else P.lessons[l.id]=1;saveP();vLesson(cid,lid)};lmsGateFinish(l);lmsBindVideo(l)}
+  if($("#fin")){$("#fin").onclick=()=>{lsToggle(l.id);saveP();vLesson(cid,lid)};lmsGateFinish(l);lmsBindVideo(l)}
 }
 
 /* ===== الاختبارات ===== */
@@ -250,9 +250,9 @@ async function finishQuiz(){
   LP().quiz["q"+Z.nid]={att:r.att,best:r.best,pass:r.passed_ever,date:new Date().toISOString().slice(0,10)};
   let skipped=false;
   if(pass){
-    if(n.kind==="lesson"&&n.data.unlock_on_pass!==false){const k=n.data.key||"n"+n.id;P.lessons[k]=1}
-    if(n.kind==="course"&&n.data.skip){const c=LMS.courses.find(x=>x.nid===n.id);if(c){c.lessons.forEach(l=>{if(!P.lessons[l.id])P.lessons[l.id]=1});LP().skip[c.id]=1;skipped=true}}
-    if(n.kind==="section"&&n.data.skip){const s=LMS.secs.find(x=>x.nid===n.id);if(s)s.courses.forEach(c=>{c.lessons.forEach(l=>{if(!P.lessons[l.id])P.lessons[l.id]=1});LP().skip[c.id]=1});skipped=true}
+    if(n.kind==="lesson"&&n.data.unlock_on_pass!==false){const k=n.data.key||"n"+n.id;lsDone(k)}
+    if(n.kind==="course"&&n.data.skip){const c=LMS.courses.find(x=>x.nid===n.id);if(c){c.lessons.forEach(l=>{if(!P.lessons[l.id])lsDone(l.id)});LP().skip[c.id]=1;skipped=true}}
+    if(n.kind==="section"&&n.data.skip){const s=LMS.secs.find(x=>x.nid===n.id);if(s)s.courses.forEach(c=>{c.lessons.forEach(l=>{if(!P.lessons[l.id])lsDone(l.id)});LP().skip[c.id]=1});skipped=true}
   }
   saveP();
   if(pass&&(r.skip||n.kind==="lesson"||n.kind==="topic"))loadLms().then(()=>{});          /* يفتح ما قُفل بهذا النجاح */

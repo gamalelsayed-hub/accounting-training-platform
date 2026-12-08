@@ -21,7 +21,7 @@ const API={
     catch(e){throw new Error("تعذر الاتصال بالخادم: "+((c.base||location.origin)))}
     let j={};try{j=await r.json()}catch(e){}
     if(r.status===401&&c.token){c.token=null;c.on=false;saveP()}
-    if(!r.ok)throw new Error(j.error||("خطأ من الخادم ("+r.status+")"));
+    if(!r.ok){const er=new Error(j.error||("خطأ من الخادم ("+r.status+")"));er.status=r.status;throw er}
     return j;
   },
   co(p){return"/api/companies/"+this.cfg().cid+p},
