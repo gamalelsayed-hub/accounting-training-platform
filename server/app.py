@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse, Response
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import ratelimit, statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, orgs, emailv, opening_add
+from . import seo, ratelimit, statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, orgs, emailv, opening_add
 from .core import Err, Scope
 from .db import RetryError
 
@@ -525,7 +525,18 @@ def make_app(db_path=None):
     page_path = os.path.join(os.path.dirname(__file__), "..", "web", "accounting-training.html")
 
     async def page(req):
-        return HTMLResponse(open(page_path, encoding="utf-8").read())
+        return HTMLResponse(seo.home(open(page_path, encoding="utf-8").read(), site(req)))
+
+    def legal_route(key):
+        async def f(req):
+            return HTMLResponse(seo.legal_page(key, site(req)), headers={"Cache-Control": "public, max-age=3600"})
+        return f
+
+    async def robots_txt(req):
+        return Response(seo.robots(site(req)), media_type="text/plain")
+
+    async def sitemap_xml(req):
+        return Response(seo.sitemap(site(req)), media_type="application/xml")
 
     pwa_dir = os.path.join(os.path.dirname(__file__), "..", "web", "pwa")
     PWA = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript", "icon-192.png": "image/png", "icon-512.png": "image/png", "icon-maskable-512.png": "image/png"}
@@ -548,6 +559,9 @@ def make_app(db_path=None):
     app = Starlette(middleware=mw, routes=[
         Route("/", page),
         Route("/healthz", healthz),
+        Route("/robots.txt", robots_txt),
+        Route("/sitemap.xml", sitemap_xml),
+        *[Route(p, legal_route(k)) for k, p in seo.PAGES.items()],
         Route("/{name:str}", pwa_file),
         Route("/api/companies/{cid}/docs/{kind}", docs, methods=["GET", "POST"]),
         Route("/api/companies/{cid}/docs/{kind}/{did}", doc_one),
