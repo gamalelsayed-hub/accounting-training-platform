@@ -96,6 +96,21 @@ class T(unittest.TestCase):
         self.assertIn("trade-1", {l["data"]["key"] for l in lessons})
         self.assertEqual([c["data"]["price"] for c in courses if c["data"]["key"] == "trade"], [249.0])
 
+    def test_import_pack_fin1_is_idempotent_draft(self):
+        self.assertIn(self.u.call("POST", "/api/admin/lms/pack", {"pack": "fin1"})[0], (401, 403))
+        self.assertEqual(self.o.call("POST", "/api/admin/lms/pack", {"pack": "x"})[0], 422)
+        r = self.o.call("POST", "/api/admin/lms/pack", {"pack": "fin1"})[1]
+        self.assertEqual((r["imported"], r["lessons"]), (1, 9))
+        self.assertEqual(self.pub(), [])                                    # مسودة
+        r2 = self.o.call("POST", "/api/admin/lms/pack", {"pack": "fin1"})[1]; self.assertEqual((r2["imported"], r2["skipped"]), (0, 1))
+        nodes = self.o.call("GET", "/api/admin/lms")[1]["nodes"]
+        self.assertEqual([n["kind"] for n in nodes].count("topic"), 3); self.assertEqual([n["kind"] for n in nodes].count("lesson"), 9)
+        c = [n for n in nodes if n["kind"] == "course"][0]
+        self.assertTrue(c["data"]["free"]); self.assertEqual(len(c["data"]["exam"]["questions"]), 11); self.assertFalse(c["active"])
+        les = [n for n in nodes if n["kind"] == "lesson"][0]                # قابلة للتعديل كأي درس
+        r3 = self.o.call("PUT", "/api/admin/lms/%d" % les["id"], {"title": "عنوان معدّل", "data": dict(les["data"], video="https://youtu.be/dQw4w9WgXcQ", body=["فقرة جديدة"])})
+        self.assertEqual(r3[0], 200); self.assertEqual(r3[1]["title"], "عنوان معدّل"); self.assertEqual(r3[1]["data"]["body"], ["فقرة جديدة"])
+
     def test_trainee_gets_exam_metadata_without_questions(self):
         co = self.mk("course", "د", None, {"exam": EXAM}, active=True)
         n = [x for x in self.pub() if x["id"] == co][0]

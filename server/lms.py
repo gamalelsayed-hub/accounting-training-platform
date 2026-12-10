@@ -264,3 +264,33 @@ def import_legacy(db, user, b):
         added += 1
     audit(db, None, user["id"], "lms.import", {"courses": added}); db.commit()
     return {"imported": added, "skipped": len(legacy) - added}
+
+
+PACKS = {"fin1": "finance_level1.json"}
+
+
+def import_pack(db, user, b):
+    """يستورد حزمة دورة جاهزة من server/packs (دورة ← مواضيع ← دروس + اختبار). يتخطى ما نُقل من قبل (بمفتاح الدورة).
+    تدخل مسودة لا يراها المتدربون حتى ينشرها المالك، إلا لو publish=True."""
+    name = b.get("pack")
+    if name not in PACKS:
+        raise Err(422, "حزمة غير معروفة")
+    pk = json.load(open(os.path.join(os.path.dirname(__file__), "packs", PACKS[name]), encoding="utf-8"))
+    if any(n["kind"] == "course" and n["data"].get("key") == pk["key"] for n in list_all(db)):
+        return {"imported": 0, "skipped": 1}
+    pub = 1 if b.get("publish") is True else 0
+    cd = validate_data(db, "course", dict(pk["course"], key=pk["key"]))
+    cid = ins(db, "INSERT INTO lms_nodes(kind,parent_id,title,sort,active,data,created_by) VALUES('course',NULL,?,?,?,?,?)",
+              (_s(pk["course"]["title"], 160, "العنوان", True), _next_sort(db, None), pub, json.dumps(cd, ensure_ascii=False), user["id"]))
+    nl = 0
+    for ti, t in enumerate(pk["topics"], 1):
+        td = validate_data(db, "topic", {"desc": t.get("desc", "")})
+        tid = ins(db, "INSERT INTO lms_nodes(kind,parent_id,title,sort,active,data,created_by) VALUES('topic',?,?,?,?,?,?)",
+                  (cid, _s(t["title"], 160, "عنوان الموضوع", True), ti * 10, pub, json.dumps(td, ensure_ascii=False), user["id"]))
+        for k, l in enumerate(t["lessons"], 1):
+            ld = validate_data(db, "lesson", l)
+            db.execute("INSERT INTO lms_nodes(kind,parent_id,title,sort,active,data,created_by) VALUES('lesson',?,?,?,?,?,?)",
+                       (tid, _s(l["title"], 160, "عنوان الدرس", True), k * 10, pub, json.dumps(ld, ensure_ascii=False), user["id"]))
+            nl += 1
+    audit(db, None, user["id"], "lms.pack", {"pack": name, "lessons": nl}); db.commit()
+    return {"imported": 1, "skipped": 0, "lessons": nl}

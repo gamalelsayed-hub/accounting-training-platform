@@ -293,6 +293,11 @@ def make_app(db_path=None):
         return lms.import_legacy(db, u, await body(req))
 
     @h
+    async def adm_lms_pack(req):
+        u = admin_user(req)
+        return lms.import_pack(db, u, await body(req))
+
+    @h
     async def tmpl(req):
         user(req); return {"templates": core.templates()}
 
@@ -623,6 +628,7 @@ def make_app(db_path=None):
         Route("/api/admin/progress", adm_progress, methods=["GET"]),
         Route("/api/admin/lms", adm_lms, methods=["GET", "POST"]),
         Route("/api/admin/lms/import", adm_lms_import, methods=["POST"]),
+        Route("/api/admin/lms/pack", adm_lms_pack, methods=["POST"]),
         Route("/api/admin/lms/{nid:int}", adm_lms_node, methods=["PUT", "DELETE"]),
         Route("/api/admin/lms/{nid:int}/move", adm_lms_move, methods=["POST"]),
         Route("/api/case-overrides", pub_overrides),
