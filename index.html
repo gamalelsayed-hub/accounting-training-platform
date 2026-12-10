@@ -3102,7 +3102,7 @@ function laTree(n,depth){
 function laList(){
   const secs=laKids(null,"section"),loose=laKids(null,"course"),hasCourses=LA.nodes.some(n=>n.kind==="course");
   $("#app").innerHTML='<div class="row sp"><h1 style="font-size:30px">إدارة الدورات</h1><span class="chip gold">مدير المنصة</span></div>'+laTabs+
-   '<div class="row" style="margin-top:12px"><button class="btn pri" data-la="new" data-k="section">+ قسم</button><button class="btn" data-la="new" data-k="course">+ دورة</button>'+(hasCourses?"":'<button class="btn gold" id="la-imp">نقل الدورات الحالية (9) لأعدّلها</button>')+'<a class="btn" href="#/courses">معاينة صفحة الدورات</a></div>'+
+   '<div class="row" style="margin-top:12px"><button class="btn pri" data-la="new" data-k="section">+ قسم</button><button class="btn" data-la="new" data-k="course">+ دورة</button>'+(hasCourses?"":'<button class="btn gold" id="la-imp">نقل الدورات الحالية (9) لأعدّلها</button>')+(LA.nodes.some(n=>n.kind==="course"&&n.data.key==="fin1")?"":'<button class="btn gold" id="la-pack">+ كورس «المالية لغير الماليين ١» (مسودة جاهزة)</button>')+'<a class="btn" href="#/courses">معاينة صفحة الدورات</a></div>'+
    '<div class="card" style="margin-top:14px"><p class="mut small">القسم يشبه قائمة تشغيل: يجمع دورات ويمكن أن يكون له اختبار نهائي مستقل. الدورة تحوي مواضيع (الفهرس) ودروسًا، ولكل مستوى اختبار اختياري. المسودة لا يراها غيرك حتى تنشرها، ولا يظهر الابن إن كان أبوه مسودة.</p></div>'+
    '<div class="card" style="margin-top:14px;padding:6px 18px" id="la-tree">'+(secs.length||loose.length?secs.map(s=>laTree(s,0)).join("")+(loose.length?'<div class="mut small" style="padding:10px 0 2px">دورات بلا قسم</div>'+loose.map(c=>laTree(c,0)).join(""):""):'<p class="mut" style="padding:12px 0">لا دورات بعد. اضغط «+ قسم» أو «+ دورة»'+(hasCourses?"":"، أو انقل الدورات الحالية لتعدّلها")+'.</p>')+'</div><div id="la-msg" style="margin-top:10px" role="alert"></div>';
   const refresh=async()=>{LA.nodes=(await API.req("GET","/api/admin/lms")).nodes;await loadLms();laList()};
@@ -3116,6 +3116,7 @@ function laList(){
     else if(a==="tg")run(()=>API.req("PUT","/api/admin/lms/"+id,{active:b.dataset.v==="1"}));
     else if(a==="del"){const n=LA.nodes.find(x=>x.id===id);if(confirm("حذف «"+n.title+"» وكل ما بداخله؟ لا يمكن التراجع."))run(()=>API.req("DELETE","/api/admin/lms/"+id))}
   });
+  if($("#la-pack"))$("#la-pack").onclick=()=>run(async()=>{const r=await API.req("POST","/api/admin/lms/pack",{pack:"fin1"});return'<div class="msg ok">أُضيف الكورس كمسودة ('+(r.lessons||0)+' دروس). راجعه وأضف روابط الفيديو ثم انشره.</div>'});
   if($("#la-imp"))$("#la-imp").onclick=()=>run(async()=>{const r=await API.req("POST","/api/admin/lms/import",{publish:true});return'<div class="msg ok">نُقلت '+r.imported+' دورات. تقدّم المتدربين محفوظ، وتستطيع الآن تعديل كل شيء.</div>'});
 }
 
