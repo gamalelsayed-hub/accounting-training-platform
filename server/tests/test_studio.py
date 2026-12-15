@@ -88,6 +88,15 @@ class T(unittest.TestCase):
         self.assertEqual(self.s.call("POST", f"/api/studio/v1/courses/{self.tp}/lessons", LESSON)[0], 404)
         self.assertEqual(self.s.call("POST", "/api/studio/v1/uploads", {"fileName": "a.mp4"})[0], 501)
 
+    def test_video_link_only_for_signed_in(self):
+        lid = int(self.s.call("POST", f"/api/studio/v1/courses/{self.co}/lessons", dict(LESSON, topicId=str(self.tp)))[1]["id"])
+        self.o.call("PUT", f"/api/admin/lms/{lid}", {"active": True})
+        anon = [n for n in Client(self.app).call("GET", "/api/lms", token=None)[1]["nodes"] if n["id"] == lid][0]
+        self.assertNotIn("video", anon["data"]); self.assertTrue(anon["data"]["_vlogin"])
+        self.assertNotIn("youtu", str(anon))
+        me = [n for n in self.u.call("GET", "/api/lms")[1]["nodes"] if n["id"] == lid][0]
+        self.assertEqual(me["data"]["video"], LESSON["youtubeUrl"]); self.assertNotIn("_vlogin", me["data"])
+
     def call_idem(self, path, k):
         from server.tests.test_phase1 import Client as C
         import asyncio, json
