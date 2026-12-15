@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13", cache: pip }
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt httpx2   # httpx2: starlette.testclient في اختبارات الخادم فقط
       - name: الواجهة المبنية مطابقة للمصادر
         run: |
           python3 web/src/build.py
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13", cache: pip }
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt httpx2   # httpx2: starlette.testclient في اختبارات الخادم فقط
       - name: تشغيل PostgreSQL محلي
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libpq5 postgresql >/dev/null
