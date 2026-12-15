@@ -19,3 +19,10 @@ Starlette + SQLite عبر طبقة مستودع (`core.py`). تشغيل: `ATP_SE
 ## المرحلة 8 (تصنيف التدفق النقدي والواجهة)
 `cashflow_rules` (بادئة حساب ← تشغيلي/استثماري/تمويلي) لكل شركة؛ الافتراضي في `statements.CF_DEFAULT` والتعديل عبر `PUT /api/companies/{id}/cashflow-rules` (`{"rules":[…]}` أو `{"reset":true}`). `reports/cash-movement` يعيد `classified` و`classification_rules`. اختبارات: `test_cashflow.py` و`python3 -m server.tests.ui_custom` (نقل السندات والقيود إلى «الحسابات»، تخصيص اختصارات الرئيسية، محرر القواعد، تحسينات النماذج).
 التجهيز للإنتاج: `server/prod.py` (اشتقاق عنوان التطبيق)، `server/bootstrap_pg.py` (تهيئة آمنة للتكرار)، `server/backup.py` (نسخ مع تحقق)، `Dockerfile` و`render.yaml`؛ التفاصيل في `docs/deploy_render.md`. اختبارات: `test_prod.py`.
+
+## ربط استوديو المحاضرات (`/api/studio/v1`)
+- المدير يُنشئ «مفتاح استوديو» من لوحة الدورات (`POST /api/admin/studio-keys`)؛ يظهر مرة واحدة ويُحفظ مُجزّأً (`studio_keys`)، ويُلغى بـ`DELETE /api/admin/studio-keys/{id}`. المفتاح لا يفتح غير مسارات الاستوديو، وجلسة المتصفح لا تفتحها. يتوقف المفتاح تلقائيًا إن لم يعد صاحبه مديرًا.
+- `GET /me` و`GET /courses` (مع مواضيع كل دورة) و`GET /courses/{id}/lessons` و`POST /courses/{id}/lessons` (يقبل `Idempotency-Key` و`topicId`) و`PUT /lessons/{id}`.
+- كل درس يضيفه أو يحدّثه الاستوديو يُحفظ **مسودة**؛ النشر من لوحة الدورات. التحديث يحفظ حقول المدير (الحالات، الاختبار، المجانية، نسبة المشاهدة، المفتاح).
+- لا رفع ملفات: الاستضافة المجانية لا تحفظ الفيديو. الاستوديو يرفعه على يوتيوب غير مُدرج ويرسل `youtubeUrl`/`videoUrl`؛ `POST /uploads` يعيد 501. الوصف والملخص يصبحان فقرات الدرس، والفصول فقرة «فصول الفيديو»، والمدة بالدقائق.
+- اختبارات: `test_studio.py`، والواجهة `python3 -m server.tests.ui_studio`.

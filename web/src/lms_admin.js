@@ -33,6 +33,7 @@ function laList(){
    '<div class="row" style="margin-top:12px"><button class="btn pri" data-la="new" data-k="section">+ قسم</button><button class="btn" data-la="new" data-k="course">+ دورة</button>'+(hasCourses?"":'<button class="btn gold" id="la-imp">نقل الدورات الحالية (9) لأعدّلها</button>')+(LA.nodes.some(n=>n.kind==="course"&&n.data.key==="fin1")?"":'<button class="btn gold" id="la-pack">+ كورس «المالية لغير الماليين ١» (مسودة جاهزة)</button>')+'<a class="btn" href="#/courses">معاينة صفحة الدورات</a></div>'+
    '<div class="card" style="margin-top:14px"><p class="mut small">القسم يشبه قائمة تشغيل: يجمع دورات ويمكن أن يكون له اختبار نهائي مستقل. الدورة تحوي مواضيع (الفهرس) ودروسًا، ولكل مستوى اختبار اختياري. المسودة لا يراها غيرك حتى تنشرها، ولا يظهر الابن إن كان أبوه مسودة.</p></div>'+
    '<div class="card" style="margin-top:14px;padding:6px 18px" id="la-tree">'+(secs.length||loose.length?secs.map(s=>laTree(s,0)).join("")+(loose.length?'<div class="mut small" style="padding:10px 0 2px">دورات بلا قسم</div>'+loose.map(c=>laTree(c,0)).join(""):""):'<p class="mut" style="padding:12px 0">لا دورات بعد. اضغط «+ قسم» أو «+ دورة»'+(hasCourses?"":"، أو انقل الدورات الحالية لتعدّلها")+'.</p>')+'</div><div id="la-msg" style="margin-top:10px" role="alert"></div>';
+  $("#app").insertAdjacentHTML("beforeend",'<div class="card" style="margin-top:14px" id="la-studio"></div>');
   const refresh=async()=>{LA.nodes=(await API.req("GET","/api/admin/lms")).nodes;await loadLms();laList()};
   const run=async fn=>{try{const note=await fn();await refresh();if(note)$("#la-msg").innerHTML=note}catch(e){$("#la-msg").innerHTML=errBox(e)}};
   document.querySelectorAll("[data-la]").forEach(b=>b.onclick=()=>{
@@ -46,6 +47,22 @@ function laList(){
   });
   if($("#la-pack"))$("#la-pack").onclick=()=>run(async()=>{const r=await API.req("POST","/api/admin/lms/pack",{pack:"fin1"});return'<div class="msg ok">أُضيف الكورس كمسودة ('+(r.lessons||0)+' دروس). راجعه وأضف روابط الفيديو ثم انشره.</div>'});
   if($("#la-imp"))$("#la-imp").onclick=()=>run(async()=>{const r=await API.req("POST","/api/admin/lms/import",{publish:true});return'<div class="msg ok">نُقلت '+r.imported+' دورات. تقدّم المتدربين محفوظ، وتستطيع الآن تعديل كل شيء.</div>'});
+  laStudio();
+}
+
+/* ---- ربط استوديو المحاضرات: مفتاح يلصقه المدير في البرنامج ليضيف الدروس مسودات ---- */
+async function laStudio(shown){
+  const box=$("#la-studio");if(!box)return;
+  let keys=[];try{keys=(await API.req("GET","/api/admin/studio-keys")).keys}catch(e){if(box.isConnected)box.innerHTML=errBox(e);return}
+  if(!box.isConnected)return;                     /* أُعيد رسم الصفحة أثناء التحميل */
+  const q=x=>box.querySelector(x);
+  box.innerHTML='<h3>ربط استوديو المحاضرات</h3><p class="mut small" style="margin-top:6px">أنشئ مفتاحًا وألصقه في البرنامج - الإعدادات، منصة جمال إتقان. البرنامج يرفع الفيديو على يوتيوب غير مُدرج ثم يضيف الدرس هنا <b>مسودة</b>، وأنت تراجعه وتنشره. المفتاح لا يفتح غير إضافة الدروس وتحديثها، وتقدر تلغيه في أي وقت.</p>'+
+   (shown?'<div class="msg ok" style="margin-top:10px">انسخ المفتاح الآن، لن يظهر مرة أخرى:<div class="row" style="margin-top:6px"><input id="st-tok" dir="ltr" readonly value="'+esc(shown)+'" style="flex:1"><button class="btn small" id="st-copy">نسخ</button></div></div>':"")+
+   (keys.length?keys.map(k=>'<div class="row sp" style="padding:8px 0;border-bottom:1px solid var(--line)"><span><b>'+esc(k.name)+'</b> <span class="mut small" dir="ltr">'+esc(k.hint)+'</span><br><span class="mut small">آخر استخدام: '+esc(k.last_used||"لم يُستخدم بعد")+'</span></span><button class="btn small" data-stk="'+k.id+'">إلغاء المفتاح</button></div>').join(""):'<p class="mut small" style="margin-top:8px">لا مفاتيح بعد.</p>')+
+   '<div class="row" style="margin-top:10px"><input id="st-name" placeholder="اسم الجهاز، مثل لابتوب البيت" style="flex:1;min-width:180px"><button class="btn pri" id="st-new">مفتاح جديد</button></div><div id="st-msg"></div>';
+  q("#st-new").onclick=async()=>{try{const r=await API.req("POST","/api/admin/studio-keys",{name:q("#st-name").value});laStudio(r.token)}catch(e){q("#st-msg").innerHTML=errBox(e)}};
+  if(q("#st-copy"))q("#st-copy").onclick=()=>{const i=q("#st-tok");i.select();try{navigator.clipboard.writeText(i.value)}catch(e){document.execCommand("copy")}q("#st-copy").textContent="تم النسخ"};
+  box.querySelectorAll("[data-stk]").forEach(b=>b.onclick=async()=>{if(!confirm("إلغاء هذا المفتاح؟ البرنامج المرتبط به سيتوقف عن الإضافة."))return;try{await API.req("DELETE","/api/admin/studio-keys/"+b.dataset.stk);laStudio()}catch(e){q("#st-msg").innerHTML=errBox(e)}});
 }
 
 /* ---- النموذج ---- */

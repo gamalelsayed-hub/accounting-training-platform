@@ -5,7 +5,7 @@ from starlette.responses import JSONResponse, HTMLResponse, Response
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Route
-from . import seo, ratelimit, statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, orgs, emailv, opening_add
+from . import seo, ratelimit, statements, core, ledger, stock, purchase, sales, daycheck, reports, cases_admin, days_admin, lms, progress, quiz, orgs, emailv, opening_add, studio
 from .core import Err, Scope
 from .db import RetryError
 
@@ -296,6 +296,48 @@ def make_app(db_path=None):
     async def adm_lms_pack(req):
         u = admin_user(req)
         return lms.import_pack(db, u, await body(req))
+
+    # ---- ربط استوديو المحاضرات: مفاتيح من لوحة المدير، ومسارات /api/studio/v1 بالمفتاح وحده
+    @h
+    async def adm_studio_keys(req):
+        u = admin_user(req)
+        if req.method == "POST":
+            return studio.create_key(db, u, await body(req))
+        return {"keys": studio.list_keys(db)}
+
+    @h
+    async def adm_studio_key(req):
+        u = admin_user(req)
+        return studio.revoke_key(db, u, int(req.path_params["kid"]))
+
+    @h
+    async def st_me(req):
+        return studio.me(db, studio.auth(db, tok(req)))
+
+    @h
+    async def st_courses(req):
+        studio.auth(db, tok(req))
+        try:
+            page = int(req.query_params.get("page") or 1)
+        except ValueError:
+            page = 1
+        return studio.courses(db, page)
+
+    @h
+    async def st_lessons(req):
+        u = studio.auth(db, tok(req)); cid = req.path_params["cid"]
+        if req.method == "POST":
+            return studio.create_lesson(db, u, cid, await body(req), req.headers.get("idempotency-key"))
+        return studio.lessons(db, cid)
+
+    @h
+    async def st_lesson(req):
+        u = studio.auth(db, tok(req))
+        return studio.update_lesson(db, u, req.path_params["lid"], await body(req))
+
+    @h
+    async def st_uploads(req):
+        raise Err(501, "المنصة لا تستقبل ملفات الفيديو؛ ارفع الفيديو على يوتيوب غير مُدرج ثم أرسل رابطه مع الدرس")
 
     @h
     async def tmpl(req):
@@ -631,6 +673,13 @@ def make_app(db_path=None):
         Route("/api/admin/lms/pack", adm_lms_pack, methods=["POST"]),
         Route("/api/admin/lms/{nid:int}", adm_lms_node, methods=["PUT", "DELETE"]),
         Route("/api/admin/lms/{nid:int}/move", adm_lms_move, methods=["POST"]),
+        Route("/api/admin/studio-keys", adm_studio_keys, methods=["GET", "POST"]),
+        Route("/api/admin/studio-keys/{kid:int}", adm_studio_key, methods=["DELETE"]),
+        Route("/api/studio/v1/me", st_me),
+        Route("/api/studio/v1/courses", st_courses),
+        Route("/api/studio/v1/courses/{cid}/lessons", st_lessons, methods=["GET", "POST"]),
+        Route("/api/studio/v1/lessons/{lid}", st_lesson, methods=["PUT"]),
+        Route("/api/studio/v1/uploads", st_uploads, methods=["POST"]),
         Route("/api/case-overrides", pub_overrides),
         Route("/api/admin/case-overrides", adm_overrides),
         Route("/api/admin/case-overrides/{act}/{code}", adm_override, methods=["PUT", "DELETE"]),
