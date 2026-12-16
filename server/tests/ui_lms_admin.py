@@ -63,9 +63,10 @@ def main():
             tr.reload(); tr.wait_for_selector(".card"); ok("draft_section_hidden", "فهم القوائم المالية" not in tr.inner_text("#app"))
             own.locator(".la-row", has_text="للمبتدئين غير الماليين").locator('[data-la="tg"]').click(); own.wait_for_function("document.querySelectorAll('#la-tree .chip.ok').length>=1 && !document.querySelector('.la-row [data-la=tg][data-v=\"1\"]') || true")
             tr.reload(); tr.wait_for_selector("text=فهم القوائم المالية"); ok("published_section_visible", "للمبتدئين غير الماليين" in tr.inner_text("#app"))
-            # المتدرب يفتح الدرس وفيه فيديو وشرط مشاهدة، وزر الإنهاء مقفل حتى المشاهدة (لا إنترنت في الاختبار => بديل التضمين دون شرط)
+            # الزائر يفتح الدرس: النص ظاهر والفيديو للمسجّلين فقط (المشغّل نفسه في ui_studio)
             tr.click("text=فهم القوائم المالية"); tr.wait_for_selector("text=ما هي قائمة الدخل"); tr.click("text=ما هي قائمة الدخل"); tr.wait_for_selector("#fin")
-            ok("lesson_has_body_and_video_area", "فقرة أولى" in tr.inner_text("#app") and tr.locator("#yt, .vid iframe").count() >= 1)
+            ok("lesson_has_body_and_video_area", "فقرة أولى" in tr.inner_text("#app") and tr.locator(".vid-login").count() == 1)      # الزائر: دعوة للدخول بدل الفيديو
+            ok("visitor_never_gets_video_link", "dQw4w9WgXcQ" not in tr.content())
             # ترتيب: تقديم القسم لأعلى لا يكسر الشجرة
             n0 = own.locator(".la-row").count()
             own.click('[data-la="down"] >> nth=0'); own.wait_for_selector(".la-row")

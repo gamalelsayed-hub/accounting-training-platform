@@ -521,6 +521,15 @@ footer{padding:40px 0 28px;margin-top:20px;border-top:1px solid rgba(255,255,255
 .vid.yt{padding:0;background:#000;display:block;overflow:hidden}.vid.yt iframe,.vid.yt video,.vid.yt #yt{width:100%;height:100%;border:0;display:block}
 body.sys[data-sys="dark"] .chip.gold{background:rgba(167,139,250,.16);color:#d9ccff}
 
+/* مشغّل الدروس: أزرارنا تحت صورة يوتيوب (لا شيء فوقها) */
+.pv{outline:none}.pv .vid.yt{border-radius:var(--r) var(--r) 0 0}
+.pv-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#0b1430;border:1px solid rgba(227,194,119,.3);border-top:0;border-radius:0 0 var(--r) var(--r);color:#fff}
+.pv-bar input[type=range]{accent-color:#e3c277}#pv-seek{flex:1;min-width:60px}#pv-vol{width:70px}
+.pv-b{background:none;border:0;color:#fff;font-size:16px;cursor:pointer;padding:4px 6px;min-width:30px}.pv-t{font-size:12px;font-variant-numeric:tabular-nums;opacity:.85}
+.pv-bar select{background:#13306b;color:#fff;border:0;border-radius:6px;padding:3px}
+.pv:fullscreen{display:flex;flex-direction:column;background:#000}.pv:fullscreen .vid.yt{flex:1;aspect-ratio:auto;border-radius:0}.pv:fullscreen .pv-bar{border-radius:0}
+@media (max-width:560px){#pv-vol,#pv-mute{display:none}}
+
 </style>
 </head>
 <body>
@@ -2798,7 +2807,7 @@ function lmsBuild(nodes,adm){
   const by={};nodes.forEach(n=>{by[n.id]=n;n.kids=[]});
   nodes.forEach(n=>{if(n.parent_id!=null&&by[n.parent_id])by[n.parent_id].kids.push(n)});
   const kids=(n,k)=>n.kids.filter(x=>x.kind===k);
-  const mkLesson=(n,c,tp)=>({nid:n.id,id:n.data.key||"n"+n.id,title:n.title,min:n.data.min||0,body:n.data.body||[],cases:n.data.cases||[],free:!!n.data.free,video:n.data.video||"",watch:n.data.watch||0,
+  const mkLesson=(n,c,tp)=>({nid:n.id,id:n.data.key||"n"+n.id,title:n.title,min:n.data.min||0,body:n.data.body||[],cases:n.data.cases||[],free:!!n.data.free,video:n.data.video||"",vlogin:!!n.data._vlogin,watch:n.data.watch||0,
     exam:n.data.exam||null,unlock:n.data.unlock_on_pass!==false,lk:n.data._lk||"",draft:!n.active,topic:tp,course:c});
   const courses=nodes.filter(n=>n.kind==="course").map(n=>{
     const d=n.data,c={nid:n.id,id:d.key||"n"+n.id,title:n.title,desc:d.desc||"",price:d.price||0,level:d.level||"beginner",free:!!d.free,co:d.co||"trade",lock:d.lock||"none",
@@ -2847,12 +2856,37 @@ function lmsGateFinish(l){
   b.disabled=!ok;if($("#wneed"))$("#wneed").style.display=ok?"none":"";
 }
 function lmsVideo(l){
+  if(l.vlogin)return'<div class="vid vid-login"><div><b style="font-size:18px">سجّل الدخول لمشاهدة الفيديو</b><p style="opacity:.8;margin:6px 0 12px">الفيديوهات متاحة للمتدربين المسجّلين فقط.</p><a class="btn pri" href="#/login">دخول أو إنشاء حساب</a></div></div>';
   if(!l.video)return'<div class="vid"><div><b style="font-size:18px">مكان فيديو الشرح</b><p style="opacity:.8;margin-top:6px">يُسجَّل الفيديو بعد اعتماد المحتوى، ثم يظهر هنا.</p></div></div>';
   const y=ytId(l.video),v=vmId(l.video);
-  if(y)return'<div class="vid yt"><div id="yt"></div></div>';
+  /* يوتيوب: مشغّل بلا أزرار يوتيوب ولا اقتراحات، وأزرارنا تحت الصورة (لا شيء فوق المشغّل التزامًا بشروط يوتيوب) */
+  if(y)return'<div class="pv" id="pv" oncontextmenu="return false"><div class="vid yt"><div id="yt"></div></div><div class="pv-bar" dir="ltr">'+
+    '<button class="pv-b" id="pv-play" aria-label="تشغيل">▶</button><span class="pv-t" id="pv-cur">0:00</span>'+
+    '<input type="range" id="pv-seek" min="0" max="1000" value="0" aria-label="موضع الفيديو"><span class="pv-t" id="pv-dur">0:00</span>'+
+    '<button class="pv-b" id="pv-mute" aria-label="كتم الصوت">🔊</button><input type="range" id="pv-vol" min="0" max="100" value="100" aria-label="مستوى الصوت">'+
+    '<select id="pv-rate" aria-label="السرعة"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>'+
+    '<button class="pv-b" id="pv-fs" aria-label="ملء الشاشة">⛶</button></div></div>';
   if(v)return'<div class="vid yt"><iframe src="https://player.vimeo.com/video/'+v+'" allow="autoplay; fullscreen" allowfullscreen title="'+esc(l.title)+'"></iframe></div>';
-  if(isFile(l.video))return'<div class="vid yt"><video id="vf" controls playsinline src="'+esc(l.video)+'"></video></div>';
+  if(isFile(l.video))return'<div class="vid yt" oncontextmenu="return false"><video id="vf" controls controlslist="nodownload" disablepictureinpicture playsinline src="'+esc(l.video)+'"></video></div>';
   return'<div class="card"><a class="btn" href="'+esc(l.video)+'" target="_blank" rel="noopener">افتح الفيديو</a></div>';
+}
+const pvTime=t=>{t=Math.max(0,Math.floor(t||0));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),x=String(t%60).padStart(2,"0");return h?h+":"+String(m).padStart(2,"0")+":"+x:m+":"+x};
+function pvControls(p){
+  const $p=id=>document.getElementById(id);let drag=false;
+  const draw=()=>{if(!$p("pv-play"))return;let d=0,c=0,st=-1;try{d=p.getDuration()||0;c=p.getCurrentTime()||0;st=p.getPlayerState()}catch(e){}
+    $p("pv-play").textContent=st===1||st===3?"❚❚":"▶";$p("pv-play").setAttribute("aria-label",st===1?"إيقاف مؤقت":"تشغيل");
+    $p("pv-cur").textContent=pvTime(c);$p("pv-dur").textContent=pvTime(d);if(!drag&&d)$p("pv-seek").value=Math.round(c*1000/d)};
+  $p("pv-play").onclick=()=>{try{p.getPlayerState()===1?p.pauseVideo():p.playVideo()}catch(e){}};
+  const sk=$p("pv-seek");sk.oninput=()=>{drag=true;try{$p("pv-cur").textContent=pvTime(sk.value*p.getDuration()/1000)}catch(e){}};
+  sk.onchange=()=>{drag=false;try{p.seekTo(sk.value*p.getDuration()/1000,true)}catch(e){}};
+  $p("pv-mute").onclick=()=>{try{if(p.isMuted()){p.unMute();$p("pv-mute").textContent="🔊"}else{p.mute();$p("pv-mute").textContent="🔇"}}catch(e){}};
+  $p("pv-vol").oninput=()=>{try{p.setVolume(+$p("pv-vol").value);if(+$p("pv-vol").value>0&&p.isMuted()){p.unMute();$p("pv-mute").textContent="🔊"}}catch(e){}};
+  $p("pv-rate").onchange=()=>{try{p.setPlaybackRate(+$p("pv-rate").value)}catch(e){}};
+  $p("pv-fs").onclick=()=>{const w=$p("pv");if(!w)return;if(document.fullscreenElement)document.exitFullscreen();else if(w.requestFullscreen)w.requestFullscreen();else if(w.webkitRequestFullscreen)w.webkitRequestFullscreen()};
+  $p("pv").onkeydown=e=>{if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
+    if(e.key===" "||e.key==="k"){e.preventDefault();$p("pv-play").click()}
+    else if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();try{p.seekTo(p.getCurrentTime()+(e.key==="ArrowRight"?5:-5),true)}catch(x){}}};
+  return draw;
 }
 function lmsBindVideo(l){
   if(!l.video)return;const y=ytId(l.video),st={last:null};
@@ -2860,10 +2894,12 @@ function lmsBindVideo(l){
   if(y){
     loadYT().then(()=>{
       if(!$("#yt"))return;
-      let p;const tick=()=>{if(!$("#yt")||!p||!p.getCurrentTime){return}clearInterval(LMS.timer);LMS.timer=setInterval(()=>{if(!$("#yt")){clearInterval(LMS.timer);return}
-        try{const s=p.getPlayerState();lmsTrack(l,p.getCurrentTime(),p.getDuration(),s===1,st)}catch(e){}},1000)};
-      p=new YT.Player("yt",{videoId:y,playerVars:{rel:0,modestbranding:1,playsinline:1},events:{onReady:tick,onStateChange:e=>{if(e.data===0)lmsTrack(l,p.getDuration(),p.getDuration(),false,st)}}});
-    }).catch(()=>{LMS.track=false;const h=$("#yt");if(h)h.outerHTML='<iframe src="https://www.youtube.com/embed/'+y+'" allowfullscreen title="'+esc(l.title)+'"></iframe>';lmsGateFinish(l)});
+      let p,draw=()=>{};const tick=()=>{if(!$("#yt")||!p||!p.getCurrentTime){return}draw=pvControls(p);clearInterval(LMS.timer);LMS.timer=setInterval(()=>{if(!$("#yt")){clearInterval(LMS.timer);return}
+        try{const s=p.getPlayerState();lmsTrack(l,p.getCurrentTime(),p.getDuration(),s===1,st);draw()}catch(e){}},500)};
+      /* معاملات موثّقة في واجهة يوتيوب: بلا أزرار يوتيوب ولا لوحة مفاتيح ولا ملء شاشة منه ولا ملاحظات، والاقتراحات من القناة نفسها فقط، ونطاق بلا ملفات تتبّع */
+      p=new YT.Player("yt",{host:"https://www.youtube-nocookie.com",videoId:y,playerVars:{controls:0,disablekb:1,fs:0,rel:0,iv_load_policy:3,modestbranding:1,playsinline:1,origin:location.origin},
+        events:{onReady:tick,onStateChange:e=>{draw();if(e.data===0)lmsTrack(l,p.getDuration(),p.getDuration(),false,st)}}});
+    }).catch(()=>{LMS.track=false;const h=$("#pv");if(h)h.outerHTML='<div class="vid"><div><b>تعذّر تحميل مشغّل الفيديو</b><p style="opacity:.8;margin:6px 0 12px">تأكد من الإنترنت ثم أعد المحاولة.</p><button class="btn pri" onclick="location.reload()">إعادة المحاولة</button></div></div>';lmsGateFinish(l)});
   }else if(isFile(l.video)){
     const v=$("#vf");if(v){v.ontimeupdate=()=>lmsTrack(l,v.currentTime,v.duration||0,!v.paused,st);v.onended=()=>lmsTrack(l,v.duration,v.duration,false,st)}
   }else LMS.track=false;
@@ -2932,7 +2968,7 @@ function vCourse(id){
   (c.topics||[{implicit:true,lessons:c.lessons}]).forEach(t=>{
     if(!t.implicit)rows+='<div class="row sp" style="padding:14px 0 4px"><h3>'+esc(t.title)+draftChip(t)+'</h3>'+examBadge(t,t.nid)+'</div>'+(t.desc?'<p class="mut small">'+esc(t.desc)+'</p>':"");
     t.lessons.forEach(l=>{n++;const s=lessonState(c,l);
-      rows+='<a href="#/lesson/'+c.id+'/'+l.id+'" style="display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><span><b>'+n+'. '+esc(l.title)+'</b>'+draftChip(l)+'<br><span class="mut small">'+(l.min?l.min+' دقيقة · ':"")+(l.video?'فيديو · ':"")+l.cases.length+' حالة عملية'+(qOn(l)?' · اختبار':"")+'</span></span><span>'+chipOf(s)+'</span></a>'});
+      rows+='<a href="#/lesson/'+c.id+'/'+l.id+'" style="display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><span><b>'+n+'. '+esc(l.title)+'</b>'+draftChip(l)+'<br><span class="mut small">'+(l.min?l.min+' دقيقة · ':"")+(l.video||l.vlogin?'فيديو · ':"")+l.cases.length+' حالة عملية'+(qOn(l)?' · اختبار':"")+'</span></span><span>'+chipOf(s)+'</span></a>'});
     if(!t.implicit&&qOn(t)&&LMS.on)rows+=examCard(t,t.nid,"اختبار الموضوع: "+t.title);
   });
   const sk=LP().skip[c.id];
@@ -3105,6 +3141,7 @@ function laList(){
    '<div class="row" style="margin-top:12px"><button class="btn pri" data-la="new" data-k="section">+ قسم</button><button class="btn" data-la="new" data-k="course">+ دورة</button>'+(hasCourses?"":'<button class="btn gold" id="la-imp">نقل الدورات الحالية (9) لأعدّلها</button>')+(LA.nodes.some(n=>n.kind==="course"&&n.data.key==="fin1")?"":'<button class="btn gold" id="la-pack">+ كورس «المالية لغير الماليين ١» (مسودة جاهزة)</button>')+'<a class="btn" href="#/courses">معاينة صفحة الدورات</a></div>'+
    '<div class="card" style="margin-top:14px"><p class="mut small">القسم يشبه قائمة تشغيل: يجمع دورات ويمكن أن يكون له اختبار نهائي مستقل. الدورة تحوي مواضيع (الفهرس) ودروسًا، ولكل مستوى اختبار اختياري. المسودة لا يراها غيرك حتى تنشرها، ولا يظهر الابن إن كان أبوه مسودة.</p></div>'+
    '<div class="card" style="margin-top:14px;padding:6px 18px" id="la-tree">'+(secs.length||loose.length?secs.map(s=>laTree(s,0)).join("")+(loose.length?'<div class="mut small" style="padding:10px 0 2px">دورات بلا قسم</div>'+loose.map(c=>laTree(c,0)).join(""):""):'<p class="mut" style="padding:12px 0">لا دورات بعد. اضغط «+ قسم» أو «+ دورة»'+(hasCourses?"":"، أو انقل الدورات الحالية لتعدّلها")+'.</p>')+'</div><div id="la-msg" style="margin-top:10px" role="alert"></div>';
+  $("#app").insertAdjacentHTML("beforeend",'<div class="card" style="margin-top:14px" id="la-studio"></div>');
   const refresh=async()=>{LA.nodes=(await API.req("GET","/api/admin/lms")).nodes;await loadLms();laList()};
   const run=async fn=>{try{const note=await fn();await refresh();if(note)$("#la-msg").innerHTML=note}catch(e){$("#la-msg").innerHTML=errBox(e)}};
   document.querySelectorAll("[data-la]").forEach(b=>b.onclick=()=>{
@@ -3118,6 +3155,22 @@ function laList(){
   });
   if($("#la-pack"))$("#la-pack").onclick=()=>run(async()=>{const r=await API.req("POST","/api/admin/lms/pack",{pack:"fin1"});return'<div class="msg ok">أُضيف الكورس كمسودة ('+(r.lessons||0)+' دروس). راجعه وأضف روابط الفيديو ثم انشره.</div>'});
   if($("#la-imp"))$("#la-imp").onclick=()=>run(async()=>{const r=await API.req("POST","/api/admin/lms/import",{publish:true});return'<div class="msg ok">نُقلت '+r.imported+' دورات. تقدّم المتدربين محفوظ، وتستطيع الآن تعديل كل شيء.</div>'});
+  laStudio();
+}
+
+/* ---- ربط استوديو المحاضرات: مفتاح يلصقه المدير في البرنامج ليضيف الدروس مسودات ---- */
+async function laStudio(shown){
+  const box=$("#la-studio");if(!box)return;
+  let keys=[];try{keys=(await API.req("GET","/api/admin/studio-keys")).keys}catch(e){if(box.isConnected)box.innerHTML=errBox(e);return}
+  if(!box.isConnected)return;                     /* أُعيد رسم الصفحة أثناء التحميل */
+  const q=x=>box.querySelector(x);
+  box.innerHTML='<h3>ربط استوديو المحاضرات</h3><p class="mut small" style="margin-top:6px">أنشئ مفتاحًا وألصقه في البرنامج - الإعدادات، منصة جمال إتقان. البرنامج يرفع الفيديو على يوتيوب غير مُدرج ثم يضيف الدرس هنا <b>مسودة</b>، وأنت تراجعه وتنشره. المفتاح لا يفتح غير إضافة الدروس وتحديثها، وتقدر تلغيه في أي وقت.</p>'+
+   (shown?'<div class="msg ok" style="margin-top:10px">انسخ المفتاح الآن، لن يظهر مرة أخرى:<div class="row" style="margin-top:6px"><input id="st-tok" dir="ltr" readonly value="'+esc(shown)+'" style="flex:1"><button class="btn small" id="st-copy">نسخ</button></div></div>':"")+
+   (keys.length?keys.map(k=>'<div class="row sp" style="padding:8px 0;border-bottom:1px solid var(--line)"><span><b>'+esc(k.name)+'</b> <span class="mut small" dir="ltr">'+esc(k.hint)+'</span><br><span class="mut small">آخر استخدام: '+esc(k.last_used||"لم يُستخدم بعد")+'</span></span><button class="btn small" data-stk="'+k.id+'">إلغاء المفتاح</button></div>').join(""):'<p class="mut small" style="margin-top:8px">لا مفاتيح بعد.</p>')+
+   '<div class="row" style="margin-top:10px"><input id="st-name" placeholder="اسم الجهاز، مثل لابتوب البيت" style="flex:1;min-width:180px"><button class="btn pri" id="st-new">مفتاح جديد</button></div><div id="st-msg"></div>';
+  q("#st-new").onclick=async()=>{try{const r=await API.req("POST","/api/admin/studio-keys",{name:q("#st-name").value});laStudio(r.token)}catch(e){q("#st-msg").innerHTML=errBox(e)}};
+  if(q("#st-copy"))q("#st-copy").onclick=()=>{const i=q("#st-tok");i.select();try{navigator.clipboard.writeText(i.value)}catch(e){document.execCommand("copy")}q("#st-copy").textContent="تم النسخ"};
+  box.querySelectorAll("[data-stk]").forEach(b=>b.onclick=async()=>{if(!confirm("إلغاء هذا المفتاح؟ البرنامج المرتبط به سيتوقف عن الإضافة."))return;try{await API.req("DELETE","/api/admin/studio-keys/"+b.dataset.stk);laStudio()}catch(e){q("#st-msg").innerHTML=errBox(e)}});
 }
 
 /* ---- النموذج ---- */

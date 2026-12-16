@@ -509,3 +509,12 @@ footer{padding:40px 0 28px;margin-top:20px;border-top:1px solid rgba(255,255,255
 
 .vid.yt{padding:0;background:#000;display:block;overflow:hidden}.vid.yt iframe,.vid.yt video,.vid.yt #yt{width:100%;height:100%;border:0;display:block}
 body.sys[data-sys="dark"] .chip.gold{background:rgba(167,139,250,.16);color:#d9ccff}
+
+/* مشغّل الدروس: أزرارنا تحت صورة يوتيوب (لا شيء فوقها) */
+.pv{outline:none}.pv .vid.yt{border-radius:var(--r) var(--r) 0 0}
+.pv-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#0b1430;border:1px solid rgba(227,194,119,.3);border-top:0;border-radius:0 0 var(--r) var(--r);color:#fff}
+.pv-bar input[type=range]{accent-color:#e3c277}#pv-seek{flex:1;min-width:60px}#pv-vol{width:70px}
+.pv-b{background:none;border:0;color:#fff;font-size:16px;cursor:pointer;padding:4px 6px;min-width:30px}.pv-t{font-size:12px;font-variant-numeric:tabular-nums;opacity:.85}
+.pv-bar select{background:#13306b;color:#fff;border:0;border-radius:6px;padding:3px}
+.pv:fullscreen{display:flex;flex-direction:column;background:#000}.pv:fullscreen .vid.yt{flex:1;aspect-ratio:auto;border-radius:0}.pv:fullscreen .pv-bar{border-radius:0}
+@media (max-width:560px){#pv-vol,#pv-mute{display:none}}

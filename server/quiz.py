@@ -420,4 +420,6 @@ def public_nodes(db, u):
     for n in nodes:
         if (n["data"] or {}).get("exam"):
             n["data"]["exam"] = _san_exam(n["data"]["exam"])
+        if not u and n["kind"] == "lesson" and (n["data"] or {}).get("video"):
+            n["data"].pop("video"); n["data"]["_vlogin"] = True      # الفيديو للمسجّلين فقط: الزائر لا يصله الرابط أصلًا
     return nodes

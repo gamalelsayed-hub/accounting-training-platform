@@ -147,6 +147,13 @@ CREATE OR REPLACE FUNCTION app_admin() RETURNS boolean LANGUAGE sql STABLE AS $$
             q.append("DROP POLICY IF EXISTS p_case_approvals_w ON case_approvals;")
             q.append("CREATE POLICY p_case_approvals ON case_approvals FOR SELECT USING (true);")
             q.append("CREATE POLICY p_case_approvals_w ON case_approvals FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
+        elif t == "studio_keys":
+            # البحث بالرمز المُجزّأ وحده (قبل معرفة الهوية)، وكل ما عداه لمدير المنصة
+            q.append("DROP POLICY IF EXISTS p_studio_keys_w ON studio_keys;")
+            q.append("CREATE POLICY p_studio_keys ON studio_keys FOR SELECT USING (token_hash = app_tok() OR app_admin());")
+            q.append("CREATE POLICY p_studio_keys_w ON studio_keys FOR ALL USING (app_admin()) WITH CHECK (app_admin());")
+        elif t == "studio_idem":
+            q.append("CREATE POLICY p_studio_idem ON studio_idem USING (app_admin()) WITH CHECK (app_admin());")
         elif has_cid:
             q.append(f"CREATE POLICY p_{t} ON {t} USING ({own}) WITH CHECK ({own});")
         else:
